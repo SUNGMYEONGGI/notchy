@@ -1,0 +1,157 @@
+# MyNotch — Development Plan
+
+> v0.1 · PRD.md 연계 · 개인용 macOS 앱 · 1인 개발
+
+## 1. 개발 전략
+
+P0를 먼저 완성하여 매일 사용할 수 있는 앱을 만든 후, 모듈 단위로 확장한다. 예상 기간은 주당 8~12시간 투입을 가정한 계획값이며 실제 구현 난이도에 따라 변경한다. AI API, 백엔드, 상용 배포 작업은 제외한다.
+
+## 2. 마일스톤
+
+| 기간 | 버전 | 작업 | 완료 기준 |
+|---|---|---|---|
+| 1주 | Spike | 기기·OS 확인, 노치 패널, 음악 연동, 권한 실험 | 핵심 기술 가능성 및 대체안 문서화 |
+| 2~3주 | v0.1 | Core, 모듈 계약, 설정, 이벤트 중재 | 패널 안정 동작 및 모듈 토글 |
+| 4~5주 | v0.2 | File Shelf, Clipboard, Battery | 파일·텍스트 일상 사용 및 데이터 유지 |
+| 6~7주 | v0.3 MVP | 음악, 타이머, Quick Notes, QA | P0 완료, 7일 실사용 시작 |
+| 8~10주 | v0.4 | 캘린더, 할 일, PDF, 이미지, 시스템 제어 | P1 주요 도구 통합 |
+| 11~13주 | v0.5 | Workspace, Context-aware, Launcher | 프로필 실행 및 앱별 UI 전환 |
+| 14~16주 | v0.6 | 개발·연구 모듈 | Git/포트/SSH/논문/LaTeX 연동 |
+| 17~19주 | v0.7 | 사용 시간, 습관, 예산, 리포트 | 로컬 집계 및 내보내기 |
+| 20~22주 | v1.0 | 자동화, 안정화, 문서화 | 안전한 규칙 실행 및 회귀 테스트 |
+| 이후 | vNext | 실험 기능 | 실제 필요에 따라 별도 계획 |
+
+MVP 약 7주(56~84시간), 전체 핵심 확장 약 22주(176~264시간) 계획. 전체 기능 동등 구현을 보장하는 일정은 아니다.
+
+## 3. Sprint backlog
+
+### Sprint 0 — 기술 검증 (1주)
+- [ ] S0-01: sw_vers, Xcode 버전, 화면 안전 영역, 노치 좌표 확인.
+- [ ] S0-02: SwiftUI + NSPanel 최소 앱 생성; hover/click/Esc 및 focus 검증.
+- [ ] S0-03: DynamicNotchKit 사용 vs 직접 구현 비교; 라이선스와 지원 OS 확인 후 ADR 작성.
+- [ ] S0-04: 실제 음악 플레이어의 메타데이터·재생 제어 가능성 검증; 불가 시 해당 기능을 후순위로 이동.
+- [ ] S0-05: 로컬 서명, 로그인 실행, TCC 권한 흐름 확인.
+- [ ] S0-06: 저장소 생성, 테스트 타깃, README, PRD 및 계획 추가.
+
+### Sprint 1 — Core (2~3주)
+- [ ] S1-01 CORE-01: ScreenGeometryService 및 NSPanel 배치.
+- [ ] S1-02 CORE-02: NotchStateMachine, hover debounce, Escape, 포커스 정책.
+- [ ] S1-03 CORE-03: ModuleRegistry, 모듈 활성화 및 정렬 저장.
+- [ ] S1-04 CORE-05: EventBus 및 우선순위/만료 정책.
+- [ ] S1-05 CORE-04: 설정 창, 메뉴바, 종료 및 로그인 옵션.
+- [ ] S1-06: 화면 변경·전체화면·절전 복귀 smoke test.
+
+### Sprint 2 — Daily utilities (4~5주)
+- [ ] S2-01 FILE-01: 파일 드롭, Shelf 저장, Finder 열기, 드래그 아웃.
+- [ ] S2-02 CLIP-01: NSPasteboard changeCount 기반 기록, 검색 및 복사.
+- [ ] S2-03 CLIP-03: 보존 기간, 최대 개수, 제외 앱, 기록 중지, 삭제.
+- [ ] S2-04 SYS-01: 전원 상태 이벤트 및 배터리 위젯.
+- [ ] S2-05: 파일 유실·중복·권한 오류·대용량 입력 테스트.
+
+### Sprint 3 — MVP (6~7주)
+- [ ] S3-01 MED-01: 검증된 플레이어 adapter 및 재생 제어.
+- [ ] S3-02 PROD-01: 타이머 상태 모델, 알림, 절전 복귀 보정.
+- [ ] S3-03 PROD-02: Quick Notes CRUD 및 검색.
+- [ ] S3-04: P0 모듈 간 우선순위 충돌 테스트.
+- [ ] S3-05: idle CPU/RSS 측정, 8시간 soak test, 재시작 및 데이터 검증.
+- [ ] S3-06: 로컬 Release 빌드 설치 및 7일 실사용 기록.
+
+### Sprint 4 — Utility expansion (8~10주)
+- [ ] EventKit 캘린더 및 선택적 Reminders; 권한 거부 fallback.
+- [ ] PDFKit 병합/분할/회전/추출; 이미지 변환 및 Vision OCR.
+- [ ] UTType 기반 Smart Drop Zone; 출력 파일 충돌 및 취소 처리.
+- [ ] CoreAudio 장치 선택, 시스템 리소스, Keep Awake.
+- [ ] 데드라인, 스니펫, 테마; 전체화면/화면 공유 숨김 정책 검증.
+
+### Sprint 5 — Workspace (11~13주)
+- [ ] WorkspaceProfile CRUD 및 앱·URL·폴더 실행.
+- [ ] NSWorkspace 활성 앱 이벤트 → Bundle ID 기반 위젯 매핑.
+- [ ] 수동 고정 및 자동 전환 일시 중지.
+- [ ] 검색형 Launcher 및 단축키 등록.
+- [ ] Accessibility 창 배치 실험; 실패 시 앱 실행만 지원.
+
+### Sprint 6 — Developer / Research (14~16주)
+- [ ] ProcessService: executable allowlist, arguments, timeout, cancellation, redacted logs.
+- [ ] Git 읽기 전용 상태, 포트 조회, 터미널 및 SSH 바로가기.
+- [ ] Docker 설치 여부 및 상태 조회.
+- [ ] 연구 프로젝트, 논문 PDF 및 Zotero 링크, 학회 데드라인.
+- [ ] 로컬 LaTeX 빌드 로그 및 오류 상태.
+
+### Sprint 7 — Personal analytics (17~19주)
+- [ ] 활성 앱 세션 및 idle 감지; 추적 제외 목록.
+- [ ] 일일/주간 리포트, CSV 내보내기.
+- [ ] 습관 체크, 수동 예산·구독 관리, 운동 타이머.
+- [ ] 데이터 보존 및 삭제 정책 검증.
+
+### Sprint 8 — Automation / stabilization (20~22주)
+- [ ] typed trigger/action 모델, 시간·앱·파일·기기 이벤트 연결.
+- [ ] 규칙 편집 UI, dry-run, cooldown, 중복 실행 방지.
+- [ ] 사용자 등록 스크립트, timeout, 취소, 위험 작업 확인.
+- [ ] 자동화 전체 중지, 오류 복구, 실행 이력.
+- [ ] 전체 회귀 테스트, 데이터 백업/복원, 사용 문서 및 v1.0 태그.
+
+## 4. 의존성 및 구현 순서
+
+```text
+Screen geometry → Panel → State machine → Module registry → UI modules
+Storage + Privacy → Clipboard / Shelf / Notes / Timer
+Permissions → Calendar / Window management
+File services → Smart Drop Zone / Research PDF
+Context events → Workspace / App usage → Reports
+Process service + Event bus → Developer tools → Automation
+```
+
+Core와 Storage가 안정되기 전에는 대규모 기능 확장을 시작하지 않는다. P3 기능(가사, 시스템 HUD 완전 대체, 범용 에이전트 연동 등)은 별도 spike 후 채택한다.
+
+## 5. 테스트 계획
+
+| 테스트 | 검증 내용 |
+|---|---|
+| Unit | 상태 전환, 이벤트 우선순위, 타이머 경과 계산, 파일명 충돌, 규칙 cooldown |
+| Integration | 로컬 DB 재시작, 파일 드롭, 클립보드, 플레이어 adapter, 권한 거부 |
+| UI | hover/click/Esc, 키보드 탐색, 모듈 토글, 설정 변경 |
+| Manual | 메뉴바 겹침, Spaces, 전체화면, 외부 모니터, 절전/복귀, 로그인 실행 |
+| Performance | idle CPU/RSS 10분 측정, hover latency, 8시간 실행 |
+| Safety | 원본 보존, 민감 데이터 제외, 자동화 dry-run, timeout, 중복 실행 |
+| Offline | 네트워크 차단 상태에서 P0 기능 사용 |
+
+### Definition of Done
+
+- PRD의 해당 ID와 수용 기준을 충족한다.
+- 성공/실패/권한 거부/취소 상태가 처리된다.
+- 관련 테스트가 통과하고 기존 P0 기능에 회귀가 없다.
+- 로컬 데이터 손실 및 불필요한 외부 전송이 없다.
+- README 또는 기능별 문서에 사용법과 알려진 제한을 기록한다.
+
+## 6. 저장소 및 개발 운영
+
+- main: 항상 실행 가능한 버전. feature/<module>-<task> 단위 작업 후 병합.
+- 커밋 예시: feat(core): implement notch state machine.
+- 태그: v0.1.0, v0.2.0, v0.3.0-mvp, v1.0.0.
+- DerivedData, 빌드 산출물, 사용자 DB, 클립보드 기록, 토큰 및 개인 경로 설정은 Git 제외.
+- ADR: 노치 라이브러리, 저장소, 권한, 음악 연동, 자동화 안전 정책을 기록.
+- 로컬 빌드 검증 예시(프로젝트/스킴 생성 후 이름 확인):
+
+```bash
+xcodebuild -list
+xcodebuild -scheme MyNotch -configuration Debug -destination 'platform=macOS' build
+xcodebuild -scheme MyNotch -destination 'platform=macOS' test
+```
+
+실제 프로젝트가 아직 생성되지 않았으므로 위 명령은 예정된 예시이며 실행 검증되지 않았다.
+
+## 7. 코딩 에이전트 작업 지침
+
+PRD.md와 DEVELOPMENT_PLAN.md를 먼저 읽고, 현재 Sprint의 체크박스 한 개 또는 작은 연관 작업 묶음만 구현한다. 구현 전 수정 파일·API 가용성·테스트 계획을 제시한다. 공개 macOS API를 우선하고 비공개 API나 유료 서비스가 필요하면 자동 도입하지 말고 대체안과 제약을 기록한다. 사용자 승인 없이 다음 Sprint로 범위를 확대하지 않는다. 작업 후 빌드/테스트 결과, 변경 파일, 남은 이슈를 기록하고 검증된 항목만 체크한다.
+
+## 8. 최초 실행 작업
+
+1. 실제 Mac에서 Xcode 및 macOS 버전 확인.
+2. SwiftUI macOS App 프로젝트 생성(MyNotch 가칭), 고정 Bundle ID 설정.
+3. Core/NotchEngine에 NSPanel 기반 최소 노치 UI 구현.
+4. Idle ↔ Expanded 전환과 메뉴바 충돌 여부 검증.
+5. 결과를 ADR-001에 기록하고 Sprint 1 착수.
+
+## 9. 계획 조정 기준
+
+MVP 기간이 초과될 경우 음악 연동의 복잡한 부분, 외형 커스터마이징, 외부 화면 대응을 후순위로 이동한다. 파일 보존, 클립보드 프라이버시, 타이머 정확성, 안정성은 축소하지 않는다. 사용하지 않는 모듈은 추가 개발하지 않는다. AI 기능은 명시적으로 재검토하기 전까지 제외한다.

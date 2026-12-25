@@ -1,0 +1,19 @@
+.DS_Store
+.claude/
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+
+# 개인 서명 설정
+Config/Local.xcconfig
+
+# 사용자 데이터, 비밀 정보
+*.sqlite
+*.sqlite-*
+*.store
+*.store-*
+.env*
