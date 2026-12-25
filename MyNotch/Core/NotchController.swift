@@ -1,0 +1,333 @@
+import AppKit
+import SwiftUI
+
+/// 화면, 포인터, 드래그, 설정의 변화를 받아 패널의 상태와 위치를 정한다.
+@Observable
+final class NotchController: NSResponder {
+    private(set) var state = NotchState.idle
+    /// 노치가 있는 화면이 없으면 `nil`.
+    private(set) var geometry: NotchGeometry?
+    private(set) var wings: [Wing] = []
+    /// 노치를 그릴 영역. 애니메이션 중에는 실제 창이 이보다 클 수 있다.
+    private(set) var frame = CGRect.zero
+    private(set) var windowFrame = CGRect.zero
+    private(set) var animation: Animation?
+    /// 메뉴에서 직접 숨긴 상태. 앱을 다시 실행하면 보인다.
+    var isHidden = false { didSet { update(animated: false) } }
+
+    let registry: ModuleRegistry
+    let settings: AppSettings
+    let notices: NoticeCenter
+
+    @ObservationIgnored let panel = NotchPanel()
+    @ObservationIgnored var findGeometry: () -> NotchGeometry? = { .current() }
+    @ObservationIgnored var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
+    @ObservationIgnored var isMouseDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+    @ObservationIgnored var windowsOnScreen: () -> [(layer: Int, bounds: CGRect)] = { NotchGeometry.windowsOnScreen() }
+    @ObservationIgnored var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    @ObservationIgnored private var isRunning = false
+    /// hover로 펼치거나 닫기 전의 대기.
+    @ObservationIgnored private var hoverTask: Task<Void, Never>?
+    @ObservationIgnored private var releaseTask: Task<Void, Never>?
+    @ObservationIgnored private var settleTask: Task<Void, Never>?
+    @ObservationIgnored private var spaceTask: Task<Void, Never>?
+    @ObservationIgnored private var isMenuOpen = false
+    /// 패널 안에서 누른 버튼을 아직 떼지 않은 상태. 파일을 끌어내는 중이거나 슬라이더를 움직이는 중이다.
+    @ObservationIgnored private var isPressing = false
+
+    init(registry: ModuleRegistry, settings: AppSettings, notices: NoticeCenter) {
+        self.registry = registry
+        self.settings = settings
+        self.notices = notices
+        super.init()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: 시작과 종료
+
+    func start() {
+        guard !isRunning else { return }
+        isRunning = true
+
+        let content = NotchHostingView(rootView: NotchView(controller: self))
+        content.sizingOptions = []
+        content.safeAreaRegions = []
+        // SwiftUI onHover 대신 사용. 앱이 비활성 상태여도 항상 이벤트를 받는다.
+        content.addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        panel.contentView = NotchDropView(controller: self, content: content)
+        panel.onDismiss = { [weak self] in self?.dismiss() }
+        panel.onResignKey = { [weak self] in self?.keyLost() }
+        panel.onMouseDown = { [weak self] in self?.mouseDown(needsKeyboard: $0) }
+
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        center.addObserver(self, selector: #selector(menuOpened), name: NSMenu.didBeginTrackingNotification, object: nil)
+        center.addObserver(self, selector: #selector(menuClosed), name: NSMenu.didEndTrackingNotification, object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(screenChanged), name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+
+        observeInputs()
+        screenChanged()
+    }
+
+    func stop() {
+        isRunning = false
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        for task in [hoverTask, releaseTask, settleTask, spaceTask] { task?.cancel() }
+        // contentView가 이 객체를 붙잡고 있으므로 함께 놓아준다.
+        panel.contentView = nil
+        panel.close()
+    }
+
+    @objc private func screenChanged() {
+        geometry = findGeometry()
+        update(animated: false)
+    }
+
+    @objc private func spaceChanged() {
+        update(animated: false)
+        // 전환 애니메이션 중에는 창 목록에 이전 Space가 남아 있을 수 있어 끝난 뒤 다시 확인한다.
+        spaceTask?.cancel()
+        spaceTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.update(animated: false) }
+        }
+    }
+
+    // 메뉴가 아닌 곳에서 보낸 같은 이름의 알림은 무시한다.
+    @objc private func menuOpened(_ notification: Notification) {
+        if notification.object is NSMenu { isMenuOpen = true }
+    }
+
+    @objc private func menuClosed(_ notification: Notification) {
+        guard notification.object is NSMenu, isMenuOpen else { return }
+        isMenuOpen = false
+        if state == .hovering { closeWhenPointerLeaves() }
+    }
+
+    // MARK: 포인터
+
+    override func mouseEntered(with event: NSEvent) { pointerEntered() }
+    override func mouseExited(with event: NSEvent) { pointerExited() }
+
+    func pointerEntered() {
+        // 닫히는 애니메이션 중에는 창이 노치보다 커서 바깥에서도 이벤트가 온다.
+        guard isPointer(in: frame), state == .idle || state == .hovering else { return }
+        hoverTask?.cancel()
+        guard state == .idle else { return }
+        guard settings.openDelay > 0 else { return send(.pointerEntered) }
+        hoverTask = Task { [weak self, delay = settings.openDelay] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, isPointer(in: frame) else { return }
+            send(.pointerEntered)
+        }
+    }
+
+    func pointerExited() {
+        // 창 크기가 바뀔 때도 exit가 올 수 있어 실제 위치를 확인한다.
+        guard !isPointer(in: frame) else { return }
+        if state == .hovering {
+            closeWhenPointerLeaves()
+        } else {
+            hoverTask?.cancel()
+            send(.pointerExited)
+        }
+    }
+
+    /// 드래그, 드롭, 메뉴를 거치면 mouseExited가 오지 않을 수 있어, 닫힐 때까지 포인터 위치를 직접 확인한다.
+    private func closeWhenPointerLeaves() {
+        hoverTask?.cancel()
+        hoverTask = Task { [weak self] in
+            while let self, state == .hovering {
+                if !isPointer(in: frame), !isBusy, settings.closeDelay == 0 { return send(.pointerExited) }
+                try? await Task.sleep(for: .seconds(max(settings.closeDelay, 0.05)))
+                if Task.isCancelled { return }
+                if !isPointer(in: frame), !isBusy { return send(.pointerExited) }
+            }
+        }
+    }
+
+    /// 끌어내기, 열린 메뉴, 확인 창처럼 포인터나 포커스가 패널을 떠나도 닫으면 안 되는 동안.
+    private var isBusy: Bool {
+        isPressing || isMenuOpen || panel.attachedSheet != nil
+            || panel.childWindows?.contains(where: \.isVisible) == true
+    }
+
+    private func mouseDown(needsKeyboard: Bool) {
+        if state == .hovering, needsKeyboard { click() }
+        isPressing = isMouseDown()
+        releaseTask?.cancel()
+        releaseTask = Task { [weak self] in
+            while let self, isMouseDown() {
+                try? await Task.sleep(for: .milliseconds(50))
+                if Task.isCancelled { return }
+            }
+            guard let self else { return }
+            isPressing = false
+            if state == .hovering { closeWhenPointerLeaves() }
+        }
+    }
+
+    func click() {
+        hoverTask?.cancel()
+        if state == .pinned { panel.makeKey() } else { send(.click) }
+    }
+
+    func dismiss() {
+        hoverTask?.cancel()
+        send(.dismiss(pointerOverNotch: isPointer(in: collapsedFrame ?? .zero)))
+    }
+
+    private func keyLost() {
+        guard state == .pinned else { return }
+        guard isBusy else { return dismiss() }
+        hoverTask?.cancel()
+        hoverTask = Task { [weak self] in
+            while let self, isBusy {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+            }
+            if let self, state == .pinned, !panel.isKeyWindow { dismiss() }
+        }
+    }
+
+    private func isPointer(in frame: CGRect) -> Bool {
+        // CGRect.contains는 위쪽 경계를 제외하므로 화면 맨 위 픽셀까지 포함하도록 넓힌다.
+        frame.insetBy(dx: -1, dy: -1).contains(pointerLocation())
+    }
+
+    // MARK: 모듈과 드롭
+
+    func select(_ id: String) {
+        guard registry.selected?.id != id else { return }
+        registry.select(id)
+        if state.showsModule { registry.selected?.didOpen() }
+    }
+
+    /// 파일을 받을 모듈이 없으면 `false`.
+    func dragEntered() -> Bool {
+        guard registry.fileDropModule != nil else { return false }
+        hoverTask?.cancel()
+        send(.dragEntered)
+        return true
+    }
+
+    func dragCancelled() {
+        guard state.isDropping else { return }
+        send(.dragCancelled)
+        if state == .hovering { closeWhenPointerLeaves() }
+    }
+
+    func drop(_ urls: [URL]) -> Bool {
+        guard state.isDropping, !urls.isEmpty, let module = registry.fileDropModule else { return false }
+        module.receive(urls)
+        registry.select(module.id)
+        send(.dropped)
+        if state == .hovering { closeWhenPointerLeaves() }
+        return true
+    }
+
+    // MARK: 상태 반영
+
+    private func send(_ event: NotchEvent) {
+        let previous = state
+        let next = previous.next(event)
+        guard next != previous else { return }
+        state = next
+        panel.acceptsKey = next == .pinned || next == .dropping(from: .pinned)
+        update(animated: true)
+        if next == .pinned {
+            panel.makeKey()
+        } else if !panel.acceptsKey, panel.isKeyWindow {
+            // 패널을 내렸다 올려 키보드 포커스를 원래 앱에 돌려준다.
+            panel.orderOut(nil)
+            panel.orderFrontRegardless()
+        }
+        // 드래그가 취소돼 원래 보던 화면으로 돌아온 것은 새로 연 것이 아니다.
+        if next.showsModule, !previous.showsModule, event != .dragCancelled { registry.selected?.didOpen() }
+    }
+
+    /// 표시 내용이나 설정이 바뀌면 한 번 불리고, 그때마다 다시 등록한다.
+    private func observeInputs() {
+        withObservationTracking {
+            _ = currentWings
+            _ = (settings.hidesFromCapture, settings.hidesInFullScreen, settings.panelSize)
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isRunning else { return }
+                self.observeInputs()
+                self.update(animated: true)
+            }
+        }
+    }
+
+    private var currentWings: [Wing] {
+        settings.showsCompact
+            ? Wing.choose(notice: notices.current, modules: registry.enabled.compactMap(\.compact)) : []
+    }
+
+    private var collapsedFrame: CGRect? {
+        geometry?.collapsedFrame(left: wings.first?.width ?? 0, right: wings.dropFirst().first?.width ?? 0)
+    }
+
+    private func update(animated: Bool) {
+        guard isRunning else { return }
+        panel.sharingType = settings.hidesFromCapture ? .none : .readOnly
+        let newWings = currentWings
+        if wings != newWings { wings = newWings }
+
+        guard let geometry, let collapsedFrame, !isHidden,
+              !(settings.hidesInFullScreen && geometry.isFullScreen(windows: windowsOnScreen())) else { return hide() }
+
+        let target = state.isExpanded ? geometry.expandedFrame(settings.panelSize) : collapsedFrame
+        if !state.isExpanded {
+            // 알림이 포인터 밑으로 넓어진 것은 hover가 아니다. 포인터가 나갔다 와야 펼친다.
+            if isPointer(in: target), !isPointer(in: frame) {
+                state = state.next(.covered)
+            } else if !isPointer(in: target) {
+                state = state.next(.pointerExited)
+            }
+        }
+        move(to: target, animated: animated && panel.isVisible)
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    private func hide() {
+        hoverTask?.cancel()
+        settleTask?.cancel()
+        state = .idle
+        panel.acceptsKey = false
+        panel.orderOut(nil)
+        frame = .zero
+        windowFrame = .zero
+    }
+
+    /// 창은 즉시 옮기고 그 안의 검은 도형만 움직인다. 줄어들 때는 도형이 다 줄어든 뒤에 창을 줄인다.
+    private func move(to target: CGRect, animated: Bool) {
+        guard target != frame || panel.frame != windowFrame else { return }
+        let duration = animated && !reducesMotion() ? settings.animationSpeed.duration : 0
+        settleTask?.cancel()
+        animation = duration > 0 ? .easeOut(duration: duration) : nil
+        frame = target
+        guard duration > 0 else { return resizeWindow(to: target) }
+        resizeWindow(to: windowFrame.union(target))
+        settleTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled, let self else { return }
+            resizeWindow(to: frame)
+            // 줄어드는 동안 포인터가 노치로 돌아왔다면 enter 이벤트가 이미 지나갔다.
+            if state == .idle { pointerEntered() }
+        }
+    }
+
+    private func resizeWindow(to newFrame: CGRect) {
+        if windowFrame != newFrame { windowFrame = newFrame }
+        panel.setFrame(newFrame, display: true)
+    }
+}

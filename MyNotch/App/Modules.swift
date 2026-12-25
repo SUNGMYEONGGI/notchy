@@ -1,0 +1,7 @@
+/// 앱에 들어가는 모듈 목록. 새 모듈은 여기에 한 줄을 추가한다.
+/// 이 순서가 처음 실행했을 때의 탭 순서다.
+func makeModules(notices: NoticeCenter) -> [any NotchModule] {
+    [
+        MediaModule(),
+    ]
+}

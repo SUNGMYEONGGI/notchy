@@ -1,0 +1,158 @@
+import SwiftUI
+import Testing
+@testable import MyNotch
+
+/// 실제 앱 설정을 건드리지 않는 임시 저장소. 테스트가 끝나면 지운다.
+nonisolated final class TemporaryDefaults {
+    private let name = "MyNotchTests.\(UUID().uuidString)"
+    let defaults: UserDefaults
+
+    init() { defaults = UserDefaults(suiteName: name)! }
+    deinit { defaults.removePersistentDomain(forName: name) }
+}
+
+@Observable
+class FakeModule: NotchModule {
+    let id: String
+    var title: String { id }
+    let symbol = "star"
+    var compact: CompactContent?
+    var view = AnyView(EmptyView())
+    var expandedView: AnyView { view }
+    @ObservationIgnored var calls: [String] = []
+
+    init(_ id: String) { self.id = id }
+
+    func start() { calls.append("start") }
+    func stop() { calls.append("stop") }
+    func didOpen() { calls.append("open") }
+}
+
+final class FakeDropModule: FakeModule, FileDropModule {
+    var received: [[URL]] = []
+    func receive(_ urls: [URL]) {
+        calls.append("receive")
+        received.append(urls)
+    }
+}
+
+struct RegistryTests {
+    let storage = TemporaryDefaults()
+    let a = FakeModule("a"), b = FakeModule("b"), c = FakeModule("c")
+
+    private func registry(_ modules: [FakeModule]) -> ModuleRegistry {
+        ModuleRegistry(modules: modules, defaults: storage.defaults)
+    }
+
+    @Test func orderDisabledAndSelectionSurviveRestart() {
+        let first = registry([a, b, c])
+        first.move(from: [0], to: 3)
+        first.setEnabled("b", false)
+        first.select("c")
+        #expect(first.modules.map(\.id) == ["b", "c", "a"])
+
+        let second = registry([a, b, c])
+        #expect(second.modules.map(\.id) == ["b", "c", "a"])
+        #expect(second.enabled.map(\.id) == ["c", "a"])
+        second.move(from: [2], to: 0)
+        #expect(second.modules.map(\.id) == ["a", "b", "c"])
+        #expect(second.selected?.id == "c", "순서가 바뀌어도 마지막으로 본 탭을 유지")
+    }
+
+    @Test func unknownIDsAreIgnoredAndNewModulesAreAppendedEnabled() {
+        storage.defaults.set(["gone", "c", "c", "a"], forKey: "modules.order")
+        storage.defaults.set(["gone", "a"], forKey: "modules.disabled")
+        storage.defaults.set("gone", forKey: "modules.selected")
+        let registry = registry([a, b, c])
+        #expect(registry.modules.map(\.id) == ["c", "a", "b"])
+        #expect(registry.enabled.map(\.id) == ["c", "b"])
+        #expect(registry.selected?.id == "c")
+    }
+
+    @Test func startAndStopArePaired() {
+        storage.defaults.set(["b"], forKey: "modules.disabled")
+        let registry = registry([a, b])
+        registry.setEnabled("a", true)
+        #expect(a.calls.isEmpty, "앱이 시작되기 전에는 실행하지 않음")
+
+        registry.startAll()
+        registry.startAll()
+        registry.setEnabled("a", true)
+        #expect(a.calls == ["start"])
+        #expect(b.calls.isEmpty)
+
+        registry.setEnabled("b", true)
+        registry.setEnabled("a", false)
+        registry.setEnabled("a", false)
+        #expect(a.calls == ["start", "stop"])
+        #expect(b.calls == ["start"])
+
+        registry.stopAll()
+        registry.stopAll()
+        #expect(a.calls == ["start", "stop"])
+        #expect(b.calls == ["start", "stop"])
+    }
+
+    @Test func turningOffTheSelectedModuleFallsBack() {
+        let registry = registry([a, b])
+        registry.select("b")
+        registry.setEnabled("b", false)
+        #expect(registry.selected?.id == "a")
+        registry.setEnabled("a", false)
+        #expect(registry.selected == nil)
+        registry.setEnabled("b", true)
+        #expect(registry.selected?.id == "b")
+    }
+
+    @Test func builtInModuleIDsAreUnique() {
+        let ids = makeModules(notices: NoticeCenter()).map(\.id)
+        #expect(Set(ids).count == ids.count)
+    }
+}
+
+struct SettingsTests {
+    let storage = TemporaryDefaults()
+
+    @Test func changesSurviveRestart() {
+        let settings = AppSettings(defaults: storage.defaults)
+        #expect(settings.showsCompact)
+        #expect(!settings.showsInDock)
+        settings.showsCompact = false
+        settings.showsInDock = true
+        settings.openDelay = 0.4
+        settings.closeDelay = 0
+        settings.hidesInFullScreen = true
+        settings.hidesFromCapture = true
+        settings.panelSize = .large
+        settings.accent = .pink
+        settings.animationSpeed = .off
+
+        let reloaded = AppSettings(defaults: storage.defaults)
+        #expect(!reloaded.showsCompact)
+        #expect(reloaded.showsInDock)
+        #expect(reloaded.openDelay == 0.4)
+        #expect(reloaded.closeDelay == 0)
+        #expect(reloaded.hidesInFullScreen)
+        #expect(reloaded.hidesFromCapture)
+        #expect(reloaded.panelSize == .large)
+        #expect(reloaded.accent == .pink)
+        #expect(reloaded.animationSpeed == .off)
+    }
+
+    @Test func invalidStoredValuesFallBack() {
+        storage.defaults.set(-3.0, forKey: "openDelay")
+        storage.defaults.set("없음", forKey: "closeDelay")
+        storage.defaults.set("huge", forKey: "panelSize")
+        let settings = AppSettings(defaults: storage.defaults)
+        #expect(settings.openDelay == 0)
+        #expect(settings.closeDelay == 0.2)
+        #expect(settings.panelSize == .standard)
+    }
+
+    @Test(arguments: PanelSize.allCases, [32.0, 38, 60])
+    func everySizeFitsTheModuleContent(size: PanelSize, notchHeight: CGFloat) {
+        let expanded = size.expandedSize(notchHeight: notchHeight)
+        #expect(expanded.width >= NotchLayout.moduleContentSize.width)
+        #expect(expanded.height >= notchHeight + NotchView.tabBarHeight + NotchLayout.moduleContentSize.height)
+    }
+}

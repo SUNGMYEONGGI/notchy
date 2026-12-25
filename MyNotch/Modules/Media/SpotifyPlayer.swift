@@ -72,6 +72,14 @@ final class SpotifyPlayer: NSObject {
         }
     }
 
+    func stopObserving() {
+        DistributedNotificationCenter.default().removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        // 이미 보낸 요청의 응답이 늦게 와도 반영하지 않는다.
+        latestRequest += 1
+        status = .unknown
+    }
+
     @objc func spotifyChanged(_ notification: Notification) {
         if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
            app.bundleIdentifier != Self.bundleID { return }
