@@ -29,8 +29,10 @@
 
 ## 확인한 내용
 
-- 2026-12-25에 인증서로 서명한 Debug와 Release 빌드의 designated requirement(macOS가 같은 앱인지 판단하는 조건)를 비교했고, 둘은 같았다. 내용은 Bundle ID(`io.github.sungmyeonggi.MyNotch`)와 인증서 이름 조건이며, 빌드마다 바뀌는 코드 해시(cdhash)는 들어 있지 않다.
-- 현재 쓰는 TCC 권한은 Spotify 자동화 하나다. 노치를 펼치거나 음악 버튼을 누를 때만 묻고, 거부하면 해당 기능만 안내 화면으로 바뀐다. 이 흐름은 [ADR-002](ADR-002-spotify.md)에서 사용자가 확인했다.
+- 2026-12-25에 인증서로 서명한 Debug와 `/Applications/MyNotch.app` Release 빌드(16개 모듈 전체 포함)의 designated requirement(macOS가 같은 앱인지 판단하는 조건)를 비교했고, 둘은 같았다. 내용은 `identifier "io.github.sungmyeonggi.MyNotch"`와 `Apple Development: smgsmg226@gmail.com (XS3HLFLWHX)` 인증서 조건이며, 빌드마다 바뀌는 코드 해시(cdhash)는 들어 있지 않다.
+- `Info.plist`에 `CFBundleIdentifier = io.github.sungmyeonggi.MyNotch`, `LSUIElement = 1`, TCC 사용 설명 3종(`NSAppleEventsUsageDescription`, `NSCalendarsFullAccessUsageDescription`, `NSRemindersFullAccessUsageDescription`)이 들어 있음을 확인했다.
+- `codesign --verify --strict /Applications/MyNotch.app`를 통과했고, `LoginItemTests` 자동 테스트가 통과했다.
+- 현재 쓰는 TCC 권한은 Spotify 자동화(음악), 캘린더(일정), 미리 알림(할 일, 선택), 알림(타이머·일정), 다른 앱에서 붙여넣기(클립보드, 동의 후), 손쉬운 사용(작업 공간 창 배치, 선택)이다. 모두 해당 기능을 처음 쓰거나 요청할 때만 묻고, 거부하면 해당 기능만 비활성화한다.
 - App Sandbox와 hardened runtime은 꺼져 있다.
 
 ## 제약
