@@ -2,19 +2,22 @@
 /// 이 순서가 처음 실행했을 때의 탭 순서다.
 func makeModules(notices: NoticeCenter) -> [any NotchModule] {
     let scripts = ScriptLibrary()
+    let activity = ActivityLog()
     return [
         HomeModule(),
         MediaModule(),
         ShelfModule.withTools(notices: notices),
         ClipboardModule(notices: notices),
-        TimerModule(notices: notices),
+        TimerModule(notices: notices, activity: activity),
         NotesModule(notices: notices),
         CalendarModule(notices: notices),
-        TasksModule(),
+        TasksModule(activity: activity),
         SystemModule(notices: notices),
         AudioModule(),
         WorkspaceModule(notices: notices, scripts: scripts),
         DeveloperModule(),
         ResearchModule(notices: notices),
+        UsageModule(notices: notices, log: activity),
+        LifeModule(notices: notices),
     ]
 }
