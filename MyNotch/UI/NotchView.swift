@@ -220,6 +220,12 @@ struct NotchView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if let context = controller.context {
+                let isPinned = context.pinnedID == module.id
+                Button(isPinned ? "탭 고정 해제" : "항상 이 탭으로 열기") { context.pinnedID = isPinned ? nil : module.id }
+            }
+        }
         .help(key.map { "\(module.title) (⌘\($0))" } ?? module.title)
         .accessibilityLabel(module.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

@@ -10,7 +10,7 @@ struct MyNotchApp: App {
             AppMenu(delegate: delegate, loginItem: loginItem)
         }
         Settings {
-            SettingsView(settings: delegate.settings, registry: delegate.registry, loginItem: loginItem)
+            SettingsView(settings: delegate.settings, registry: delegate.registry, loginItem: loginItem, context: delegate.context, hotKeys: delegate.hotKeys)
         }
     }
 }
@@ -28,6 +28,9 @@ private struct AppMenu: View {
             // 마우스 없이도 열 수 있는 길이다. 열린 뒤에는 ⌘숫자와 Esc를 쓴다.
             Button("노치 펼치기") { notch.click() }.disabled(!notch.isVisible)
             Button(notch.isHidden ? "노치 보이기" : "노치 숨기기") { notch.isHidden.toggle() }
+            if !delegate.context.rules.isEmpty {
+                Toggle("앱별 탭 전환", isOn: Binding { !delegate.context.isPaused } set: { delegate.context.isPaused = !$0 })
+            }
             Divider()
         }
         LoginItemMenu(loginItem: loginItem)
@@ -62,6 +65,8 @@ func applyDockVisibility(_ showsInDock: Bool) {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings: AppSettings
     let registry: ModuleRegistry
+    let context: ContextSwitcher
+    let hotKeys: HotKeys
     private(set) var notch: NotchController?
     @ObservationIgnored private let notices: NoticeCenter
 
@@ -73,6 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Self.isTesting { Self.restoreBackup() }
         notices = NoticeCenter()
         settings = AppSettings(defaults: .standard)
+        context = ContextSwitcher(defaults: .standard)
+        hotKeys = HotKeys(defaults: .standard)
         registry = ModuleRegistry(modules: makeModules(notices: notices), defaults: .standard)
         super.init()
     }
@@ -83,8 +90,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.showsInDock { applyDockVisibility(true) }
         registry.startAll()
         let notch = NotchController(registry: registry, settings: settings, notices: notices)
+        notch.context = context
         notch.start()
         self.notch = notch
+        hotKeys.onPress = { [weak self] in self?.pressed($0) }
+        hotKeys.start()
     }
 
     private static func restoreBackup() {
@@ -96,7 +106,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func pressed(_ action: HotKeys.Action) {
+        switch action {
+        case .notch: notch?.toggle()
+        case .launcher: notch?.open("workspace")
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        hotKeys.stop()
         notch?.stop()
         registry.stopAll()
     }

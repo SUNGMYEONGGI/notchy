@@ -22,6 +22,9 @@ final class NotchController: NSResponder {
     let settings: AppSettings
     let notices: NoticeCenter
 
+    /// 펼칠 때 활성 앱에 맞는 탭을 고른다.
+    @ObservationIgnored var context: ContextSwitcher?
+
     @ObservationIgnored let panel = NotchPanel()
     @ObservationIgnored var findGeometry: () -> NotchGeometry? = { .current() }
     @ObservationIgnored var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
@@ -124,12 +127,17 @@ final class NotchController: NSResponder {
         guard isPointer(in: frame), state == .idle || state == .hovering else { return }
         hoverTask?.cancel()
         guard state == .idle else { return }
-        guard settings.openDelay > 0 else { return send(.pointerEntered) }
+        guard settings.openDelay > 0 else { return openByHover() }
         hoverTask = Task { [weak self, delay = settings.openDelay] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self, isPointer(in: frame) else { return }
-            send(.pointerEntered)
+            openByHover()
         }
+    }
+
+    private func openByHover() {
+        context?.apply(to: registry)
+        send(.pointerEntered)
     }
 
     func pointerExited() {
@@ -179,6 +187,24 @@ final class NotchController: NSResponder {
     }
 
     func click() {
+        hoverTask?.cancel()
+        guard state != .pinned else { return panel.makeKey() }
+        if !state.showsModule { context?.apply(to: registry) }
+        send(.click)
+    }
+
+    func toggle() {
+        if state == .pinned { dismiss() } else { click() }
+    }
+
+    /// 단축키로 정한 탭을 바로 연다. 사용자가 고른 탭은 다음에 펼칠 때 돌아온다.
+    func open(_ id: String) {
+        guard registry.isEnabled(id) else { return click() }
+        let wasOpen = state.showsModule
+        let changes = registry.selected?.id != id
+        registry.override(id)
+        context?.reset()
+        if wasOpen, changes { registry.selected?.didOpen() }
         hoverTask?.cancel()
         if state == .pinned { panel.makeKey() } else { send(.click) }
     }

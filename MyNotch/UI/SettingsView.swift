@@ -2,13 +2,15 @@ import SwiftUI
 
 struct SettingsView: View {
     enum Pane: Hashable {
-        case general, modules, appearance
+        case general, modules, appearance, context, shortcuts, data
         case module(String)
     }
 
     let settings: AppSettings
     let registry: ModuleRegistry
     let loginItem: LoginItem
+    let context: ContextSwitcher
+    let hotKeys: HotKeys
     @State var pane: Pane? = .general
 
     var body: some View {
@@ -17,6 +19,9 @@ struct SettingsView: View {
                 Label("일반", systemImage: "gearshape").tag(Pane.general)
                 Label("모듈", systemImage: "square.grid.2x2").tag(Pane.modules)
                 Label("외형", systemImage: "paintbrush").tag(Pane.appearance)
+                Label("앱별 탭", systemImage: "macwindow.on.rectangle").tag(Pane.context)
+                Label("단축키", systemImage: "keyboard").tag(Pane.shortcuts)
+                Label("데이터", systemImage: "externaldrive").tag(Pane.data)
                 if !configurable.isEmpty {
                     Section("모듈 설정") {
                         ForEach(configurable, id: \.id) { module in
@@ -45,6 +50,12 @@ struct SettingsView: View {
             ModuleSettings(registry: registry).navigationTitle("모듈")
         case .appearance:
             AppearanceSettings(settings: settings).navigationTitle("외형")
+        case .context:
+            ContextSettings(context: context, registry: registry).navigationTitle("앱별 탭")
+        case .shortcuts:
+            ShortcutSettings(hotKeys: hotKeys, registry: registry).navigationTitle("단축키")
+        case .data:
+            DataSettings().navigationTitle("데이터")
         case .module(let id):
             if let module = configurable.first(where: { $0.id == id }), let view = module.settingsView {
                 view.id(id).navigationTitle(module.title)

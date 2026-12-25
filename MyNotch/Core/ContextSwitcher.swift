@@ -36,13 +36,16 @@ final class ContextSwitcher {
         } else {
             rules.append(Rule(bundleID: bundleID, moduleID: moduleID))
         }
-        lastApp = nil
+        reset()
     }
 
     func remove(_ bundleID: String) {
         rules.removeAll { $0.bundleID == bundleID }
-        lastApp = nil
+        reset()
     }
+
+    /// 다음에 펼칠 때 규칙을 처음부터 다시 적용한다.
+    func reset() { lastApp = nil }
 
     /// 노치를 펼치기 직전에 부른다. 같은 앱에서 사용자가 직접 고른 탭은 다른 앱으로 옮길 때까지 바꾸지 않는다.
     func apply(to registry: ModuleRegistry) {
