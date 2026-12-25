@@ -3,9 +3,11 @@ import SwiftUI
 @main
 struct MyNotchApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @State private var loginItem = LoginItem(service: .live)
 
     var body: some Scene {
         MenuBarExtra("MyNotch", systemImage: "macbook") {
+            LoginItemMenu(loginItem: loginItem)
             Button("MyNotch 종료") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         }
