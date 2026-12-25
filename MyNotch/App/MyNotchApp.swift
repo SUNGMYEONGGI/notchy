@@ -65,7 +65,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var notch: NotchController?
     @ObservationIgnored private let notices: NoticeCenter
 
+    /// 테스트 호스트로 실행될 때 실제 앱과 사용자 데이터를 건드리지 않도록 한다.
+    private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     override init() {
+        // 설정과 모듈이 데이터를 읽기 전에 복원한다.
+        if !Self.isTesting { Self.restoreBackup() }
         notices = NoticeCenter()
         settings = AppSettings(defaults: .standard)
         registry = ModuleRegistry(modules: makeModules(notices: notices), defaults: .standard)
@@ -73,14 +78,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 테스트 호스트로 실행될 때 모듈이 실제 앱과 사용자 데이터를 건드리지 않도록 한다.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard !Self.isTesting else { return }
 
         if settings.showsInDock { applyDockVisibility(true) }
         registry.startAll()
         let notch = NotchController(registry: registry, settings: settings, notices: notices)
         notch.start()
         self.notch = notch
+    }
+
+    private static func restoreBackup() {
+        do {
+            guard let settings = try Backup().applyStaged(), let domain = Bundle.main.bundleIdentifier else { return }
+            UserDefaults.standard.setPersistentDomain(settings, forName: domain)
+        } catch {
+            NSLog("MyNotch: 백업을 복원하지 못함: \(error)")
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
