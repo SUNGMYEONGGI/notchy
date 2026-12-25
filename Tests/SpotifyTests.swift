@@ -274,6 +274,18 @@ struct SpotifyTests {
         #expect(player.details == nil)
     }
 
+    /// 화면은 초가 바뀌는 순간에 그리므로, 소수 오차로 1초 전 값이 보이면 안 된다.
+    @Test func playbackTimeIsExactAtSecondBoundaries() {
+        for step in 0..<1000 {
+            let position = Double(step) * 0.0137
+            let details = SpotifyPlayer.Details(
+                position: position, duration: 200, readAt: Date(timeIntervalSinceReferenceDate: 820_000_000.123))
+            let tick = (details.readAt - position).addingTimeInterval(65)
+            #expect(details.elapsed(at: tick, isPlaying: true)?.playbackTime == "1:05", "\(position)")
+        }
+        #expect(TimeInterval(3599.9999999).playbackTime == "1:00:00")
+    }
+
     @Test func playbackTimeFormat() {
         #expect(TimeInterval(0).playbackTime == "0:00")
         #expect(TimeInterval(185.9).playbackTime == "3:05")

@@ -104,7 +104,7 @@ final class BatteryMonitor {
     @ObservationIgnored private let notices: NoticeCenter
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var cancel: (() -> Void)?
-    /// 잔량이 기준보다 높아질 때까지 다시 알리지 않는다.
+    /// 기준 근처에서 1%씩 오르내릴 때 되풀이하지 않도록, 기준보다 5% 높아질 때까지 다시 알리지 않는다.
     @ObservationIgnored private var warned = false
 
     init(source: PowerSource, notices: NoticeCenter, defaults: UserDefaults) {
@@ -144,7 +144,7 @@ final class BatteryMonitor {
                 id: "battery.power", symbol: new.symbol,
                 text: "\(isPluggedIn ? "전원 연결됨" : "배터리 사용") \(new.level)%"))
         }
-        if new.level > threshold { warned = false }
+        if new.level >= threshold + 5 { warned = false }
         if isPluggedIn { notices.cancel(id: "battery.low") }
         if isLow, !warned {
             warned = true
