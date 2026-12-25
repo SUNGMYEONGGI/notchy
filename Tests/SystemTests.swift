@@ -103,6 +103,20 @@ struct BatteryTests {
         #expect(notices.current?.id == "battery.power")
     }
 
+    /// 잔량이 기준 근처에서 1%씩 오르내려도 다시 알리지 않고, 기준보다 5% 높아진 뒤에만 다시 알린다.
+    @Test func flickeringAroundThresholdWarnsOnce() {
+        power.change(20, .onBattery)
+        #expect(notices.current?.id == "battery.low")
+        notices.cancel(id: "battery.low")
+        for level in [21, 20, 24, 20] {
+            power.change(level, .onBattery)
+            #expect(notices.current == nil, "\(level)%")
+        }
+        power.change(25, .onBattery)
+        power.change(20, .onBattery)
+        #expect(notices.current?.id == "battery.low")
+    }
+
     @Test func startingOrChangingThresholdBelowLevelDoesNotWarn() {
         power.change(25, .onBattery)
         battery.threshold = 30
@@ -251,6 +265,32 @@ struct ResourceTests {
         let task = Task { await monitor.run() }
         try await waitUntil { reads >= 4 }
         #expect(monitor.rates.cpu == 0.25)
+        task.cancel()
+        await task.value
+    }
+
+    /// 처음부터 같은 CPU 카운터가 이어지면 아직 측정 중이고, 카운터를 못 읽을 때만 오류다.
+    @Test func repeatedFirstCPUCounterIsStillMeasuring() async throws {
+        var reads = 0
+        var cpu: CPU? = CPU(busy: 25, idle: 75)
+        let monitor = ResourceMonitor(
+            defaults: SystemTestDefaults().defaults,
+            read: {
+                reads += 1
+                return ResourceSnapshot(time: Double(reads), cpu: cpu)
+            },
+            sleep: { _ in try await Task.sleep(for: .milliseconds(5)) })
+        let task = Task { await monitor.run() }
+        try await waitUntil { reads >= 3 }
+        #expect(monitor.rates.cpu == nil)
+        #expect(monitor.missing == "측정 중")
+        cpu = CPU(busy: 50, idle: 150)
+        try await waitUntil { monitor.rates.cpu != nil }
+        #expect(monitor.rates.cpu == 0.25)
+        #expect(monitor.hasRates)
+        cpu = nil
+        try await waitUntil { monitor.rates.cpu == nil }
+        #expect(monitor.missing == "읽지 못함")
         task.cancel()
         await task.value
     }
