@@ -30,6 +30,18 @@ struct ClipboardSettingsView: View {
             }
 
             Section {
+                Toggle("이미지도 기록", isOn: $module.recordsImages)
+                Picker("최대 이미지 개수", selection: $module.maxImageCount) {
+                    ForEach([10, 20, 50], id: \.self) { Text(verbatim: "\($0)개") }
+                }
+                Picker("이미지당 최대 크기", selection: $module.maxImageBytes) {
+                    ForEach([2_000_000, 5_000_000, 10_000_000], id: \.self) { Text(verbatim: "\($0 / 1_000_000)MB") }
+                }
+            } footer: {
+                note("꺼도 이미 기록한 이미지는 보존 기간까지 남습니다. 이미지 속 민감 정보는 찾지 못합니다.")
+            }
+
+            Section {
                 ForEach(module.excludedApps, id: \.self) { app in
                     HStack {
                         Text(verbatim: AppName.of(app)).lineLimit(1)
