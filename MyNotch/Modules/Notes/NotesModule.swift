@@ -208,18 +208,13 @@ final class NotesModule: NotchModule {
 
     private func loadIfNeeded() -> Bool {
         guard !isLoaded else { return true }
-        let exists = { [store] in FileManager.default.fileExists(atPath: store.url.path) }
-        let existed = exists()
-        if let stored = store.load() {
-            notes += stored
-            problem = nil
-        } else if exists() {
+        notes += store.load() ?? []
+        switch store.problem {
+        case .unreadable:
             report(.unreadable)
             return false
-        } else {
-            // 읽지 못하던 파일을 사용자가 치웠으면 다시 저장할 수 있다.
-            problem = nil
-            if existed { report(.corrupt) }
+        case .corrupt: report(.corrupt)
+        case nil: problem = nil
         }
         isLoaded = true
         arrange()

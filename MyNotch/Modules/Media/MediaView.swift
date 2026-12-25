@@ -166,7 +166,9 @@ struct PlaybackProgress: View {
 extension TimeInterval {
     /// "3:05", 한 시간이 넘으면 "1:03:05".
     var playbackTime: String {
-        Duration.seconds(Int(self)).formatted(.time(pattern: self < 3600 ? .minuteSecond : .hourMinuteSecond))
+        // 초가 바뀌는 순간의 값은 소수 오차로 조금 모자랄 수 있다(64.9999999).
+        let seconds = Int(self + 0.001)
+        return Duration.seconds(seconds).formatted(.time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
     }
 }
 

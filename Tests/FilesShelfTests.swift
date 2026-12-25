@@ -70,9 +70,30 @@ struct FilesShelfTests {
         #expect(shelf.items.count == 1)
         let renamed = folder.url.appending(path: "b.txt")
         try FileManager.default.moveItem(at: a, to: renamed)
-        try await add([renamed, try folder.file("c.txt")])
-        #expect(shelf.items.map(\.name) == ["b.txt", "c.txt"])
-        #expect(shelf.message == "1개 추가 · 1개는 이미 있음")
+        shelf.receive([renamed, try folder.file("c.txt")])
+        // 새 항목이 먼저 보인 뒤에 예전 항목이 같은 파일임을 알게 되면 하나로 합친다.
+        try await waitUntil { shelf.items.map(\.name) == ["b.txt", "c.txt"] }
+        #expect(try #require(shelf.message).contains("1개는 이미"))
+        #expect(relaunched().items.map(\.name) == ["b.txt", "c.txt"])
+        shelf.receive([renamed])
+        try await waitUntil { shelf.message == "1개는 이미 있음" }
+    }
+
+    /// 응답하지 않는 네트워크 파일처럼 확인이 끝나지 않는 항목이 있는 보관함.
+    @Test func newFilesAppearWhileOldOnesAreStillChecked() async throws {
+        let old = try folder.file("old.txt"), stuck = DispatchSemaphore(value: 0)
+        try await add([old])
+        let shelf = ShelfModule(directory: data.url, open: { _ in }, reveal: { _ in }, recheck: { item in
+            stuck.wait()
+            return item.refreshed()
+        })
+        shelf.start()
+        defer { for _ in 0..<10 { stuck.signal() } }
+        shelf.didOpen()
+        try await add([try folder.file("new.txt")], to: shelf)
+        #expect(shelf.items.map(\.name) == ["old.txt", "new.txt"])
+        #expect(shelf.selectedItems.map(\.name) == ["new.txt"])
+        #expect(shelf.message == "1개 추가")
     }
 
     @Test func missingFileStaysUntilRemovedAndComesBack() async throws {

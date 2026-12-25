@@ -83,8 +83,10 @@ final class ShelfModule: FileDropModule {
     @ObservationIgnored private let openFile: (URL) async throws -> Void
     @ObservationIgnored private let revealFiles: ([URL]) -> Void
     @ObservationIgnored private let copyFiles: ([URL]) -> Bool
-    /// 연결이 끊긴 네트워크 볼륨에서는 오래 막힐 수 있어 전용 큐를 쓴다.
-    @ObservationIgnored private let queue = DispatchQueue(label: "MyNotch.Shelf", qos: .userInitiated)
+    @ObservationIgnored private let recheck: @Sendable (ShelfItem) -> ShelfItem
+    /// 연결이 끊긴 네트워크 볼륨에서는 오래 막힐 수 있어 전용 큐를 쓴다. 있던 항목이 막혀도 새 항목은 추가되도록 나눈다.
+    @ObservationIgnored private let checking = DispatchQueue(label: "MyNotch.Shelf.check", qos: .userInitiated)
+    @ObservationIgnored private let adding = DispatchQueue(label: "MyNotch.Shelf.add", qos: .userInitiated)
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var anchor: UUID?
 
@@ -96,12 +98,14 @@ final class ShelfModule: FileDropModule {
             NSPasteboard.general.clearContents()
             return NSPasteboard.general.writeObjects($0 as [NSURL])
         },
+        recheck: @escaping @Sendable (ShelfItem) -> ShelfItem = { $0.refreshed() },
         tools: Tools? = nil
     ) {
         store = JSONStore("shelf", directory: directory)
         openFile = open
         revealFiles = reveal
         copyFiles = copy
+        self.recheck = recheck
         self.tools = tools
     }
 
@@ -137,43 +141,63 @@ final class ShelfModule: FileDropModule {
             return
         }
         let known = items
-        guard !(known.isEmpty && urls.isEmpty) else { return }
-        queue.async {
-            let refreshed = known.map { item in autoreleasepool { item.refreshed() } }
-            let added = urls.map { url in autoreleasepool { ShelfItem(url) } }
-            Task { @MainActor in self.apply(refreshed, adding: added, selectsNew: selectsNew) }
+        if !known.isEmpty {
+            checking.async { [recheck] in
+                let refreshed = known.map { item in autoreleasepool { recheck(item) } }
+                Task { @MainActor in self.apply(refreshed) }
+            }
+        }
+        if !urls.isEmpty {
+            adding.async {
+                let added = urls.map { url in autoreleasepool { ShelfItem(url) } }
+                Task { @MainActor in self.add(added, selectsNew: selectsNew) }
+            }
         }
     }
 
-    private func apply(_ refreshed: [ShelfItem], adding added: [ShelfItem?], selectsNew: Bool) {
+    private func apply(_ refreshed: [ShelfItem]) {
         // 확인하는 동안 사용자가 항목을 지우거나 옮겼을 수 있으므로 지금 목록을 기준으로 합친다.
         let latest = Dictionary(uniqueKeysWithValues: refreshed.map { ($0.id, $0) })
-        var next = items.map { latest[$0.id] ?? $0 }
-        var paths = Set(next.filter { !$0.isMissing }.map(\.path))
+        // 이름이 바뀐 파일을 확인하기 전에 다시 추가했다면 이제 같은 파일이 둘이다. 앞의 것만 남기고 선택은 옮긴다.
+        var kept: [String: UUID] = [:]
+        var merged = 0
+        let next = items.map { latest[$0.id] ?? $0 }.filter { item in
+            guard !item.isMissing else { return true }
+            guard let first = kept[item.path] else {
+                kept[item.path] = item.id
+                return true
+            }
+            if selection.contains(item.id) { selection.insert(first) }
+            merged += 1
+            return false
+        }
+        if merged > 0 { message = "\(merged)개는 이미 있어 하나로 합침" }
+        setItems(next)
+    }
+
+    private func add(_ added: [ShelfItem?], selectsNew: Bool) {
+        var paths = Set(items.filter { !$0.isMissing }.map(\.path))
         var new: [ShelfItem] = []
         var duplicates = 0, overflow = 0
         for item in added.compactMap(\.self) {
             if paths.contains(item.path) {
                 duplicates += 1
-            } else if next.count + new.count >= Self.maxItems {
+            } else if items.count + new.count >= Self.maxItems {
                 overflow += 1
             } else {
                 paths.insert(item.path)
                 new.append(item)
             }
         }
-        next += new
-        if !added.isEmpty {
-            let failed = added.count { $0 == nil }
-            message = [
-                new.isEmpty ? nil : "\(new.count)개 추가",
-                duplicates == 0 ? nil : "\(duplicates)개는 이미 있음",
-                overflow == 0 ? nil : "\(overflow)개는 최대 \(Self.maxItems)개를 넘어 추가하지 않음",
-                failed == 0 ? nil : "\(failed)개는 찾거나 읽을 수 없어 추가하지 못함",
-            ].compactMap(\.self).joined(separator: " · ")
-        }
+        let failed = added.count { $0 == nil }
+        message = [
+            new.isEmpty ? nil : "\(new.count)개 추가",
+            duplicates == 0 ? nil : "\(duplicates)개는 이미 있음",
+            overflow == 0 ? nil : "\(overflow)개는 최대 \(Self.maxItems)개를 넘어 추가하지 않음",
+            failed == 0 ? nil : "\(failed)개는 찾거나 읽을 수 없어 추가하지 못함",
+        ].compactMap(\.self).joined(separator: " · ")
         if selectsNew, !new.isEmpty { selection = Set(new.map(\.id)) }
-        setItems(next)
+        setItems(items + new)
     }
 
     // MARK: 목록

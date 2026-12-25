@@ -41,10 +41,9 @@ nonisolated enum PDFTools {
             ?? (1...source.pageCount).map { $0...$0 }
         let output = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
-        let digits = String(parts.count).count
         for (index, part) in parts.enumerated() {
             try autoreleasepool {
-                let number = String(repeating: "0", count: digits - String(index + 1).count) + String(index + 1)
+                let number = ToolOutput.number(index, of: parts.count)
                 let label = text == nil ? "" : part.count == 1 ? " (\(part.lowerBound)쪽)" : " (\(part.lowerBound)-\(part.upperBound)쪽)"
                 let file = folder.appending(path: UUID().uuidString)
                 try write(part.map { (source, $0 - 1) }, to: file, progress: { _ in })
@@ -95,6 +94,8 @@ nonisolated enum PDFTools {
     /// 문서 안의 링크와 목차는 새 쪽을 가리키게 고치고, 결과에 없는 쪽을 가리키면 뺀다.
     private static func write(_ pages: [(PDFDocument, Int)], to file: URL, progress: @escaping Progress) throws {
         let output = PDFDocument()
+        // 제목과 저자. 여러 문서를 합치면 첫 문서의 것을 쓴다.
+        output.documentAttributes = pages.first?.0.documentAttributes
         /// 원본의 쪽마다 결과에 들어간 쪽. 여러 번 넣었으면 처음 것. 키가 유효하도록 원본도 붙잡아 둔다.
         var placed: [ObjectIdentifier: (original: PDFPage, copy: PDFPage)] = [:]
         var links: [(PDFAnnotation, PDFDestination)] = []

@@ -105,20 +105,9 @@ struct NotesView: View {
                 }
                 .padding(.leading, 14)
                 .padding([.trailing, .top], 8)
-                NoteEditor(module: module, id: note.id)
+                NoteEditor(text: note.text, label: "메모 내용", prompt: "메모를 입력하세요") { module.edit(note.id, text: $0) }
                     // 메모마다 새 편집기를 써서 ⌘Z가 다른 메모의 내용을 되살리지 않게 한다.
                     .id(note.id)
-                    .overlay(alignment: .topLeading) {
-                        if note.text.isEmpty {
-                            Text("메모를 입력하세요")
-                                .font(Font(NoteEditor.font))
-                                .foregroundStyle(Theme.tertiary)
-                                .padding(.leading, NoteEditor.inset.width)
-                                .padding(.top, NoteEditor.inset.height)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
-                    }
                     .padding(.bottom, 8)
             }
         } else {
@@ -194,10 +183,34 @@ private extension Date {
 }
 
 /// `TextEditor`는 조합 중인 한글을 바인딩에 알리지 않고, 그때 화면이 갱신되면 조합을 끊어 글자를 잃는다.
-/// 그래서 NSTextView를 직접 쓴다. 글은 처음 한 번만 넣고, 이후에는 편집기에서 모듈로만 보낸다.
-private struct NoteEditor: NSViewRepresentable {
-    let module: NotesModule
-    let id: Note.ID
+/// 그래서 NSTextView를 직접 쓴다. 글은 처음 한 번만 넣고, 이후에는 편집기에서 `onEdit`으로만 보낸다.
+/// 다른 글을 열 때는 `id`를 바꿔 새로 만든다. 메모와 클립보드가 함께 쓴다.
+struct NoteEditor: View {
+    let text: String
+    let label: String
+    let prompt: String
+    let onEdit: (String) -> Void
+
+    var body: some View {
+        NoteTextView(text: text, label: label, onEdit: onEdit)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(verbatim: prompt)
+                        .font(Font(NoteTextView.font))
+                        .foregroundStyle(Theme.tertiary)
+                        .padding(.leading, NoteTextView.inset.width)
+                        .padding(.top, NoteTextView.inset.height)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+private struct NoteTextView: NSViewRepresentable {
+    let text: String
+    let label: String
+    let onEdit: (String) -> Void
 
     static let font = NSFont.systemFont(ofSize: 14)
     static let inset = CGSize(width: 14, height: 6)
@@ -215,9 +228,7 @@ private struct NoteEditor: NSViewRepresentable {
         }
     }
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator { [module, id] in module.edit(id, text: $0) }
-    }
+    func makeCoordinator() -> Coordinator { Coordinator(onEdit: onEdit) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
@@ -235,8 +246,8 @@ private struct NoteEditor: NSViewRepresentable {
         editor.textContainerInset = Self.inset
         editor.textColor = .white
         editor.insertionPointColor = .white
-        editor.setAccessibilityLabel("메모 내용")
-        editor.string = module.notes.first { $0.id == id }?.text ?? ""
+        editor.setAccessibilityLabel(label)
+        editor.string = text
         editor.textStorage?.delegate = context.coordinator
         // 아직 창에 붙기 전이라 다음 차례에 포커스를 준다.
         DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
