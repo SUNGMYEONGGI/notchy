@@ -19,6 +19,7 @@ struct NotchView: View {
         .foregroundStyle(.white)
         .tint(controller.settings.accent.color(for: state.isExpanded ? controller.registry.selected?.id : nil))
         .environment(\.colorScheme, .dark)
+        .environment(controller)
         // 도형만 움직이고 내용은 제자리에 둔다.
         .animation(controller.animation) {
             let shape = NotchShape(
@@ -136,7 +137,7 @@ struct NotchView: View {
             tabBar(width: 30, showsTitle: true)
             tabBar(width: 26, showsTitle: true)
             tabBar(width: 26, showsTitle: false)
-            tabBar(width: 24, showsTitle: false)
+            tabBar(width: 23, showsTitle: false)
             tabBar(width: 20, showsTitle: false)
         }
         .animation(controller.animation == nil ? nil : .spring(duration: 0.25), value: controller.registry.selected?.id)

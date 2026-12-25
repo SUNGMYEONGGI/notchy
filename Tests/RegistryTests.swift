@@ -22,6 +22,9 @@ class FakeModule: NotchModule {
     func start() { calls.append("start") }
     func stop() { calls.append("stop") }
     func didOpen() { calls.append("open") }
+
+    var homeCard: AnyView?
+    func willShowHomeCard() { calls.append("home") }
 }
 
 final class FakeDropModule: FakeModule, FileDropModule {
@@ -103,6 +106,18 @@ struct RegistryTests {
     @Test func builtInModuleIDsAreUnique() {
         let ids = makeModules(notices: NoticeCenter()).map(\.id)
         #expect(Set(ids).count == ids.count)
+    }
+}
+
+struct HomeTests {
+    /// 켜진 카드만, 순서대로, 최대 다섯 개를 세 칸 이하로 나눈다.
+    @Test(arguments: [(0, []), (1, [1]), (2, [1, 1]), (3, [1, 1, 1]), (4, [1, 1, 2]), (5, [1, 2, 2]), (7, [1, 2, 2])])
+    func columnsKeepOrder(count: Int, heights: [Int]) {
+        let modules = (0..<count).map { FakeModule("\($0)") }
+        modules.forEach { $0.homeCard = AnyView(EmptyView()) }
+        let columns = HomeModule.columns([FakeModule("카드 없음")] + modules)
+        #expect(columns.map(\.count) == heights)
+        #expect(columns.joined().map(\.id) == modules.prefix(5).map(\.id))
     }
 }
 

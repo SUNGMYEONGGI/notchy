@@ -14,9 +14,9 @@ func snapshot(
     let settings = AppSettings(defaults: MemoryDefaults())
     settings.panelSize = size
     // 탭이 실제 개수만큼 보이도록 빈 모듈로 채운다.
-    let symbols = ["media": "music.note", "shelf": "tray", "clipboard": "doc.on.clipboard", "timer": "timer", "notes": "note.text",
+    let symbols = ["home": "house.fill", "media": "music.note", "shelf": "tray", "clipboard": "doc.on.clipboard", "timer": "timer", "notes": "note.text",
                    "calendar": "calendar", "tasks": "checklist", "system": "gauge.with.dots.needle.50percent", "audio": "speaker.wave.2.fill"]
-    let order = ["media", "shelf", "clipboard", "timer", "notes", "calendar", "tasks", "system", "audio"]
+    let order = ["home", "media", "shelf", "clipboard", "timer", "notes", "calendar", "tasks", "system", "audio"]
     let all: [any NotchModule] = order.map { id in modules.first { $0.id == id } ?? (id == "shelf" ? GalleryShelf() : GalleryTab(id: id, symbol: symbols[id]!)) }
     let registry = ModuleRegistry(modules: all, defaults: MemoryDefaults())
     if let first = modules.first { registry.select(first.id) }
@@ -81,6 +81,7 @@ struct ShellGallery {
         let notices = NoticeCenter()
         notices.post(Notice(id: "t", symbol: "timer", text: "집중 끝", priority: .alert, duration: 60))
         try await snapshot("shell-notice", [], notices: notices, size: .small)
+        try await snapshot("home-empty", [HomeModule()])
         try await snapshot("shell-large", [], size: .large)
     }
 }
