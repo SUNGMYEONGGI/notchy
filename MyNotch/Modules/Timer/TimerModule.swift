@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UserNotifications
 
 /// 소리와 시스템 알림. 테스트에서 실제 권한 창이나 소리가 나지 않도록 클로저로 받는다.
 struct TimerAlerts {
@@ -10,14 +9,8 @@ struct TimerAlerts {
     let playSound: () -> Void
 
     static let live = TimerAlerts(
-        authorize: { (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) ?? false },
-        notify: { title, body in
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            try await UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: "timer", content: content, trigger: nil))
-        },
+        authorize: SystemNotifications.live.authorize,
+        notify: { try await SystemNotifications.live.notify("timer", $0, $1) },
         playSound: { NSSound(named: "Glass")?.play() })
 }
 

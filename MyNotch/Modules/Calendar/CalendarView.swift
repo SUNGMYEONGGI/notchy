@@ -237,8 +237,22 @@ struct CalendarSettings: View {
 
     var body: some View {
         Form {
-            Picker("시작 전 알림", selection: $module.leadMinutes) {
-                ForEach(CalendarModule.leadChoices, id: \.self) { Text("\($0)분 전").tag($0) }
+            Section {
+                Picker("시작 전 알림", selection: $module.leadMinutes) {
+                    ForEach(CalendarModule.leadChoices, id: \.self) { Text("\($0)분 전").tag($0) }
+                }
+                if module.isRunning, module.notificationsAllowed != true {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("알림을 노치에만 표시합니다")
+                        Text("시스템 알림이 허용되지 않아, 노치가 보이지 않을 때는 알림을 놓칠 수 있습니다")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if module.notificationsAllowed == nil {
+                        Button("시스템 알림 허용 요청") { module.requestNotifications() }
+                    } else {
+                        Button("시스템 알림 설정 열기") { module.openNotificationSettings() }
+                    }
+                }
             }
             Section("표시할 캘린더") {
                 if !module.isRunning {
