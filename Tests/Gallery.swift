@@ -15,8 +15,11 @@ func snapshot(
     settings.panelSize = size
     // 탭이 실제 개수만큼 보이도록 빈 모듈로 채운다.
     let symbols = ["home": "house.fill", "media": "music.note", "shelf": "tray", "clipboard": "doc.on.clipboard", "timer": "timer", "notes": "note.text",
-                   "calendar": "calendar", "tasks": "checklist", "system": "gauge.with.dots.needle.50percent", "audio": "speaker.wave.2.fill"]
-    let order = ["home", "media", "shelf", "clipboard", "timer", "notes", "calendar", "tasks", "system", "audio"]
+                   "calendar": "calendar", "tasks": "checklist", "system": "gauge.with.dots.needle.50percent", "audio": "speaker.wave.2.fill",
+                   "workspace": "square.stack.3d.up.fill", "developer": "chevron.left.forwardslash.chevron.right", "research": "books.vertical.fill",
+                   "usage": "chart.bar.fill", "life": "leaf.fill", "automation": "bolt.fill"]
+    let order = ["home", "media", "shelf", "clipboard", "timer", "notes", "calendar", "tasks", "system", "audio",
+                 "workspace", "developer", "research", "usage", "life", "automation"]
     let all: [any NotchModule] = order.map { id in modules.first { $0.id == id } ?? (id == "shelf" ? GalleryShelf() : GalleryTab(id: id, symbol: symbols[id]!)) }
     let registry = ModuleRegistry(modules: all, defaults: MemoryDefaults())
     if let first = modules.first { registry.select(first.id) }

@@ -14,6 +14,12 @@ enum Theme {
         case "tasks": Color(red: 0.36, green: 0.84, blue: 0.82)
         case "system": Color(red: 0.62, green: 0.86, blue: 0.40)
         case "audio": Color(red: 0.74, green: 0.60, blue: 1.00)
+        case "workspace": Color(red: 0.56, green: 0.62, blue: 1.00)
+        case "developer": Color(red: 0.36, green: 0.80, blue: 0.96)
+        case "research": Color(red: 0.93, green: 0.58, blue: 0.90)
+        case "usage": Color(red: 0.96, green: 0.62, blue: 0.42)
+        case "life": Color(red: 1.00, green: 0.56, blue: 0.70)
+        case "automation": Color(red: 0.90, green: 0.80, blue: 0.46)
         default: .white
         }
     }

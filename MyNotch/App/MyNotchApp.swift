@@ -10,7 +10,7 @@ struct MyNotchApp: App {
             AppMenu(delegate: delegate, loginItem: loginItem)
         }
         Settings {
-            SettingsView(settings: delegate.settings, registry: delegate.registry, loginItem: loginItem)
+            SettingsView(settings: delegate.settings, registry: delegate.registry, loginItem: loginItem, context: delegate.context, hotKeys: delegate.hotKeys)
         }
     }
 }
@@ -28,6 +28,9 @@ private struct AppMenu: View {
             // 마우스 없이도 열 수 있는 길이다. 열린 뒤에는 ⌘숫자와 Esc를 쓴다.
             Button("노치 펼치기") { notch.click() }.disabled(!notch.isVisible)
             Button(notch.isHidden ? "노치 보이기" : "노치 숨기기") { notch.isHidden.toggle() }
+            if !delegate.context.rules.isEmpty {
+                Toggle("앱별 탭 전환", isOn: Binding { !delegate.context.isPaused } set: { delegate.context.isPaused = !$0 })
+            }
             Divider()
         }
         LoginItemMenu(loginItem: loginItem)
@@ -62,28 +65,58 @@ func applyDockVisibility(_ showsInDock: Bool) {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings: AppSettings
     let registry: ModuleRegistry
+    let context: ContextSwitcher
+    let hotKeys: HotKeys
     private(set) var notch: NotchController?
     @ObservationIgnored private let notices: NoticeCenter
 
+    /// 테스트 호스트로 실행될 때 실제 앱과 사용자 데이터를 건드리지 않도록 한다.
+    private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     override init() {
+        // 설정과 모듈이 데이터를 읽기 전에 복원한다.
+        if !Self.isTesting { Self.restoreBackup() }
         notices = NoticeCenter()
         settings = AppSettings(defaults: .standard)
+        context = ContextSwitcher(defaults: .standard)
+        hotKeys = HotKeys(defaults: .standard)
         registry = ModuleRegistry(modules: makeModules(notices: notices), defaults: .standard)
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 테스트 호스트로 실행될 때 모듈이 실제 앱과 사용자 데이터를 건드리지 않도록 한다.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard !Self.isTesting else { return }
 
         if settings.showsInDock { applyDockVisibility(true) }
         registry.startAll()
         let notch = NotchController(registry: registry, settings: settings, notices: notices)
+        notch.context = context
         notch.start()
         self.notch = notch
+        hotKeys.onPress = { [weak self] in self?.pressed($0) }
+        hotKeys.start()
+    }
+
+    private static func restoreBackup() {
+        do {
+            guard let settings = try Backup().applyStaged(), let domain = Bundle.main.bundleIdentifier else { return }
+            UserDefaults.standard.setPersistentDomain(settings, forName: domain)
+        } catch {
+            NSLog("MyNotch: 백업을 복원하지 못함: \(error)")
+        }
+    }
+
+    private func pressed(_ action: HotKeys.Action) {
+        switch action {
+        case .notch: notch?.toggle()
+        case .launcher:
+            (registry.modules.first { $0.id == "workspace" } as? WorkspaceModule)?.focusLauncher()
+            notch?.open("workspace")
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        hotKeys.stop()
         notch?.stop()
         registry.stopAll()
     }

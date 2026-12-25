@@ -169,3 +169,15 @@ struct SettingsTests {
         #expect(content.minY > notchHeight)
     }
 }
+
+struct TabSplitTests {
+    @Test func tenTabsFitAndTheRestGoToTheMenu() {
+        let ten = NotchView.split(Array(1...10)) { $0 == 10 }
+        #expect(ten.shown == Array(1...10) && ten.more.isEmpty)
+        let front = NotchView.split(Array(1...12)) { $0 == 3 }
+        #expect(front.shown == Array(1...9) && front.more == [10, 11, 12])
+        // 메뉴에서 고른 탭도 항상 보이고, 빠지거나 겹치는 탭이 없다.
+        let back = NotchView.split(Array(1...12)) { $0 == 11 }
+        #expect(back.shown == [1, 2, 3, 4, 5, 6, 7, 8, 11] && back.more == [9, 10, 12])
+    }
+}

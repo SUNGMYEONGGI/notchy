@@ -185,6 +185,32 @@ final class PanelTests {
 
     isolated deinit { controller.stop() }
 
+    // MARK: 앱별 탭과 단축키
+
+    @Test func openingFollowsTheActiveAppAndTheHotKeyOnlyBorrowsATab() {
+        var app = "x"
+        let context = ContextSwitcher(defaults: storage.defaults, frontmostApp: { app })
+        context.set("files", for: "x")
+        controller.context = context
+        hover()
+        #expect(registry.selected?.id == "files" && files.calls.last == "open")
+        controller.dismiss()
+
+        app = "y"
+        environment.pointer = .zero
+        controller.pointerExited()
+        controller.open("files")
+        #expect(controller.state == .pinned && registry.selected?.id == "files")
+        controller.toggle()
+        #expect(controller.state == .idle)
+        controller.toggle()
+        #expect(controller.state == .pinned && registry.selected?.id == "first")
+        // 이미 펼친 채로 열면 탭만 바꾼다.
+        controller.open("files")
+        #expect(controller.state == .pinned && registry.selected?.id == "files")
+        controller.dismiss()
+    }
+
     // MARK: 위치
 
     @Test func idlePanelMatchesNotchAboveMenuBar() {

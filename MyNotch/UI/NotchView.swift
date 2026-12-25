@@ -131,6 +131,15 @@ struct NotchView: View {
 
     // MARK: 탭
 
+    /// 노치 왼쪽에 들어가는 탭은 열 개까지다. 넘치면 아홉 개와 나머지를 담은 메뉴를 보여 준다.
+    static func split<T>(_ tabs: [T], selected: (T) -> Bool) -> (shown: [T], more: [T]) {
+        guard tabs.count > 10 else { return (tabs, []) }
+        var shown = Array(tabs.prefix(9)), more = Array(tabs.dropFirst(9))
+        // 메뉴에서 고른 탭은 마지막 자리에 보여 준다. 밀려난 탭은 메뉴 맨 앞으로 간다.
+        if let current = more.first(where: selected) { shown[8] = current; more.insert(tabs[8], at: 0); more.removeAll(where: selected) }
+        return (shown, more)
+    }
+
     /// 자리가 남으면 고른 탭에 이름을 붙이고, 모듈이 많으면 아이콘을 좁힌다.
     private var tabs: some View {
         ViewThatFits(in: .horizontal) {
@@ -141,21 +150,61 @@ struct NotchView: View {
             tabBar(width: 20, showsTitle: false)
         }
         .animation(controller.animation == nil ? nil : .spring(duration: 0.25), value: controller.registry.selected?.id)
+        .background { shortcuts }
     }
 
     private func tabBar(width: CGFloat, showsTitle: Bool) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(controller.registry.enabled.enumerated()), id: \.element.id) { index, module in
-                // 단축키는 ⌘1부터 ⌘9, ⌘0까지 열 개만 붙인다.
-                tab(module, key: index < 10 ? String((index + 1) % 10) : nil, width: width, showsTitle: showsTitle)
+        let enabled = controller.registry.enabled
+        let (shown, more) = Self.split(enabled) { $0.id == controller.registry.selected?.id }
+        return HStack(spacing: 0) {
+            ForEach(shown, id: \.id) { module in
+                tab(module, key: key(for: module, in: enabled), width: width, showsTitle: showsTitle)
             }
+            if !more.isEmpty { moreMenu(more, width: width) }
         }
         .padding(2)
         .background(Theme.surface, in: .capsule)
         .overlay { Capsule().strokeBorder(Theme.hairline).allowsHitTesting(false) }
     }
 
-    private func tab(_ module: any NotchModule, key: String?, width: CGFloat, showsTitle: Bool) -> some View {
+    /// ⌘1부터 ⌘9, ⌘0까지 앞의 열 개에만 붙인다.
+    private func key(for module: any NotchModule, in enabled: [any NotchModule]) -> Int? {
+        enabled.prefix(10).firstIndex { $0.id == module.id }.map { ($0 + 1) % 10 }
+    }
+
+    /// 메뉴 안에 숨은 탭도 단축키로 열 수 있게 버튼과 따로 둔다.
+    private var shortcuts: some View {
+        ForEach(Array(controller.registry.enabled.prefix(10).enumerated()), id: \.element.id) { index, module in
+            Button("") { controller.select(module.id) }
+                .keyboardShortcut(KeyEquivalent(Character(String((index + 1) % 10))))
+        }
+        .buttonStyle(.plain)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func moreMenu(_ modules: [any NotchModule], width: CGFloat) -> some View {
+        Menu {
+            ForEach(modules, id: \.id) { module in
+                Button { controller.select(module.id) } label: { Label(module.title, systemImage: module.symbol) }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.secondary)
+                .frame(width: width, height: 26)
+                .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("다른 탭")
+        .accessibilityLabel("다른 탭")
+    }
+
+    private func tab(_ module: any NotchModule, key: Int?, width: CGFloat, showsTitle: Bool) -> some View {
         let isSelected = controller.registry.selected?.id == module.id
         return Button { controller.select(module.id) } label: {
             HStack(spacing: 5) {
@@ -171,7 +220,12 @@ struct NotchView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .keyboardShortcut(key.map { KeyboardShortcut(KeyEquivalent(Character($0))) })
+        .contextMenu {
+            if let context = controller.context {
+                let isPinned = context.pinnedID == module.id
+                Button(isPinned ? "탭 고정 해제" : "항상 이 탭으로 열기") { context.pinnedID = isPinned ? nil : module.id }
+            }
+        }
         .help(key.map { "\(module.title) (⌘\($0))" } ?? module.title)
         .accessibilityLabel(module.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
