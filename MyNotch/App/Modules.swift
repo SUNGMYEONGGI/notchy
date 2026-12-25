@@ -19,5 +19,6 @@ func makeModules(notices: NoticeCenter) -> [any NotchModule] {
         ResearchModule(notices: notices),
         UsageModule(notices: notices, log: activity),
         LifeModule(notices: notices),
+        AutomationModule(notices: notices, scripts: scripts),
     ]
 }
