@@ -12,34 +12,42 @@ nonisolated enum FileOperation: Equatable, Sendable {
     case resizeImage(Int)
 
     /// 원본은 읽기만 하고 새 파일을 만든다. 실패하거나 취소되면 아무것도 남기지 않는다.
+    /// `skipped`는 할 일이 없어 건너뛴 파일의 수다. 모두 건너뛰면 결과가 없으므로 실패다.
     @concurrent func run(
         on urls: [URL], fallback: URL, progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> [URL] {
+    ) async throws -> (results: [URL], skipped: Int) {
         let folder = FileManager.default.temporaryDirectory
             .appending(path: "MyNotch-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
 
         if self == .mergePDF {
-            return try ToolOutput.publish([PDFTools.merge(urls, in: folder, progress: progress)], fallback: fallback)
+            return (try ToolOutput.publish([PDFTools.merge(urls, in: folder, progress: progress)], fallback: fallback), 0)
         }
-        let outputs = try urls.enumerated().map { index, url in
+        var skipped = 0
+        let outputs = try urls.enumerated().compactMap { index, url -> ToolOutput? in
             try Task.checkCancellation()
             let done = Double(index), total = Double(urls.count)
             let step: @Sendable (Double) -> Void = { progress((done + $0) / total) }
             defer { step(1) }
-            return try autoreleasepool {
-                switch self {
-                case .mergePDF: preconditionFailure()
-                case .rotatePDF(let degrees): try PDFTools.rotate(url, by: degrees, in: folder, progress: step)
-                case .extractPDF(let pages): try PDFTools.extract(url, pages: pages, in: folder, progress: step)
-                case .splitPDF(let ranges): try PDFTools.split(url, ranges: ranges, in: folder, progress: step)
-                case .convertImage(let type): try ImageTools.convert(url, to: type, in: folder)
-                case .resizeImage(let edge): try ImageTools.resize(url, longestEdge: edge, in: folder)
+            do {
+                return try autoreleasepool {
+                    switch self {
+                    case .mergePDF: preconditionFailure()
+                    case .rotatePDF(let degrees): try PDFTools.rotate(url, by: degrees, in: folder, progress: step)
+                    case .extractPDF(let pages): try PDFTools.extract(url, pages: pages, in: folder, progress: step)
+                    case .splitPDF(let ranges): try PDFTools.split(url, ranges: ranges, in: folder, progress: step)
+                    case .convertImage(let type): try ImageTools.convert(url, to: type, in: folder)
+                    case .resizeImage(let edge): try ImageTools.resize(url, longestEdge: edge, in: folder)
+                    }
                 }
+            } catch let error as ToolError where error.isSkippable && urls.count > 1 {
+                skipped += 1
+                return nil
             }
         }
-        return try ToolOutput.publish(outputs, fallback: fallback)
+        guard !outputs.isEmpty else { throw ToolError("이미지 \(skipped)개가 모두 이미 그 크기 이하입니다. 더 작은 값을 입력해 주세요") }
+        return (try ToolOutput.publish(outputs, fallback: fallback), skipped)
     }
 }
 
@@ -51,12 +59,12 @@ final class FileTools {
         case running(progress: Double)
         /// 저장 중에는 바로 멈출 수 없어 잠시 이 상태로 있는다.
         case cancelling
-        case finished([URL])
+        case finished([URL], skipped: Int = 0)
         case recognized(String)
         case failed(String)
     }
 
-    private(set) var phase = Phase.idle
+    var phase = Phase.idle
     var pageRanges = ""
     var longestEdge = "1600"
 
@@ -86,11 +94,11 @@ final class FileTools {
     /// `completion`은 결과 파일이 생겼을 때만 불린다.
     func run(_ operation: FileOperation, on urls: [URL], completion: @escaping ([URL]) -> Void) {
         start(title: "파일 작업") { [fallback] in
-            let results = try await operation.run(on: urls, fallback: fallback) { value in
+            let (results, skipped) = try await operation.run(on: urls, fallback: fallback) { value in
                 Task { @MainActor in self.advance(to: value) }
             }
             completion(results)
-            return .finished(results)
+            return .finished(results, skipped: skipped)
         }
     }
 
@@ -127,6 +135,7 @@ final class FileTools {
             task = nil
             switch phase {
             case .failed(let reason): notify("exclamationmark.triangle", "\(title) 실패: \(reason)", .alert)
+            case .finished(_, let skipped) where skipped > 0: notify("checkmark.circle", "\(title) 완료, \(skipped)개 건너뜀", .status)
             case .finished, .recognized: notify("checkmark.circle", "\(title) 완료", .status)
             default: break
             }
