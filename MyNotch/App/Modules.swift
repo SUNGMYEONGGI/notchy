@@ -3,10 +3,13 @@
 func makeModules(notices: NoticeCenter) -> [any NotchModule] {
     [
         MediaModule(),
-        ShelfModule(),
+        ShelfModule.withTools(notices: notices),
         ClipboardModule(notices: notices),
         TimerModule(notices: notices),
         NotesModule(notices: notices),
+        CalendarModule(notices: notices),
+        TasksModule(),
         SystemModule(notices: notices),
+        AudioModule(),
     ]
 }
