@@ -1,0 +1,269 @@
+import QuickLookThumbnailing
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ShelfView: View {
+    let shelf: ShelfModule
+
+    var body: some View {
+        if shelf.isShowingTools, let tools = shelf.tools {
+            tools.view(shelf)
+        } else if shelf.isUnreadable {
+            ModuleMessage(
+                symbol: "exclamationmark.triangle.fill", title: "저장된 목록을 읽지 못했습니다",
+                detail: shelf.message ?? "목록 파일은 그대로 있습니다. 다시 읽을 때까지 새 파일을 추가하지 않습니다"
+            ) {
+                Button("다시 읽기") { shelf.refresh() }
+            }
+        } else if shelf.items.isEmpty {
+            ModuleMessage(
+                symbol: "tray.and.arrow.down.fill", title: "파일이나 폴더를 여기에 놓으세요",
+                detail: shelf.message ?? "원본은 제자리에 그대로 있습니다")
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(.white.opacity(0.28), style: .init(lineWidth: 1.5, dash: [6, 5]))
+                }
+                .accessibilityElement(children: .combine)
+        } else {
+            VStack(spacing: 10) {
+                grid
+                bar
+            }
+        }
+    }
+
+    private var grid: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                // 몇 개 없으면 한 줄로 크게 보여 준다.
+                if shelf.items.count <= 4 {
+                    LazyVGrid(columns: Array(repeating: GridItem(spacing: 10), count: 4)) {
+                        ForEach(shelf.items) {
+                            ShelfTile(shelf: shelf, item: $0, preview: CGSize(width: 130, height: 160)).containerRelativeFrame(.vertical)
+                        }
+                    }
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+                        ForEach(shelf.items) {
+                            ShelfTile(shelf: shelf, item: $0, preview: CGSize(width: 84, height: 50)).frame(height: 113)
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+            .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+            .onChange(of: shelf.items.last?.id) { _, last in
+                if let last, shelf.selection.contains(last) { proxy.scrollTo(last) }
+            }
+        }
+    }
+
+    // MARK: 선택한 파일로 할 일
+
+    private var bar: some View {
+        HStack(spacing: 6) {
+            if shelf.selection.isEmpty {
+                status("\(shelf.items.count)개")
+                Button("모두 선택") { shelf.selectAll() }.buttonStyle(PillButtonStyle())
+                Button("목록 비우기") { shelf.clear() }
+                    .buttonStyle(PillButtonStyle())
+                    .help("파일은 삭제하지 않고 목록만 비웁니다")
+            } else {
+                Button("선택 해제", systemImage: "xmark") { shelf.deselect() }
+                    .buttonStyle(IconButtonStyle(quiet: true))
+                    .help("선택 해제")
+                status("\(shelf.selection.count)개 선택")
+                Group { fileActions }.disabled(shelf.selectedURLs.isEmpty)
+                Button("앞으로 이동", systemImage: "arrow.left") { shelf.moveSelectionUp() }
+                    .help("목록에서 앞으로 이동")
+                Button("목록에서 제거", systemImage: "minus") { shelf.removeSelection() }
+                    .help("목록에서 제거 (파일은 그대로 있습니다)")
+                if shelf.tools != nil {
+                    Button("도구") { shelf.isShowingTools = true }
+                        .buttonStyle(PillButtonStyle(prominent: true))
+                        .disabled(shelf.selectedURLs.isEmpty)
+                }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(IconButtonStyle())
+        .frame(height: 28)
+    }
+
+    @ViewBuilder
+    private var fileActions: some View {
+        let urls = shelf.selectedURLs
+        Button("열기", systemImage: "arrow.up.forward") { shelf.open(urls) }.help("열기")
+        Button("Finder에서 보기", systemImage: "folder") { shelf.reveal(urls) }.help("Finder에서 보기")
+        Button("복사", systemImage: "doc.on.doc") { shelf.copy(urls) }.help("파일 복사")
+        ShareLink(items: urls) { Label("공유", systemImage: "square.and.arrow.up") }.help("공유 (AirDrop 등)")
+    }
+
+    private func status(_ count: String) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: count).font(.notchNumber).layoutPriority(1)
+            if let message = shelf.message {
+                Text(verbatim: message)
+                    .font(.notchLabel)
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(2)
+                    .help(message)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct ShelfTile: View {
+    let shelf: ShelfModule
+    let item: ShelfItem
+    let preview: CGSize
+
+    var body: some View {
+        let isSelected = shelf.selection.contains(item.id)
+        VStack(spacing: 4) {
+            FileIcon(url: item.url, size: preview)
+                .frame(maxHeight: .infinity)
+                .opacity(item.isMissing ? 0.35 : 1)
+            Text(verbatim: item.name)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 27)
+            HStack(spacing: 3) {
+                if item.isMissing { Image(systemName: "exclamationmark.triangle.fill") }
+                Text(verbatim: item.isMissing ? "찾을 수 없음" : item.detail)
+            }
+            .font(.system(size: 9.5, weight: .medium))
+            .foregroundStyle(item.isMissing ? AnyShapeStyle(.orange) : AnyShapeStyle(Theme.secondary))
+            .lineLimit(1)
+        }
+        .padding(8)
+        .card(isSelected ? Theme.selected : Theme.surface, radius: 14)
+        .overlay {
+            if isSelected { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.tint, lineWidth: 2) }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.black, .tint)
+                    .padding(6)
+            }
+        }
+        .overlay { ShelfTileMouse(shelf: shelf, id: item.id) }
+        .help(item.isMissing ? "삭제됐거나 휴지통에 있거나 디스크가 연결되지 않았습니다" : item.path)
+        // 키보드로 화면 전체를 조작하는 설정에서만 초점을 받는다.
+        .focusable(interactions: .activate)
+        .onKeyPress(.space) {
+            shelf.click(item.id, modifiers: .command)
+            return .handled
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.isMissing ? "\(item.name), 찾을 수 없음" : "\(item.name), \(item.detail)")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { shelf.click(item.id, modifiers: .command) }
+    }
+}
+
+/// 파일의 미리보기나 아이콘. 자리가 좁으면 `size`보다 작게 그린다. 별도 프로세스에서 만들므로 큰 파일도 앱 메모리에 올리지 않는다.
+struct FileIcon: View {
+    let url: URL
+    let size: CGSize
+    @State private var image: CGImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(decorative: image, scale: 2)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(.rect(cornerRadius: 4, style: .continuous))
+            } else {
+                Image(systemName: "doc.fill")
+                    .font(.system(size: size.height * 0.5))
+                    .foregroundStyle(Theme.tertiary)
+            }
+        }
+        .frame(maxWidth: size.width, maxHeight: size.height)
+        .task(id: url) { image = await Self.thumbnail(url, size: size) }
+        .accessibilityHidden(true)
+    }
+
+    private nonisolated static func thumbnail(_ url: URL, size: CGSize) async -> CGImage? {
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: size, scale: 2, representationTypes: .all)
+        return try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
+    }
+}
+
+/// 칸의 클릭과 드래그. SwiftUI 드래그는 받는 쪽이 이동을 고를 수 있어, 복사만 허용하려고 AppKit을 쓴다.
+private struct ShelfTileMouse: NSViewRepresentable {
+    let shelf: ShelfModule
+    let id: UUID
+
+    func makeNSView(context: Context) -> ShelfTileMouseView { ShelfTileMouseView() }
+
+    func updateNSView(_ view: ShelfTileMouseView, context: Context) {
+        view.shelf = shelf
+        view.id = id
+    }
+}
+
+final class ShelfTileMouseView: NSView {
+    var shelf: ShelfModule?
+    var id = UUID()
+    private var mouseDownEvent: NSEvent?
+    private var selectsOnMouseUp = false
+
+    // hover로 펼친 패널은 key가 아니므로, 없으면 첫 클릭이 전달되지 않는다.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let shelf else { return }
+        mouseDownEvent = event
+        let modifiers = event.modifierFlags.intersection([.command, .shift])
+        // 여러 개를 선택한 채 끌 수 있도록, 이미 선택된 항목은 손을 뗄 때 하나만 남긴다.
+        selectsOnMouseUp = modifiers.isEmpty && shelf.selection.contains(id)
+        if !selectsOnMouseUp { shelf.click(id, modifiers: modifiers) }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = mouseDownEvent, let shelf,
+              hypot(event.locationInWindow.x - start.locationInWindow.x, event.locationInWindow.y - start.locationInWindow.y) > 4
+        else { return }
+        mouseDownEvent = nil
+        let items = shelf.dragURLs(from: id).map { url in
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: url.pathExtension) ?? .data)
+            let point = convert(event.locationInWindow, from: nil)
+            item.setDraggingFrame(CGRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32), contents: icon)
+            return item
+        }
+        guard !items.isEmpty else { return }
+        beginDraggingSession(with: items, event: start, source: ShelfDragSource.shared)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard mouseDownEvent != nil, let shelf else { return }
+        mouseDownEvent = nil
+        if event.clickCount == 2 {
+            shelf.open(shelf.dragURLs(from: id))
+        } else if selectsOnMouseUp {
+            shelf.click(id)
+        }
+    }
+}
+
+/// 끄는 동안 노치가 닫혀 칸이 사라져도 남아 있도록 뷰와 분리한다.
+final class ShelfDragSource: NSObject, NSDraggingSource {
+    static let shared = ShelfDragSource()
+
+    /// 이동을 허용하지 않으므로 Finder에 놓아도 원본은 제자리에 있다.
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        .copy
+    }
+
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
+}

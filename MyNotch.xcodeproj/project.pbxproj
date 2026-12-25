@@ -208,7 +208,9 @@
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Spotify에서 재생 중인 곡을 표시하고 재생을 제어하기 위해 사용합니다.";
-				MARKETING_VERSION = 0.0.1;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "다음 일정과 회의 링크를 노치에 표시하기 위해 사용합니다.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "미리 알림을 할 일 목록에 함께 표시하고 완료 처리하기 위해 사용합니다.";
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.sungmyeonggi.MyNotch;
 			};
 			name = Debug;
@@ -219,7 +221,9 @@
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Spotify에서 재생 중인 곡을 표시하고 재생을 제어하기 위해 사용합니다.";
-				MARKETING_VERSION = 0.0.1;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "다음 일정과 회의 링크를 노치에 표시하기 위해 사용합니다.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "미리 알림을 할 일 목록에 함께 표시하고 완료 처리하기 위해 사용합니다.";
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.sungmyeonggi.MyNotch;
 			};
 			name = Release;

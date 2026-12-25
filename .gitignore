@@ -17,3 +17,6 @@ Config/Local.xcconfig
 *.store
 *.store-*
 .env*
+
+# 병렬 작업용 git worktree
+.worktrees/
