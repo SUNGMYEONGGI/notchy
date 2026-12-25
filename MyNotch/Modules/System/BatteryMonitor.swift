@@ -46,13 +46,7 @@ struct PowerSource {
     let observe: (@escaping () -> Void) -> () -> Void
 
     static let live = PowerSource(
-        read: {
-            let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
-            let sources = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
-            return sources.lazy.compactMap {
-                (IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any]).flatMap(BatteryState.init)
-            }.first
-        },
+        read: { readBattery(from: IOPSCopyPowerSourcesInfo()) },
         observe: { changed in
             @MainActor final class Handler {
                 let changed: () -> Void
@@ -75,6 +69,15 @@ struct PowerSource {
                 context.release()
             }
         })
+
+    /// IOKit은 오류가 나면 NULL을 돌려주는데, Swift에는 항상 값이 있는 것처럼 보인다.
+    static func readBattery(from info: Unmanaged<CFTypeRef>?) -> BatteryState? {
+        guard let info = info?.takeRetainedValue(),
+              let list: Unmanaged<CFArray> = IOPSCopyPowerSourcesList(info) else { return nil }
+        return (list.takeRetainedValue() as [CFTypeRef]).lazy.compactMap {
+            (IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any]).flatMap(BatteryState.init)
+        }.first
+    }
 }
 
 @Observable

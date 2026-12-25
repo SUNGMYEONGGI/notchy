@@ -13,14 +13,24 @@ extension BatteryState {
         return "battery.\(step)percent"
     }
 
-    var detail: String {
+    var summary: String {
         switch power {
-        case .charging: "충전 중 · " + (minutes.map { "완충까지 \(Self.format($0))" } ?? "남은 시간 계산 중")
-        case .pluggedIn: "전원 연결됨 · 충전하지 않음"
-        case .full: "전원 연결됨 · 완충"
-        case .onBattery: "배터리 사용 중 · " + (minutes.map { "\(Self.format($0)) 남음" } ?? "남은 시간 계산 중")
+        case .charging: "충전 중"
+        case .pluggedIn, .full: "전원 연결됨"
+        case .onBattery: "배터리 사용 중"
         }
     }
+
+    var remaining: String {
+        switch power {
+        case .charging: minutes.map { "완충까지 \(Self.format($0))" } ?? "남은 시간 계산 중"
+        case .pluggedIn: "충전하지 않음"
+        case .full: "완충"
+        case .onBattery: minutes.map { "\(Self.format($0)) 남음" } ?? "남은 시간 계산 중"
+        }
+    }
+
+    var detail: String { "\(summary) · \(remaining)" }
 
     private static func format(_ minutes: Int) -> String {
         Duration.seconds(minutes * 60).formatted(
@@ -29,29 +39,58 @@ extension BatteryState {
 }
 
 struct BatteryView: View {
+    static let lowTint = Color(red: 1, green: 0.42, blue: 0.40)
+
     let battery: BatteryMonitor
 
     var body: some View {
-        if let state = battery.state {
-            HStack(spacing: 10) {
-                Image(systemName: state.symbol)
-                    .font(.title2)
-                    .foregroundStyle(battery.isLow ? .red : .white)
-                    .accessibilityHidden(true)
-                Text("\(state.level)%").font(.headline).monospacedDigit()
-                Text(state.detail).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
+        let state = battery.state
+        VStack(spacing: 14) {
+            Ring(progress: Double(state?.level ?? 0) / 100, lineWidth: 9)
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: 132)
+                .overlay {
+                    if let state {
+                        HStack(alignment: .firstTextBaseline, spacing: 1) {
+                            Text(verbatim: "\(state.level)").font(.hero(34))
+                            Text(verbatim: "%").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.secondary)
+                        }
+                        .overlay(alignment: .top) {
+                            if state.power != .onBattery {
+                                Image(systemName: state.power == .charging ? "bolt.fill" : "powerplug.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.tint)
+                                    .offset(y: -12)
+                            }
+                        }
+                    } else {
+                        Image(systemName: "powerplug.fill").font(.system(size: 26)).foregroundStyle(Theme.secondary)
+                    }
+                }
+            VStack(spacing: 3) {
+                Text(verbatim: state.map { battery.isLow ? "배터리 부족" : $0.summary } ?? "배터리 정보 없음")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(battery.isLow ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                Text(verbatim: state?.remaining ?? "배터리가 없거나 읽지 못함")
+                    .font(.notchLabel)
+                    .foregroundStyle(Theme.secondary)
             }
             .lineLimit(1)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("배터리")
-            .accessibilityValue("\(state.level)%, \(state.detail)")
-        } else {
-            Text("이 Mac에는 배터리가 없습니다")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .card()
+        .tinted(Self.lowTint, when: battery.isLow)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("배터리")
+        .accessibilityValue(state.map { "\($0.level)%, \(battery.isLow ? "배터리 부족, " : "")\($0.detail)" } ?? "배터리가 없거나 정보를 읽지 못했습니다")
+    }
+}
+
+extension View {
+    /// `tint(nil)`은 바깥에서 정한 색이 아니라 시스템 색으로 돌아가므로, 바꿀 때만 붙인다.
+    @ViewBuilder func tinted(_ color: Color, when condition: Bool) -> some View {
+        if condition { tint(color) } else { self }
     }
 }
 

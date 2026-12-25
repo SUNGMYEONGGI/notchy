@@ -47,9 +47,28 @@ final class SpotifyPlayer: NSObject {
         }
     }
 
+    /// 펼친 화면에서만 쓰는 값. 읽지 못한 것은 비워 두며, 곡 표시를 막지 않는다.
+    nonisolated struct Details: Equatable {
+        var album = ""
+        var artworkURL: URL?
+        /// 초.
+        var position: TimeInterval?
+        var duration: TimeInterval?
+        /// `position`을 읽은 시각.
+        var readAt = Date.distantPast
+
+        /// 다시 묻지 않고, 읽은 뒤로 흐른 시간을 더해 지금 위치를 구한다.
+        func elapsed(at date: Date, isPlaying: Bool) -> TimeInterval? {
+            guard let position, let duration else { return nil }
+            return min(max(position + (isPlaying ? date.timeIntervalSince(readAt) : 0), 0), duration)
+        }
+    }
+
     nonisolated static let bundleID = "com.spotify.client"
 
     private(set) var status = Status.unknown
+    /// 곡이 있을 때만 있다. 읽을 때마다 바뀌므로, 접힌 노치가 다시 그려지지 않게 `status`와 나눠 둔다.
+    private(set) var details: Details?
 
     @ObservationIgnored private let transport: SpotifyTransport
     /// 권한 창이 떠 있으면 오래 막히므로 전용 큐를 쓴다. 직렬이라 버튼을 누른 순서도 지켜진다.
@@ -78,6 +97,7 @@ final class SpotifyPlayer: NSObject {
         // 이미 보낸 요청의 응답이 늦게 와도 반영하지 않는다.
         latestRequest += 1
         status = .unknown
+        details = nil
     }
 
     @objc func spotifyChanged(_ notification: Notification) {
@@ -98,22 +118,24 @@ final class SpotifyPlayer: NSObject {
         let request = latestRequest
         guard let pid = transport.processID() else {
             status = .notRunning
+            details = nil
             return
         }
         queue.async { [transport] in
-            let result = Self.perform(command, pid: pid, askUser: askUser, transport: transport)
+            let (status, details) = Self.perform(command, pid: pid, askUser: askUser, transport: transport)
             Task { @MainActor in
-                guard request == self.latestRequest, self.status != result else { return }
-                self.status = result
+                guard request == self.latestRequest else { return }
+                if self.status != status { self.status = status }
+                if self.details != details { self.details = details }
             }
         }
     }
 
     private nonisolated static func perform(
         _ command: String?, pid: pid_t, askUser: Bool, transport: SpotifyTransport
-    ) -> Status {
+    ) -> (Status, Details?) {
         let permission = transport.permission(pid, askUser)
-        guard permission == noErr else { return Status(errorCode: Int(permission)) }
+        guard permission == noErr else { return (Status(errorCode: Int(permission)), nil) }
 
         let target = NSAppleEventDescriptor(processIdentifier: pid)
         func send(_ eventClass: AEEventClass, _ eventID: AEEventID, _ object: NSAppleEventDescriptor? = nil) throws -> NSAppleEventDescriptor {
@@ -139,17 +161,31 @@ final class SpotifyPlayer: NSObject {
             if let command { _ = try send(fourCharCode("spfy"), fourCharCode(command)) }
 
             let state = try get("pPlS").enumCodeValue
-            if state == fourCharCode("kPSS") { return .stopped }
+            if state == fourCharCode("kPSS") { return (.stopped, nil) }
             guard state == fourCharCode("kPSP") || state == fourCharCode("kPSp") else {
-                return .failed(code: errAECoercionFail)
+                return (.failed(code: errAECoercionFail), nil)
             }
             let track = propertySpecifier("pTrk", of: .null())
-            return .track(
+            let status = Status.track(
                 title: try get("pnam", of: track).stringValue ?? "",
                 artist: try get("pArt", of: track).stringValue ?? "",
                 isPlaying: state == fourCharCode("kPSP"))
+
+            /// 말이 안 되는 값(음수, NaN, 100시간 이상)은 없는 것으로 본다.
+            func seconds(_ value: NSAppleEventDescriptor?, dividedBy scale: Double) -> TimeInterval? {
+                value?.coerce(toDescriptorType: typeIEEE64BitFloatingPoint).map { $0.doubleValue / scale }
+                    .flatMap { (0..<360_000).contains($0) ? $0 : nil }
+            }
+            var details = Details()
+            details.album = (try? get("pAlb", of: track).stringValue) ?? ""
+            details.artworkURL = (try? get("aUrl", of: track).stringValue).flatMap(URL.init(string:))
+            // 사전에는 초라고 적혀 있지만 실제로는 밀리초를 돌려준다.
+            details.duration = seconds(try? get("pDur", of: track), dividedBy: 1000).flatMap { $0 > 0 ? $0 : nil }
+            details.position = seconds(try? get("pPos"), dividedBy: 1)
+            details.readAt = .now
+            return (status, details)
         } catch {
-            return Status(errorCode: (error as NSError).code)
+            return (Status(errorCode: (error as NSError).code), nil)
         }
     }
 

@@ -67,7 +67,9 @@ final class ResourceMonitor {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let read: () -> ResourceSnapshot
     @ObservationIgnored private let sleep: (Duration) async throws -> Void
-    @ObservationIgnored private var currentRun: UUID?
+    /// 지금 보이는 화면들. 첫 번째만 실제로 읽는다.
+    @ObservationIgnored private var runs: [UUID] = []
+    @ObservationIgnored private var last = ResourceSnapshot(time: 0)
 
     init(
         defaults: UserDefaults, read: @escaping () -> ResourceSnapshot,
@@ -80,28 +82,33 @@ final class ResourceMonitor {
         interval = Self.intervals.contains(saved) ? saved : 2
     }
 
-    /// 화면이 사라져 작업이 취소되거나, `stop()`이나 새 `run()`이 불릴 때까지 측정한다.
+    /// 화면이 사라져 작업이 취소되거나 `stop()`이 불릴 때까지 측정한다.
+    /// 홈 카드와 시스템 화면이 겹쳐 있어도 먼저 온 쪽만 읽고, 그쪽이 끝나면 남은 쪽이 이어받는다.
     func run() async {
         let run = UUID()
-        currentRun = run
-        // 닫혀 있던 동안의 평균을 현재 속도로 보이지 않도록 매번 새로 시작한다.
-        rates = ResourceRates()
-        hasRates = false
-        var last = read()
-        usedMemory = last.usedMemory
+        runs.append(run)
+        defer { runs.removeAll { $0 == run } }
+        if runs == [run] {
+            // 닫혀 있던 동안의 평균을 현재 속도로 보이지 않도록 새로 시작한다.
+            rates = ResourceRates()
+            hasRates = false
+            last = read()
+            usedMemory = last.usedMemory
+        }
         // 간격이 길어도 처음 값은 1초 뒤에 보여 준다.
         var wait = 1
-        while (try? await sleep(.seconds(wait))) != nil, currentRun == run, !Task.isCancelled {
+        while (try? await sleep(.seconds(wait))) != nil, runs.contains(run), !Task.isCancelled {
+            wait = interval
+            guard runs.first == run else { continue }
             let next = read()
             rates = ResourceRates(from: last, to: next)
             usedMemory = next.usedMemory
             hasRates = true
             last = next
-            wait = interval
         }
     }
 
-    func stop() { currentRun = nil }
+    func stop() { runs = [] }
 }
 
 nonisolated extension ResourceSnapshot {

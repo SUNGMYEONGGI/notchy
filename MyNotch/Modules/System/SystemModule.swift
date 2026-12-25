@@ -28,14 +28,17 @@ final class SystemModule: NotchModule {
     }
 
     var expandedView: AnyView {
-        AnyView(VStack(spacing: 10) {
-            BatteryView(battery: battery)
-            Divider()
-            ResourceView(resources: resources)
-            Divider()
-            KeepAwakeView(keepAwake: keepAwake)
+        AnyView(HStack(spacing: 10) {
+            // 배터리가 가장 먼저 읽히도록 세로로 길게 둔다.
+            BatteryView(battery: battery).frame(width: 172)
+            VStack(spacing: 10) {
+                ResourceView(resources: resources)
+                KeepAwakeView(keepAwake: keepAwake)
+            }
         })
     }
+
+    var homeCard: AnyView? { AnyView(SystemHomeCard(battery: battery, resources: resources)) }
 
     var settingsView: AnyView? {
         AnyView(Form {
@@ -51,6 +54,8 @@ final class SystemModule: NotchModule {
         resources.stop()
         keepAwake.turnOff()
     }
+
+    func willShowHomeCard() { battery.refresh() }
 
     func didOpen() {
         battery.refresh()
