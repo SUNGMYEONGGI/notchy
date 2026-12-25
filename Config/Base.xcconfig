@@ -1,0 +1,5 @@
+// 기본값은 ad-hoc 서명. TCC 권한을 빌드 사이에 유지하려면 Config/Local.xcconfig(Git 제외)에서
+// CODE_SIGN_IDENTITY 와 DEVELOPMENT_TEAM 을 덮어쓴다.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"
