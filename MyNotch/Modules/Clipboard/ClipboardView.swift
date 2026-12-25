@@ -3,13 +3,19 @@ import SwiftUI
 struct ClipboardView: View {
     @Bindable var module: ClipboardModule
     @State private var query = ""
+    @State private var showsSnippets = false
     @State private var confirmsClear = false
 
     var body: some View {
         VStack(spacing: 6) {
-            if confirmsClear { clearConfirmation } else { toolbar }
-            banner
-            content
+            if let draft = module.snippets.draft {
+                if let problem = module.problem { warning(problem) }
+                SnippetEditor(store: module.snippets, draft: Binding { module.snippets.draft ?? draft } set: { module.snippets.draft = $0 })
+            } else {
+                if confirmsClear { clearConfirmation } else { toolbar }
+                banner
+                content
+            }
         }
     }
 
@@ -17,14 +23,27 @@ struct ClipboardView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
+            Picker("보기", selection: $showsSnippets) {
+                Text("기록").tag(false)
+                Text("스니펫").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
             TextField("검색", text: $query)
                 .textFieldStyle(.roundedBorder)
             Button { module.isPaused.toggle() } label: {
                 Label(module.isPaused ? "기록 다시 시작" : "기록 일시 중지", systemImage: module.isPaused ? "play.fill" : "pause.fill")
             }
-            Button("기록 지우기", systemImage: "trash") { confirmsClear = true }
-                .labelStyle(.iconOnly)
-                .disabled(module.items.isEmpty)
+            Group {
+                if showsSnippets {
+                    Button("새 스니펫", systemImage: "plus") { module.snippets.draft = Snippet() }
+                } else {
+                    Button("기록 지우기", systemImage: "trash") { confirmsClear = true }
+                        .disabled(module.items.isEmpty)
+                }
+            }
+            .labelStyle(.iconOnly)
         }
         .controlSize(.small)
     }
@@ -58,8 +77,12 @@ struct ClipboardView: View {
             }
         }
         if let problem = module.problem {
-            line(problem, symbol: "exclamationmark.triangle.fill")
+            warning(problem)
         }
+    }
+
+    private func warning(_ text: String) -> some View {
+        line(text, symbol: "exclamationmark.triangle.fill")
     }
 
     private func line(_ text: String, symbol: String) -> some View {
@@ -85,20 +108,69 @@ struct ClipboardView: View {
 
     @ViewBuilder
     private var content: some View {
-        let items = query.isEmpty ? module.items : module.items.filter { $0.text.localizedStandardContains(query) }
-        if module.items.isEmpty, let title = module.access.problemTitle {
+        if !query.isEmpty {
+            searchResults
+        } else if showsSnippets {
+            snippetList
+        } else if module.items.isEmpty, let title = module.access.problemTitle {
             ModuleMessage(title: title, detail: module.access.problemDetail) { accessButton }
         } else if module.items.isEmpty {
             ModuleMessage(title: "아직 기록이 없습니다", detail: "텍스트를 복사하면 여기에 쌓입니다")
-        } else if items.isEmpty {
+        } else {
+            list {
+                ForEach(module.items) { ClipboardRow(item: $0, module: module) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var searchResults: some View {
+        let snippets = module.snippets.snippets.filter { $0.matches(query) }
+        let items = module.items.filter { $0.text.localizedStandardContains(query) }
+        if snippets.isEmpty, items.isEmpty {
             ModuleMessage(title: "검색 결과가 없습니다")
         } else {
-            ScrollView {
-                LazyVStack(spacing: 2) {
+            list {
+                if !snippets.isEmpty {
+                    header("스니펫")
+                    ForEach(snippets) { SnippetRow(snippet: $0, module: module) }
+                }
+                if !items.isEmpty {
+                    header("기록")
                     ForEach(items) { ClipboardRow(item: $0, module: module) }
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var snippetList: some View {
+        if module.snippets.snippets.isEmpty {
+            ModuleMessage(title: "스니펫이 없습니다", detail: "자주 쓰는 문구를 저장해 두면 한 번에 복사할 수 있습니다") {
+                Button("새 스니펫") { module.snippets.draft = Snippet() }
+            }
+        } else {
+            list {
+                ForEach(module.snippets.groups, id: \.name) { group in
+                    if !group.name.isEmpty { header(group.name) }
+                    ForEach(group.snippets) { SnippetRow(snippet: $0, module: module) }
+                }
+            }
+        }
+    }
+
+    private func list(@ViewBuilder _ rows: () -> some View) -> some View {
+        ScrollView { LazyVStack(spacing: 2, content: rows) }
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(verbatim: title)
+            .font(.caption.bold())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -113,20 +185,24 @@ private struct ClipboardRow: View {
                     Image(systemName: module.copiedID == item.id ? "checkmark" : "doc.on.doc")
                         .foregroundStyle(.secondary)
                         .frame(width: 16)
-                    Text(verbatim: item.preview)
+                    if let image = item.image { ClipboardThumbnail(name: image, folder: module.images) }
+                    Text(verbatim: item.text.oneLine)
                     Spacer(minLength: 8)
                     Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).layoutPriority(1)
                 }
                 .lineLimit(1)
-                .frame(height: 24)
+                .frame(height: item.image == nil ? 24 : 38)
                 .contentShape(.rect)
             }
-            .accessibilityLabel(item.preview)
+            .accessibilityLabel(item.text.oneLine)
             .accessibilityValue(module.copiedID == item.id ? "복사됨" : detail)
             .accessibilityHint("누르면 복사합니다")
 
-            icon(item.pinned ? "고정 해제" : "고정", item.pinned ? "pin.fill" : "pin") { module.togglePin(item) }
-            icon("삭제", "xmark") { module.delete(item) }
+            if item.image == nil {
+                RowIcon("스니펫으로 저장", "star") { module.snippets.draft = Snippet(text: item.text) }
+            }
+            RowIcon(item.pinned ? "고정 해제" : "고정", item.pinned ? "pin.fill" : "pin") { module.togglePin(item) }
+            RowIcon("삭제", "xmark") { module.delete(item) }
         }
         .buttonStyle(.plain)
     }
@@ -136,8 +212,20 @@ private struct ClipboardRow: View {
         guard let app = item.sourceApp else { return time }
         return "\(AppName.of(app)) · \(time)"
     }
+}
 
-    private func icon(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+struct RowIcon: View {
+    let label: String
+    let symbol: String
+    let action: () -> Void
+
+    init(_ label: String, _ symbol: String, _ action: @escaping () -> Void) {
+        self.label = label
+        self.symbol = symbol
+        self.action = action
+    }
+
+    var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.caption).frame(width: 24, height: 24).contentShape(.rect)
         }
@@ -147,10 +235,10 @@ private struct ClipboardRow: View {
     }
 }
 
-extension ClipboardItem {
+extension String {
     /// 긴 텍스트를 그대로 그리면 느리므로 앞부분만 한 줄로 만든다.
-    var preview: String {
-        text.drop(while: \.isWhitespace).prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    var oneLine: String {
+        drop(while: \.isWhitespace).prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
 

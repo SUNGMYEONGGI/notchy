@@ -3,7 +3,10 @@ import SwiftUI
 
 struct ClipboardItem: Codable, Equatable, Identifiable {
     var id = UUID()
+    /// 이미지면 크기를 적은 설명.
     var text: String
+    /// 이미지 파일 이름.
+    var image: String?
     /// 마지막으로 복사한 시각.
     var date: Date
     var pinned = false
@@ -52,8 +55,15 @@ final class ClipboardModule: NSObject, NotchModule {
     var maxCount: Int { didSet { limitChanged(maxCount, "clipboard.maxCount") } }
     var maxTextBytes: Int { didSet { defaults.set(maxTextBytes, forKey: "clipboard.maxTextBytes") } }
     var skipsSecrets: Bool { didSet { defaults.set(skipsSecrets, forKey: "clipboard.skipsSecrets") } }
+    var recordsImages: Bool { didSet { defaults.set(recordsImages, forKey: "clipboard.recordsImages") } }
+    var maxImageCount: Int { didSet { limitChanged(maxImageCount, "clipboard.maxImageCount") } }
+    var maxImageBytes: Int { didSet { defaults.set(maxImageBytes, forKey: "clipboard.maxImageBytes") } }
+
+    @ObservationIgnored let images: ImageFolder
+    @ObservationIgnored private(set) lazy var snippets = SnippetStore(directory: directory) { [weak self] in self?.fail($0) }
 
     @ObservationIgnored private let notices: NoticeCenter
+    @ObservationIgnored private let directory: URL
     @ObservationIgnored private let store: JSONStore<[ClipboardItem]>
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let pasteboard: PasteboardClient
@@ -76,7 +86,9 @@ final class ClipboardModule: NSObject, NotchModule {
         interval: Duration = .milliseconds(750), settleDelay: Duration = .milliseconds(100)
     ) {
         self.notices = notices
+        self.directory = directory
         store = JSONStore("clipboard", directory: directory)
+        images = ImageFolder(url: directory.appending(path: "clipboard-images", directoryHint: .isDirectory))
         self.defaults = defaults
         self.pasteboard = pasteboard
         self.frontmostApp = frontmostApp
@@ -89,6 +101,9 @@ final class ClipboardModule: NSObject, NotchModule {
         maxCount = defaults.object(forKey: "clipboard.maxCount") as? Int ?? 200
         maxTextBytes = defaults.object(forKey: "clipboard.maxTextBytes") as? Int ?? 100_000
         skipsSecrets = defaults.object(forKey: "clipboard.skipsSecrets") as? Bool ?? true
+        recordsImages = defaults.bool(forKey: "clipboard.recordsImages")
+        maxImageCount = defaults.object(forKey: "clipboard.maxImageCount") as? Int ?? 20
+        maxImageBytes = defaults.object(forKey: "clipboard.maxImageBytes") as? Int ?? 5_000_000
     }
 
     var expandedView: AnyView { AnyView(ClipboardView(module: self)) }
@@ -104,6 +119,8 @@ final class ClipboardModule: NSObject, NotchModule {
         items = saved ?? []
         expire()
         removeUnreadableBackups(before: cutoff)
+        reportImageRemoval(images.removeAll(except: Set(items.compactMap(\.image))))
+        snippets.load()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(appActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
@@ -171,8 +188,8 @@ final class ClipboardModule: NSObject, NotchModule {
         // 클립보드를 비운 뒤 내용과 표식을 차례로 넣는 앱이 있어 잠시 기다린다.
         try? await Task.sleep(for: settleDelay)
         guard !Task.isCancelled else { return }
-        let content = await pasteboard.read(
-            count: count, limits: PasteboardLimits(textBytes: maxTextBytes, skipsSecrets: skipsSecrets))
+        let content = await pasteboard.read(count: count, limits: PasteboardLimits(
+            textBytes: maxTextBytes, imageBytes: recordsImages ? maxImageBytes : nil, skipsSecrets: skipsSecrets))
         guard !Task.isCancelled else { return }
 
         switch content {
@@ -181,10 +198,34 @@ final class ClipboardModule: NSObject, NotchModule {
         case .secret: problem = "민감 정보로 보이는 내용은 기록하지 않았습니다"
         case .text(let text):
             problem = nil
-            var item = items.first { $0.text == text } ?? ClipboardItem(text: text, date: now())
+            var item = items.first { $0.image == nil && $0.text == text } ?? ClipboardItem(text: text, date: now())
             item.sourceApp = frontmost
             moveToTop(item)
+        case .image(let image):
+            await record(image, from: frontmost)
         }
+    }
+
+    private func record(_ image: PasteboardImage, from app: String?) async {
+        let name = image.fileName
+        if !items.contains(where: { $0.image == name }) {
+            do {
+                try await images.save(image.png, name: name)
+            } catch {
+                fail("이미지를 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
+                return
+            }
+            // 저장하는 사이에 기록을 멈췄으면 남기지 않는다.
+            if Task.isCancelled {
+                reportImageRemoval(images.remove([name]))
+                return
+            }
+        }
+        problem = nil
+        var item = items.first { $0.image == name }
+            ?? ClipboardItem(text: "이미지 \(image.width) × \(image.height)", image: name, date: now())
+        item.sourceApp = app
+        moveToTop(item)
     }
 
     private func isExcluded(_ apps: Set<String>) -> Bool {
@@ -217,13 +258,30 @@ final class ClipboardModule: NSObject, NotchModule {
     // MARK: 사용자 동작
 
     func copy(_ item: ClipboardItem) async {
-        guard await pasteboard.write(item.text) else {
+        if let image = item.image {
+            guard let data = await images.load(image) else {
+                fail("이미지 파일을 찾지 못했습니다")
+                return
+            }
+            guard await write(data, as: .png, id: item.id) else { return }
+        } else {
+            guard await write(Data(item.text.utf8), as: .string, id: item.id) else { return }
+        }
+        if let current = items.first(where: { $0.id == item.id }) { moveToTop(current) }
+    }
+
+    func copy(_ snippet: Snippet) async {
+        _ = await write(Data(snippet.text.utf8), as: .string, id: snippet.id)
+    }
+
+    private func write(_ data: Data, as type: NSPasteboard.PasteboardType, id: UUID) async -> Bool {
+        guard await pasteboard.write(data, as: type) else {
             fail("클립보드에 복사하지 못했습니다")
-            return
+            return false
         }
         problem = nil
-        copiedID = item.id
-        if let current = items.first(where: { $0.id == item.id }) { moveToTop(current) }
+        copiedID = id
+        return true
     }
 
     func togglePin(_ item: ClipboardItem) {
@@ -254,10 +312,14 @@ final class ClipboardModule: NSObject, NotchModule {
 
     /// 고정한 항목은 기간과 개수 제한에서 빠진다.
     private func withinLimits(_ items: [ClipboardItem]) -> [ClipboardItem] {
-        var count = 0, bytes = 0
+        var count = 0, bytes = 0, imageCount = 0
         return items.filter { item in
             if item.pinned { return true }
             guard item.date >= cutoff else { return false }
+            if item.image != nil {
+                imageCount += 1
+                return imageCount <= maxImageCount
+            }
             count += 1
             bytes += item.text.utf8.count
             return count <= maxCount && bytes <= Self.totalTextBytes
@@ -275,12 +337,18 @@ final class ClipboardModule: NSObject, NotchModule {
     }
 
     private func commit(_ changed: [ClipboardItem]) {
+        let oldImages = Set(items.compactMap(\.image))
         items = withinLimits(changed)
         do {
             try store.save(items)
         } catch {
             fail("클립보드 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
         }
+        reportImageRemoval(images.remove(oldImages.subtracting(items.compactMap(\.image))))
+    }
+
+    private func reportImageRemoval(_ succeeded: Bool) {
+        if !succeeded { fail("기록에서 지운 이미지 파일을 삭제하지 못했습니다") }
     }
 
     /// JSONStore가 옆으로 옮겨 둔 읽을 수 없는 파일에도 복사한 내용이 남아 있다.
