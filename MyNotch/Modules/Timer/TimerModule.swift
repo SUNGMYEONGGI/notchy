@@ -1,0 +1,347 @@
+import AppKit
+import SwiftUI
+import UserNotifications
+
+/// 소리와 시스템 알림. 테스트에서 실제 권한 창이나 소리가 나지 않도록 클로저로 받는다.
+struct TimerAlerts {
+    /// 처음 부를 때만 권한 창이 뜬다. 허용되지 않았으면 `false`.
+    let authorize: () async -> Bool
+    let notify: (_ title: String, _ body: String) async throws -> Void
+    let playSound: () -> Void
+
+    static let live = TimerAlerts(
+        authorize: { (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) ?? false },
+        notify: { title, body in
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            try await UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: "timer", content: content, trigger: nil))
+        },
+        playSound: { NSSound(named: "Glass")?.play() })
+}
+
+struct TimerSession: Codable, Equatable {
+    enum Phase: String, Codable {
+        case countdown, focus, shortBreak, longBreak
+
+        var title: String {
+            switch self {
+            case .countdown: "타이머"
+            case .focus: "집중"
+            case .shortBreak: "짧은 휴식"
+            case .longBreak: "긴 휴식"
+            }
+        }
+    }
+
+    enum Progress: Codable, Equatable {
+        case running(endsAt: Date)
+        /// 아직 시작하지 않은 뽀모도로 단계는 전체 시간이 남은 채로 멈춘 상태다.
+        case paused(remaining: TimeInterval)
+    }
+
+    var phase: Phase
+    var duration: TimeInterval
+    /// 몇 번째 집중인지. 휴식은 바로 앞 집중의 번호를 쓴다.
+    var cycle = 1
+    var progress: Progress
+}
+
+struct PomodoroSettings: Codable, Equatable {
+    var focusMinutes = 25
+    var shortBreakMinutes = 5
+    var longBreakMinutes = 15
+    var cycles = 4
+}
+
+/// 남은 시간은 틱을 세지 않고 저장된 종료 시각에서 계산한다.
+///
+/// 시스템 시계가 바뀌면: 타이머는 "몇 시까지"가 아니라 "몇 분 동안"이므로, 잠자는 동안에도 흐르는
+/// 단조 시계와 비교해 종료 시각을 같은 만큼 옮긴다. 앱이 꺼진 동안 바뀐 시계는 알 수 없어서
+/// 저장된 종료 시각을 그대로 믿되, 남은 시간이 원래 길이를 넘지는 않게 한다.
+///
+/// 뽀모도로는 제때 끝난 단계만 다음 단계로 이어진다. 잠자기나 종료 때문에 늦게 알았으면 다음 단계는
+/// 멈춘 채로 사용자를 기다리고, 긴 휴식까지 끝나면 전체를 마친다.
+@Observable
+final class TimerModule: NotchModule {
+    struct Finish: Codable, Equatable {
+        var phase: TimerSession.Phase
+        var at: Date
+    }
+
+    private struct Saved: Codable, Equatable {
+        var session: TimerSession?
+        var finish: Finish?
+        var pomodoro = PomodoroSettings()
+    }
+
+    static let minuteRange = 1...1440
+    /// 이보다 늦게 알아챈 종료는 사용자가 자리에 없었던 것으로 본다.
+    private static let lateAfter: TimeInterval = 60
+
+    let id = "timer"
+    let title = "타이머"
+    let symbol = "timer"
+
+    /// 화면에 보이는 남은 시간(초). 실행 중에만 1초마다 바뀐다.
+    private(set) var remaining = 0
+    private(set) var notificationsUnavailable = false
+    private(set) var storageProblem: String?
+    private var saved = Saved()
+
+    @ObservationIgnored private let store: JSONStore<Saved>
+    @ObservationIgnored private let notices: NoticeCenter
+    @ObservationIgnored private let alerts: TimerAlerts
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let uptime: () -> TimeInterval
+    /// 벽시계와 단조 시계의 차이. 값이 달라지면 시스템 시계가 바뀐 것이다.
+    @ObservationIgnored private var clockOffset: TimeInterval?
+    @ObservationIgnored private var isLoaded = false
+    @ObservationIgnored private var screenIsAsleep = false
+    @ObservationIgnored private var wakeUp: (any DispatchSourceTimer)?
+    @ObservationIgnored private var removeObservers: [() -> Void] = []
+
+    init(
+        notices: NoticeCenter, directory: URL = .myNotchData, alerts: TimerAlerts = .live,
+        now: @escaping () -> Date = Date.init,
+        // 잠자는 동안에도 흐르고, 시스템 시계를 바꿔도 영향을 받지 않는다.
+        uptime: @escaping () -> TimeInterval = { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
+    ) {
+        self.notices = notices
+        self.alerts = alerts
+        self.now = now
+        self.uptime = uptime
+        store = JSONStore("timer", directory: directory)
+    }
+
+    var session: TimerSession? { saved.session }
+    /// 마지막으로 끝까지 간 타이머. 알림을 놓쳤을 때 확인할 수 있게 다음 시작 전까지 남긴다.
+    var lastFinish: Finish? { saved.finish }
+
+    /// 바꾼 값은 다음 단계부터 적용된다.
+    var pomodoro: PomodoroSettings {
+        get { saved.pomodoro }
+        set {
+            saved.pomodoro = newValue
+            save()
+        }
+    }
+
+    var isRunning: Bool {
+        if case .running = session?.progress { true } else { false }
+    }
+
+    var compact: CompactContent? {
+        session.map {
+            let symbol = !isRunning ? "pause.fill" : $0.phase == .shortBreak || $0.phase == .longBreak ? "cup.and.saucer.fill" : "timer"
+            return CompactContent(symbol: symbol, text: Self.format(remaining))
+        }
+    }
+
+    var expandedView: AnyView { AnyView(TimerView(module: self)) }
+    var settingsView: AnyView? { AnyView(TimerSettingsView(module: self)) }
+
+    func start() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        observe(workspace, NSWorkspace.didWakeNotification) { $0.check() }
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenIsAsleep = true; $0.check() }
+        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenIsAsleep = false; $0.check() }
+        observe(.default, .NSSystemClockDidChange) { $0.check() }
+        load()
+        check()
+    }
+
+    func stop() {
+        wakeUp?.cancel()
+        wakeUp = nil
+        removeObservers.forEach { $0() }
+        removeObservers = []
+        screenIsAsleep = false
+    }
+
+    // MARK: 사용자 동작
+
+    func startCountdown(minutes: Int) {
+        guard Self.minuteRange.contains(minutes) else { return }
+        begin(.countdown, minutes: minutes)
+    }
+
+    func startPomodoro() { begin(.focus, minutes: pomodoro.focusMinutes) }
+
+    func pause() {
+        check()
+        guard case .running(let endsAt) = session?.progress else { return }
+        saved.session?.progress = .paused(remaining: endsAt.timeIntervalSince(now()))
+        commit()
+    }
+
+    func resume() {
+        check()
+        guard case .paused(let remaining) = session?.progress else { return }
+        saved.session?.progress = .running(endsAt: now() + remaining)
+        commit()
+    }
+
+    /// 끝까지 가지 않았으므로 완료로 알리지 않고 바로 다음 단계를 시작한다.
+    func skip() {
+        check()
+        guard let session, session.phase != .countdown else { return }
+        saved.session = next(after: session, startNow: true)
+        commit()
+    }
+
+    func cancel() {
+        saved.session = nil
+        commit()
+    }
+
+    private func begin(_ phase: TimerSession.Phase, minutes: Int) {
+        check()
+        let duration = TimeInterval(minutes * 60)
+        saved.session = TimerSession(phase: phase, duration: duration, progress: .running(endsAt: now() + duration))
+        saved.finish = nil
+        commit()
+        Task { notificationsUnavailable = await !alerts.authorize() }
+    }
+
+    // MARK: 시간
+
+    /// 시각을 다시 확인해 끝났으면 알리고, 화면 값과 다음 깨어날 때를 맞춘다. 언제 몇 번 불러도 된다.
+    func check() {
+        correctClock()
+        if let session, case .running(let endsAt) = session.progress, endsAt <= now() {
+            finish(session, at: endsAt)
+        }
+        refresh()
+    }
+
+    private func correctClock() {
+        let offset = now().timeIntervalSince1970 - uptime()
+        let shift = offset - (clockOffset ?? offset)
+        // 1초 이하의 미세 보정은 쌓일 때까지 둔다.
+        guard clockOffset == nil || abs(shift) > 1 else { return }
+        clockOffset = offset
+        guard shift != 0, case .running(let endsAt) = session?.progress else { return }
+        saved.session?.progress = .running(endsAt: endsAt + shift)
+        save()
+    }
+
+    private func finish(_ session: TimerSession, at end: Date) {
+        let isLate = now().timeIntervalSince(end) > Self.lateAfter
+        let next = next(after: session, startNow: !isLate)
+        saved.session = next
+        saved.finish = Finish(phase: session.phase, at: end)
+        // 알리기 전에 저장해야 다시 실행했을 때 같은 종료를 또 알리지 않는다.
+        save()
+
+        let time = Self.format(end, now: now())
+        let title = "\(session.phase.title) 끝"
+        notices.post(Notice(
+            id: id, symbol: "bell.fill", text: isLate ? "\(title) · \(time)" : title, priority: .alert, duration: 10))
+        alerts.playSound()
+        let body = "\(time)에 끝났습니다." + (next.map { " 다음: \($0.phase.title)" } ?? "")
+        Task {
+            do { try await alerts.notify(title, body) } catch { notificationsUnavailable = true }
+        }
+    }
+
+    private func next(after session: TimerSession, startNow: Bool) -> TimerSession? {
+        let (phase, minutes, cycle): (TimerSession.Phase, Int, Int)
+        switch session.phase {
+        case .countdown, .longBreak: return nil
+        case .focus where session.cycle >= pomodoro.cycles:
+            (phase, minutes, cycle) = (.longBreak, pomodoro.longBreakMinutes, session.cycle)
+        case .focus: (phase, minutes, cycle) = (.shortBreak, pomodoro.shortBreakMinutes, session.cycle)
+        case .shortBreak: (phase, minutes, cycle) = (.focus, pomodoro.focusMinutes, session.cycle + 1)
+        }
+        let duration = TimeInterval(minutes * 60)
+        return TimerSession(
+            phase: phase, duration: duration, cycle: cycle,
+            progress: startNow ? .running(endsAt: now() + duration) : .paused(remaining: duration))
+    }
+
+    /// 화면 값을 맞추고 한 번짜리 타이머를 건다.
+    /// 화면이 켜져 있으면 다음 초에, 꺼져 있으면 끝나는 시각에만 깨어난다.
+    private func refresh() {
+        wakeUp?.cancel()
+        wakeUp = nil
+
+        let left: TimeInterval
+        switch session?.progress {
+        case .running(let endsAt): left = endsAt.timeIntervalSince(now())
+        case .paused(let remaining): left = remaining
+        case nil: left = 0
+        }
+        let seconds = Int(left.rounded(.up))
+        if remaining != seconds { remaining = seconds }
+        guard isRunning else { return }
+
+        // strict가 아니면 App Nap이 종료 알림을 늦출 수 있다. 벽시계 기준이라 잠에서 깨면 바로 불린다.
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+        timer.schedule(
+            wallDeadline: .now() + (screenIsAsleep ? left : left - TimeInterval(seconds - 1)),
+            leeway: .milliseconds(50))
+        timer.setEventHandler { [weak self] in self?.check() }
+        timer.activate()
+        wakeUp = timer
+    }
+
+    // MARK: 저장
+
+    private func load() {
+        guard !isLoaded else { return }
+        isLoaded = true
+        let existed = FileManager.default.fileExists(atPath: store.url.path)
+        guard let stored = store.load() else {
+            if existed { storageProblem = "저장된 타이머를 읽지 못해 새로 시작합니다" }
+            return
+        }
+        saved = stored
+        guard let session else { return }
+        switch session.progress {
+        case .running(let endsAt):
+            saved.session?.progress = .running(endsAt: min(endsAt, now() + session.duration))
+        case .paused(let remaining):
+            saved.session?.progress = .paused(remaining: min(max(remaining, 1), session.duration))
+        }
+    }
+
+    private func commit() {
+        save()
+        refresh()
+    }
+
+    private func save() {
+        do {
+            try store.save(saved)
+            storageProblem = nil
+        } catch {
+            storageProblem = "타이머를 저장하지 못했습니다. 앱을 끄면 사라집니다"
+        }
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (TimerModule) -> Void) {
+        // 시계 변경 알림은 어느 스레드에서 올지 정해져 있지 않아 메인 큐로 받는다.
+        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let self { action(self) }
+            }
+        }
+        removeObservers.append { center.removeObserver(token) }
+    }
+
+    // MARK: 표시
+
+    static func format(_ seconds: Int) -> String {
+        let duration = Duration.seconds(seconds)
+        return seconds >= 3600
+            ? duration.formatted(.time(pattern: .hourMinuteSecond))
+            : duration.formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2)))
+    }
+
+    /// 오늘이 아니면 날짜도 붙인다.
+    static func format(_ date: Date, now: Date) -> String {
+        date.formatted(date: Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .abbreviated, time: .shortened)
+    }
+}
