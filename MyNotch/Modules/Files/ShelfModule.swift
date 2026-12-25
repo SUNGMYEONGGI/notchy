@@ -1,0 +1,242 @@
+import AppKit
+import SwiftUI
+
+/// 보관함의 항목 하나. 파일 내용이 아니라 원본을 가리키는 북마크만 갖는다.
+nonisolated struct ShelfItem: Codable, Identifiable, Equatable, Sendable {
+    let id: UUID
+    private(set) var bookmark: Data
+    /// 마지막으로 확인한 위치.
+    private(set) var path: String
+    private(set) var isMissing = false
+
+    private enum CodingKeys: CodingKey { case id, bookmark, path }
+
+    /// 파일이 없거나 읽을 수 없으면 `nil`.
+    init?(_ url: URL) {
+        guard url.isFileURL, let path = url.canonicalPath, let bookmark = try? url.bookmarkData() else { return nil }
+        id = UUID()
+        self.bookmark = bookmark
+        self.path = path
+    }
+
+    /// 힌트를 생략하면 폴더인지 알아내려고 디스크를 읽는다.
+    var url: URL { URL(filePath: path, directoryHint: .notDirectory) }
+    var name: String { url.lastPathComponent }
+    var folder: String { (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
+
+    /// 이름이나 위치가 바뀐 원본을 다시 찾는다. 디스크를 읽으므로 메인 스레드에서 부르지 않는다.
+    func refreshed() -> ShelfItem {
+        var item = self
+        var isStale = false
+        guard let url = try? URL(
+            resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale),
+            let path = url.canonicalPath,
+            // 북마크는 휴지통까지 따라간다. 되돌리면 다시 찾을 수 있도록 북마크는 그대로 둔다.
+            !url.pathComponents.contains(where: { $0 == ".Trash" || $0 == ".Trashes" })
+        else {
+            item.isMissing = true
+            return item
+        }
+        if isStale || path != item.path, let fresh = try? url.bookmarkData() { item.bookmark = fresh }
+        item.path = path
+        item.isMissing = false
+        return item
+    }
+}
+
+private extension URL {
+    nonisolated var canonicalPath: String? { try? resourceValues(forKeys: [.canonicalPathKey]).canonicalPath }
+}
+
+/// 놓은 파일의 목록. 원본은 복사하거나 옮기거나 지우지 않는다.
+@Observable
+final class ShelfModule: FileDropModule {
+    /// 선택한 파일로 하는 작업 화면. 보관함은 그 내용을 모른다.
+    typealias Tools = (view: (ShelfModule) -> AnyView, stop: () -> Void)
+
+    static let maxItems = 200
+
+    let id = "shelf"
+    let title = "파일 보관함"
+    let symbol = "tray"
+
+    private(set) var items: [ShelfItem] = []
+    private(set) var selection: Set<UUID> = []
+    private(set) var message: String?
+    var isShowingTools = false
+
+    @ObservationIgnored let tools: Tools?
+    @ObservationIgnored private let store: JSONStore<[ShelfItem]>
+    @ObservationIgnored private let openFile: (URL) async throws -> Void
+    @ObservationIgnored private let revealFiles: ([URL]) -> Void
+    /// 연결이 끊긴 네트워크 볼륨에서는 오래 막힐 수 있어 전용 큐를 쓴다.
+    @ObservationIgnored private let queue = DispatchQueue(label: "MyNotch.Shelf", qos: .userInitiated)
+    @ObservationIgnored private var isLoaded = false
+    @ObservationIgnored private var anchor: UUID?
+
+    init(
+        directory: URL = .myNotchData,
+        open: @escaping (URL) async throws -> Void = { _ = try await NSWorkspace.shared.open($0, configuration: .init()) },
+        reveal: @escaping ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) },
+        tools: Tools? = nil
+    ) {
+        store = JSONStore("shelf", directory: directory)
+        openFile = open
+        revealFiles = reveal
+        self.tools = tools
+    }
+
+    var expandedView: AnyView { AnyView(ShelfView(shelf: self)) }
+
+    /// 목록 순서대로.
+    var selectedItems: [ShelfItem] { items.filter { selection.contains($0.id) } }
+    /// 지금 쓸 수 있는 선택 항목의 위치.
+    var selectedURLs: [URL] { selectedItems.filter { !$0.isMissing }.map(\.url) }
+
+    func start() { load() }
+
+    func stop() {
+        tools?.stop()
+        isShowingTools = false
+        selection = []
+        message = nil
+    }
+
+    /// 데스크탑이나 다운로드 폴더는 처음 읽을 때 시스템이 권한을 물을 수 있어 `start()`에서는 확인하지 않는다.
+    func didOpen() { refresh() }
+
+    func receive(_ urls: [URL]) {
+        isShowingTools = false
+        refresh(adding: urls, selectsNew: true)
+    }
+
+    /// 원본의 현재 위치를 다시 확인하고, `urls`를 목록 끝에 더한다.
+    func refresh(adding urls: [URL] = [], selectsNew: Bool = false) {
+        load()
+        let known = items
+        guard !(known.isEmpty && urls.isEmpty) else { return }
+        queue.async {
+            let refreshed = known.map { item in autoreleasepool { item.refreshed() } }
+            let added = urls.map { url in autoreleasepool { ShelfItem(url) } }
+            Task { @MainActor in self.apply(refreshed, adding: added, selectsNew: selectsNew) }
+        }
+    }
+
+    private func apply(_ refreshed: [ShelfItem], adding added: [ShelfItem?], selectsNew: Bool) {
+        // 확인하는 동안 사용자가 항목을 지우거나 옮겼을 수 있으므로 지금 목록을 기준으로 합친다.
+        let latest = Dictionary(uniqueKeysWithValues: refreshed.map { ($0.id, $0) })
+        var next = items.map { latest[$0.id] ?? $0 }
+        var paths = Set(next.filter { !$0.isMissing }.map(\.path))
+        var new: [ShelfItem] = []
+        var duplicates = 0, overflow = 0
+        for item in added.compactMap(\.self) {
+            if paths.contains(item.path) {
+                duplicates += 1
+            } else if next.count + new.count >= Self.maxItems {
+                overflow += 1
+            } else {
+                paths.insert(item.path)
+                new.append(item)
+            }
+        }
+        next += new
+        if !added.isEmpty {
+            let failed = added.count { $0 == nil }
+            message = [
+                new.isEmpty ? nil : "\(new.count)개 추가",
+                duplicates == 0 ? nil : "\(duplicates)개는 이미 있음",
+                overflow == 0 ? nil : "\(overflow)개는 최대 \(Self.maxItems)개를 넘어 추가하지 않음",
+                failed == 0 ? nil : "\(failed)개는 찾거나 읽을 수 없어 추가하지 못함",
+            ].compactMap(\.self).joined(separator: " · ")
+        }
+        if selectsNew, !new.isEmpty { selection = Set(new.map(\.id)) }
+        setItems(next)
+    }
+
+    // MARK: 목록
+
+    func click(_ id: UUID, modifiers: NSEvent.ModifierFlags = []) {
+        if modifiers.contains(.shift), let from = items.firstIndex(where: { $0.id == anchor }),
+           let to = items.firstIndex(where: { $0.id == id }) {
+            selection = Set(items[min(from, to)...max(from, to)].map(\.id))
+            return
+        }
+        if modifiers.contains(.command) {
+            selection.formSymmetricDifference([id])
+        } else {
+            selection = [id]
+        }
+        anchor = id
+    }
+
+    /// 여러 PDF를 합치는 순서를 바꿀 때 쓴다.
+    func moveSelectionUp() {
+        var next = items
+        for index in next.indices.dropFirst()
+        where selection.contains(next[index].id) && !selection.contains(next[index - 1].id) {
+            next.swapAt(index, index - 1)
+        }
+        message = nil
+        setItems(next)
+    }
+
+    func removeSelection() {
+        message = "목록에서만 뺐습니다. 파일은 그대로 있습니다"
+        setItems(items.filter { !selection.contains($0.id) })
+    }
+
+    func clear() {
+        message = "목록만 비웠습니다. 파일은 그대로 있습니다"
+        setItems([])
+    }
+
+    /// 드래그를 시작한 항목이 선택되어 있으면 선택한 파일을 모두 끈다.
+    func dragURLs(from id: UUID) -> [URL] {
+        selection.contains(id) ? selectedURLs : items.filter { $0.id == id && !$0.isMissing }.map(\.url)
+    }
+
+    // MARK: 파일 열기
+
+    func open(_ urls: [URL]) {
+        message = nil
+        for url in urls {
+            Task {
+                do {
+                    try await openFile(url)
+                } catch {
+                    message = "열지 못했습니다: \(url.lastPathComponent)"
+                    refresh()
+                }
+            }
+        }
+    }
+
+    func reveal(_ urls: [URL]) {
+        message = nil
+        revealFiles(urls)
+    }
+
+    // MARK: 저장
+
+    private func load() {
+        guard !isLoaded else { return }
+        isLoaded = true
+        let hadFile = FileManager.default.fileExists(atPath: store.url.path)
+        if let saved = store.load() {
+            items = saved
+        } else if hadFile {
+            message = "저장된 목록을 읽지 못했습니다. 이전 목록은 따로 보관했습니다"
+        }
+    }
+
+    private func setItems(_ next: [ShelfItem]) {
+        guard next != items else { return }
+        items = next
+        selection.formIntersection(next.map(\.id))
+        do {
+            try store.save(next)
+        } catch {
+            message = "목록을 저장하지 못했습니다. 앱을 다시 켜면 이전 목록이 보입니다"
+        }
+    }
+}
