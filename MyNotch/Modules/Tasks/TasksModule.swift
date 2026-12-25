@@ -12,7 +12,7 @@ final class TasksModule: NotchModule {
 
     // MARK: 로컬 할 일
 
-    private(set) var data = TaskData()
+    private(set) var data = TaskData() { didSet { logCompletion(since: oldValue) } }
     /// 저장하지 못한 변경이 메모리에 남아 있다.
     private(set) var isUnsaved = false
     private(set) var loadProblem: String?
@@ -40,6 +40,7 @@ final class TasksModule: NotchModule {
     @ObservationIgnored let timeZone: () -> TimeZone
     @ObservationIgnored private let open: (URL) -> Bool
     @ObservationIgnored private let changes: PlanChanges
+    @ObservationIgnored private let activity: ActivityLog?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var isRequesting = false
 
@@ -50,7 +51,8 @@ final class TasksModule: NotchModule {
         notificationCenters: [NotificationCenter] = PlanChanges.systemCenters,
         now: @escaping () -> Date = Date.init,
         timeZone: @escaping () -> TimeZone = { .current },
-        open: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
+        open: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
+        activity: ActivityLog? = nil
     ) {
         store = JSONStore("tasks", directory: directory)
         self.source = source
@@ -58,6 +60,7 @@ final class TasksModule: NotchModule {
         clock = now
         self.timeZone = timeZone
         self.open = open
+        self.activity = activity
         changes = PlanChanges(centers: notificationCenters)
         today = CalendarDay(now(), in: timeZone())
         remindersEnabled = defaults.bool(forKey: "tasks.reminders")
@@ -182,6 +185,17 @@ final class TasksModule: NotchModule {
     func setCompleted(_ entry: TaskEntry, _ completed: Bool, in section: TaskSection) {
         guard let index = data[section].firstIndex(where: { $0.id == entry.id }) else { return }
         change(completed ? "완료" : "완료 취소", in: section) { $0[index].completedAt = completed ? clock() : nil }
+    }
+
+    /// 실행 취소로 완료가 바뀌는 것까지 사용 기록에 남긴다. 한쪽에만 있는 항목은 추가, 삭제, 파일 읽기라서 넘어간다.
+    private func logCompletion(since old: TaskData) {
+        guard let activity else { return }
+        for section in TaskSection.allCases {
+            let before = Dictionary(old[section].map { ($0.id, $0.completedAt) }) { $1 }
+            for entry in data[section] where before[entry.id].map({ $0 != entry.completedAt }) ?? false {
+                activity.setTask(entry.id, completedAt: entry.completedAt)
+            }
+        }
     }
 
     func delete(_ entry: TaskEntry, in section: TaskSection) {

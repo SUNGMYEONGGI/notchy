@@ -39,6 +39,8 @@ struct TimerSession: Codable, Equatable {
     /// 몇 번째 집중인지. 휴식은 바로 앞 집중의 번호를 쓴다.
     var cycle = 1
     var progress: Progress
+    /// 사용 기록에 이미 남긴 시간. 멈췄다 이어도 두 번 세지 않는다.
+    var logged: TimeInterval?
 }
 
 struct PomodoroSettings: Codable, Equatable {
@@ -88,6 +90,7 @@ final class TimerModule: NotchModule {
     @ObservationIgnored private let store: JSONStore<Saved>
     @ObservationIgnored private let notices: NoticeCenter
     @ObservationIgnored private let alerts: TimerAlerts
+    @ObservationIgnored private let activity: ActivityLog?
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let uptime: () -> TimeInterval
     /// 벽시계와 단조 시계의 차이. 값이 달라지면 시스템 시계가 바뀐 것이다.
@@ -101,12 +104,14 @@ final class TimerModule: NotchModule {
         notices: NoticeCenter, directory: URL = .myNotchData, alerts: TimerAlerts = .live,
         now: @escaping () -> Date = Date.init,
         // 잠자는 동안에도 흐르고, 시스템 시계를 바꿔도 영향을 받지 않는다.
-        uptime: @escaping () -> TimeInterval = { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
+        uptime: @escaping () -> TimeInterval = { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 },
+        activity: ActivityLog? = nil
     ) {
         self.notices = notices
         self.alerts = alerts
         self.now = now
         self.uptime = uptime
+        self.activity = activity
         store = JSONStore("timer", directory: directory)
     }
 
@@ -180,6 +185,7 @@ final class TimerModule: NotchModule {
     func pause() {
         check()
         guard case .running(let endsAt) = session?.progress else { return }
+        logFocus()
         saved.session?.progress = .paused(remaining: endsAt.timeIntervalSince(now()))
         commit()
     }
@@ -195,17 +201,20 @@ final class TimerModule: NotchModule {
     func skip() {
         check()
         guard let session, session.phase != .countdown else { return }
+        logFocus()
         saved.session = next(after: session, startNow: true)
         commit()
     }
 
     func cancel() {
+        logFocus()
         saved.session = nil
         commit()
     }
 
     private func begin(_ phase: TimerSession.Phase, minutes: Int) {
         check()
+        logFocus()
         let duration = TimeInterval(minutes * 60)
         saved.session = TimerSession(phase: phase, duration: duration, progress: .running(endsAt: now() + duration))
         saved.finish = nil
@@ -236,6 +245,7 @@ final class TimerModule: NotchModule {
     }
 
     private func finish(_ session: TimerSession, at end: Date) {
+        logFocus()
         let isLate = now().timeIntervalSince(end) > Self.lateAfter
         let next = next(after: session, startNow: !isLate)
         saved.session = next
@@ -252,6 +262,16 @@ final class TimerModule: NotchModule {
         Task {
             do { try await alerts.notify(title, body) } catch { notificationsUnavailable = true }
         }
+    }
+
+    /// 지난번에 남긴 뒤로 흐른 집중 시간을 사용 기록에 더한다. 휴식과 멈춘 시간은 세지 않는다.
+    private func logFocus() {
+        guard let activity, let session, session.phase == .countdown || session.phase == .focus,
+              case .running(let endsAt) = session.progress else { return }
+        let end = min(endsAt, now())
+        let elapsed = session.duration - endsAt.timeIntervalSince(end)
+        activity.addFocus(seconds: elapsed - (session.logged ?? 0), endingAt: end)
+        saved.session?.logged = elapsed
     }
 
     private func next(after session: TimerSession, startNow: Bool) -> TimerSession? {
