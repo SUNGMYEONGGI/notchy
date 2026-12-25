@@ -42,6 +42,10 @@ final class ClipboardModule: NSObject, NotchModule {
     /// 화면에 보여 줄 마지막 문제. 복사한 내용은 넣지 않는다.
     private(set) var problem: String?
     private(set) var copiedID: UUID?
+    /// 권한을 묻는 중. 그동안 다시 눌러도 한 번만 묻는다.
+    private(set) var isAskingAccess = false
+    /// 목록에는 없지만 디스크에 남아 있는, 읽지 못한 이전 기록이 있는지.
+    private(set) var hasUnreadableFiles = false
 
     var isPaused: Bool {
         didSet {
@@ -67,12 +71,15 @@ final class ClipboardModule: NSObject, NotchModule {
     @ObservationIgnored private let store: JSONStore<[ClipboardItem]>
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let pasteboard: PasteboardClient
+    @ObservationIgnored private let center: NotificationCenter
     @ObservationIgnored private let frontmostApp: () -> String?
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let interval: Duration
     @ObservationIgnored private let settleDelay: Duration
 
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// 파일이 있는데 읽지 못했으면 `false`. 그동안에는 덮어쓰거나 이미지를 정리하지 않는다.
+    @ObservationIgnored private var isLoaded = false
     /// 마지막으로 확인한 changeCount. `nil`이면 아직 기준을 잡지 않은 상태.
     @ObservationIgnored private(set) var lastCount: Int?
     /// 지난 확인 뒤에 맨 앞에 있었던 앱들.
@@ -80,7 +87,7 @@ final class ClipboardModule: NSObject, NotchModule {
 
     init(
         notices: NoticeCenter, directory: URL = .myNotchData, defaults: UserDefaults = .standard,
-        pasteboard: PasteboardClient = PasteboardClient(),
+        pasteboard: PasteboardClient = PasteboardClient(), center: NotificationCenter = .default,
         frontmostApp: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
         now: @escaping () -> Date = Date.init,
         interval: Duration = .milliseconds(750), settleDelay: Duration = .milliseconds(100)
@@ -91,6 +98,7 @@ final class ClipboardModule: NSObject, NotchModule {
         images = ImageFolder(url: directory.appending(path: "clipboard-images", directoryHint: .isDirectory))
         self.defaults = defaults
         self.pasteboard = pasteboard
+        self.center = center
         self.frontmostApp = frontmostApp
         self.now = now
         self.interval = interval
@@ -113,21 +121,20 @@ final class ClipboardModule: NSObject, NotchModule {
 
     func start() {
         guard loop == nil else { return }
-        let hadFile = FileManager.default.fileExists(atPath: store.url.path)
-        let saved = store.load()
-        if hadFile, saved == nil { fail("이전 클립보드 기록을 읽지 못해 따로 보관했습니다") }
-        items = saved ?? []
-        expire()
-        removeUnreadableBackups(before: cutoff)
-        reportImageRemoval(images.removeAll(except: Set(items.compactMap(\.image))))
+        items = []
+        isLoaded = false
+        _ = load()
+        expireAll()
         snippets.load()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(appActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        center.addObserver(self, selector: #selector(dayChanged), name: .NSCalendarDayChanged, object: nil)
         startLoop()
     }
 
     func stop() {
+        center.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         loop?.cancel()
         loop = nil
@@ -136,6 +143,7 @@ final class ClipboardModule: NSObject, NotchModule {
 
     func didOpen() {
         copiedID = nil
+        _ = load()
         // 시스템 설정에서 권한을 바꾸고 돌아왔을 수 있다.
         Task { await refreshAccess() }
     }
@@ -143,11 +151,10 @@ final class ClipboardModule: NSObject, NotchModule {
     private func startLoop() {
         loop?.cancel()
         lastCount = nil
-        let interval = isPaused ? .seconds(60) : self.interval
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.tick()
-                try? await Task.sleep(for: interval, tolerance: interval / 3)
+                guard let wait = await self?.tick() else { return }
+                try? await Task.sleep(for: wait, tolerance: wait / 3)
             }
         }
     }
@@ -155,13 +162,26 @@ final class ClipboardModule: NSObject, NotchModule {
     @objc private func appActivated(_ notification: Notification) {
         let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         if let id = app?.bundleIdentifier { recentApps.insert(id) }
+        // 시스템 설정에서 권한을 바꾸고 다른 앱으로 넘어갔을 수 있다.
+        if access != .allowed { Task { await refreshAccess() } }
+    }
+
+    /// 이 알림은 메인 스레드가 아닌 곳에서도 온다.
+    @objc private nonisolated func dayChanged() {
+        Task { @MainActor in
+            if loop != nil { expireAll() }
+        }
     }
 
     // MARK: 기록
 
-    private func tick() async {
+    /// 다음 확인까지 기다릴 시간을 돌려준다. 기록할 수 없는 동안에는 기간이 지난 항목만 가끔 정리한다.
+    private func tick() async -> Duration {
         expire()
-        if !isPaused { await poll() }
+        if !isPaused {
+            if lastCount == nil || access == .allowed { await poll() } else { await refreshAccess() }
+        }
+        return isPaused || access != .allowed ? .seconds(60) : interval
     }
 
     /// 클립보드에는 변경 알림이 없어서 번호만 주기적으로 비교한다.
@@ -176,15 +196,15 @@ final class ClipboardModule: NSObject, NotchModule {
 
         // 켜기 전부터 있던 내용은 어느 앱에서 왔는지 모르므로 기록하지 않는다.
         guard let lastCount else {
-            lastCount = count
             await refreshAccess()
+            if !Task.isCancelled { lastCount = count }
             return
         }
         guard count != lastCount else { return }
         self.lastCount = count
 
         await refreshAccess()
-        guard access == .allowed, !isExcluded(apps) else { return }
+        guard !Task.isCancelled, access == .allowed, !isExcluded(apps) else { return }
         // 클립보드를 비운 뒤 내용과 표식을 차례로 넣는 앱이 있어 잠시 기다린다.
         try? await Task.sleep(for: settleDelay)
         guard !Task.isCancelled else { return }
@@ -217,7 +237,7 @@ final class ClipboardModule: NSObject, NotchModule {
             }
             // 저장하는 사이에 기록을 멈췄으면 남기지 않는다.
             if Task.isCancelled {
-                reportImageRemoval(images.remove([name]))
+                removeOrphanImages()
                 return
             }
         }
@@ -237,7 +257,8 @@ final class ClipboardModule: NSObject, NotchModule {
 
     /// 권한 상태만 읽으며 창을 띄우지 않는다.
     private func refreshAccess() async {
-        access = switch await pasteboard.accessBehavior {
+        let behavior = await pasteboard.accessBehavior, old = access
+        access = switch behavior {
         case .alwaysAllow: .allowed
         case .alwaysDeny: .denied
         // 이 상태에서 읽으면 권한 창이 한 번 뜨고 .ask로 바뀐다. 그래서 사용자가 시작한 뒤에만 읽는다.
@@ -245,13 +266,17 @@ final class ClipboardModule: NSObject, NotchModule {
         case .ask: .asksEveryTime
         @unknown default: .asksEveryTime
         }
+        // 허용되면 바로 자주 확인한다. 기준을 새로 잡으므로 허용하기 전에 복사한 내용은 기록하지 않는다.
+        if access == .allowed, old != .allowed, old != .unknown, loop != nil { startLoop() }
     }
 
     /// 사용자가 "기록 시작"을 눌렀을 때 한 번 읽어서, 필요하면 지금 권한 창이 뜨게 한다. 읽은 내용은 버린다.
     func consent() async {
+        guard !isAskingAccess else { return }
+        isAskingAccess = true
+        defer { isAskingAccess = false }
         defaults.set(true, forKey: "clipboard.consented")
-        _ = await pasteboard.read(
-            count: pasteboard.changeCount, limits: PasteboardLimits(textBytes: maxTextBytes, skipsSecrets: false))
+        await pasteboard.requestAccess()
         await refreshAccess()
     }
 
@@ -295,12 +320,57 @@ final class ClipboardModule: NSObject, NotchModule {
         commit(items.filter { $0.id != item.id })
     }
 
+    var canClear: Bool { !items.isEmpty || hasUnreadableFiles }
+
     func clear(keepingPinned: Bool) {
-        commit(keepingPinned ? items.filter(\.pinned) : [])
-        removeUnreadableBackups(before: .distantFuture)
+        guard keepingPinned else { return eraseAll() }
+        commit(items.filter(\.pinned))
+        removeBackups(before: .distantFuture)
+    }
+
+    /// 읽지 못한 파일과 이미지까지 모두 지운다. 모듈이 꺼져 있어도 된다. 스니펫은 남긴다.
+    func eraseAll() {
+        problem = nil
+        items = []
+        do {
+            if fileExists { try FileManager.default.removeItem(at: store.url) }
+            isLoaded = true
+        } catch {
+            fail("클립보드 기록 파일을 지우지 못했습니다")
+        }
+        removeBackups(before: .distantFuture)
+        reportImageRemoval(images.removeAll(except: []))
+        updateUnreadableFiles()
     }
 
     // MARK: 저장
+
+    private var fileExists: Bool { FileManager.default.fileExists(atPath: store.url.path) }
+
+    /// 읽지 못한 파일이 그대로 있으면 `false`. 저장하거나 화면을 열 때마다 다시 시도한다.
+    private func load() -> Bool {
+        guard !isLoaded else { return true }
+        let existed = fileExists
+        let saved = store.load()
+        defer { updateUnreadableFiles() }
+        if saved == nil, fileExists {
+            fail("이전 클립보드 기록을 읽지 못했습니다. 지금 복사하는 내용은 저장되지 않습니다")
+            return false
+        }
+        if hasUnreadableFiles { problem = nil }
+        if existed, saved == nil { fail("이전 클립보드 기록을 읽지 못해 따로 보관했습니다") }
+        // 읽지 못하는 동안 다시 복사한 항목은 합치고 고정 상태를 이어받는다.
+        for item in saved ?? [] {
+            if let same = items.firstIndex(where: { $0.text == item.text && $0.image == item.image }) {
+                items[same].pinned = items[same].pinned || item.pinned
+            } else {
+                items.append(item)
+            }
+        }
+        isLoaded = true
+        removeOrphanImages()
+        return true
+    }
 
     private var cutoff: Date { now().addingTimeInterval(-Double(retentionDays) * 86_400) }
 
@@ -330,15 +400,24 @@ final class ClipboardModule: NSObject, NotchModule {
         if withinLimits(items).count != items.count { commit(items) }
     }
 
+    private func expireAll() {
+        expire()
+        removeBackups(before: cutoff)
+    }
+
     private func limitChanged(_ value: Int, _ key: String) {
         defaults.set(value, forKey: key)
         // 꺼져 있을 때는 목록이 비어 있을 수 있으므로 켤 때 적용한다.
-        if loop != nil { expire() }
+        if loop != nil { expireAll() }
     }
 
     private func commit(_ changed: [ClipboardItem]) {
-        let oldImages = Set(items.compactMap(\.image))
-        items = withinLimits(changed)
+        var oldImages = Set(items.compactMap(\.image))
+        items = changed
+        let canSave = load()
+        oldImages.formUnion(items.compactMap(\.image))
+        items = withinLimits(items)
+        guard canSave else { return }
         do {
             try store.save(items)
         } catch {
@@ -351,17 +430,36 @@ final class ClipboardModule: NSObject, NotchModule {
         if !succeeded { fail("기록에서 지운 이미지 파일을 삭제하지 못했습니다") }
     }
 
-    /// JSONStore가 옆으로 옮겨 둔 읽을 수 없는 파일에도 복사한 내용이 남아 있다.
-    private func removeUnreadableBackups(before date: Date) {
-        let files = FileManager.default
-        let siblings = (try? files.contentsOfDirectory(
-            at: store.url.deletingLastPathComponent(), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        for url in siblings where url.lastPathComponent.hasPrefix("clipboard.corrupt-") {
-            let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-            guard modified ?? .distantPast < date else { continue }
-            do { try files.removeItem(at: url) } catch { fail("읽을 수 없는 이전 기록 파일을 지우지 못했습니다") }
-        }
+    /// 읽지 못한 기록이 가리키는 이미지는 그 파일이 남아 있는 동안 지우지 않는다.
+    private func removeOrphanImages() {
+        guard isLoaded, backups.isEmpty else { return }
+        reportImageRemoval(images.removeAll(except: Set(items.compactMap(\.image))))
     }
+
+    private static let backupPrefix = "clipboard.corrupt-"
+
+    /// JSONStore가 옆으로 옮겨 둔 읽을 수 없는 파일. 여기에도 복사한 내용이 남아 있다.
+    private var backups: [URL] {
+        ((try? FileManager.default.contentsOfDirectory(
+            at: store.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(Self.backupPrefix) }
+    }
+
+    /// 보관한 때는 파일 이름에 있다. 수정한 날짜는 마지막으로 복사한 때라서, 보관하자마자 지울 수 있다.
+    private func removeBackups(before date: Date) {
+        let old = backups.filter {
+            let time = Double($0.lastPathComponent.dropFirst(Self.backupPrefix.count).prefix(while: \.isNumber)) ?? 0
+            return Date(timeIntervalSince1970: time) < date
+        }
+        guard !old.isEmpty else { return }
+        for url in old {
+            do { try FileManager.default.removeItem(at: url) } catch { fail("읽을 수 없는 이전 기록 파일을 지우지 못했습니다") }
+        }
+        removeOrphanImages()
+        updateUnreadableFiles()
+    }
+
+    private func updateUnreadableFiles() { hasUnreadableFiles = !isLoaded || !backups.isEmpty }
 
     private func fail(_ text: String) {
         problem = text

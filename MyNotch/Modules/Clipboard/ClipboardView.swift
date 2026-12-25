@@ -2,19 +2,24 @@ import SwiftUI
 
 struct ClipboardView: View {
     @Bindable var module: ClipboardModule
-    @State private var query = ""
-    @State private var showsSnippets = false
-    @State private var confirmsClear = false
+    @State var showsSnippets = false
+    @State var query = ""
+    @State var confirmsClear = false
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             if let draft = module.snippets.draft {
-                if let problem = module.problem { warning(problem) }
                 SnippetEditor(store: module.snippets, draft: Binding { module.snippets.draft ?? draft } set: { module.snippets.draft = $0 })
             } else {
                 if confirmsClear { clearConfirmation } else { toolbar }
-                banner
+                if !showsSnippets, !module.items.isEmpty { recordingStatus }
+            }
+            if let problem = module.problem { strip(problem, symbol: "exclamationmark.triangle.fill") }
+            if module.snippets.draft == nil {
                 content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+                    .card()
             }
         }
     }
@@ -23,42 +28,41 @@ struct ClipboardView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            Picker("보기", selection: $showsSnippets) {
-                Text("기록").tag(false)
-                Text("스니펫").tag(true)
+            Segments(label: "보기", options: [(false, "기록"), (true, "스니펫")], selection: $showsSnippets)
+            QueryField(prompt: "기록과 스니펫 검색", text: $query)
+            if showsSnippets {
+                icon("새 스니펫", "plus", prominent: true) { module.snippets.draft = Snippet() }
+            } else {
+                icon(module.isPaused ? "기록 다시 시작" : "기록 일시 중지", module.isPaused ? "play.fill" : "pause.fill",
+                     prominent: module.isPaused && !module.items.isEmpty) { module.isPaused.toggle() }
+                icon("기록 지우기", "trash") { confirmsClear = true }.disabled(!module.canClear)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            TextField("검색", text: $query)
-                .textFieldStyle(.roundedBorder)
-            Button { module.isPaused.toggle() } label: {
-                Label(module.isPaused ? "기록 다시 시작" : "기록 일시 중지", systemImage: module.isPaused ? "play.fill" : "pause.fill")
-            }
-            Group {
-                if showsSnippets {
-                    Button("새 스니펫", systemImage: "plus") { module.snippets.draft = Snippet() }
-                } else {
-                    Button("기록 지우기", systemImage: "trash") { confirmsClear = true }
-                        .disabled(module.items.isEmpty)
-                }
-            }
-            .labelStyle(.iconOnly)
         }
-        .controlSize(.small)
+    }
+
+    private func icon(_ label: String, _ symbol: String, prominent: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(IconButtonStyle(prominent: prominent))
+            .help(label)
+            .accessibilityLabel(label)
     }
 
     private var clearConfirmation: some View {
         HStack(spacing: 8) {
-            Text("기록을 지울까요? 되돌릴 수 없습니다").font(.subheadline).lineLimit(1)
-            Spacer()
+            Text("기록을 지울까요?").font(.system(size: 12.5, weight: .semibold))
+            Text("되돌릴 수 없습니다").font(.notchBody).foregroundStyle(Theme.secondary)
+            Spacer(minLength: 0)
             Button("취소") { confirmsClear = false }
             if module.items.contains(where: \.pinned) {
                 Button("고정 항목 남기기") { clear(keepingPinned: true) }
             }
             Button("모두 지우기", role: .destructive) { clear(keepingPinned: false) }
+                .buttonStyle(PillButtonStyle(prominent: true))
         }
-        .controlSize(.small)
+        .lineLimit(1)
+        .buttonStyle(PillButtonStyle())
+        .padding(.leading, 6)
+        .frame(height: 28)
     }
 
     private func clear(keepingPinned: Bool) {
@@ -66,37 +70,35 @@ struct ClipboardView: View {
         confirmsClear = false
     }
 
+    /// 목록이 비어 있으면 같은 내용을 가운데에 크게 보여 준다.
     @ViewBuilder
-    private var banner: some View {
+    private var recordingStatus: some View {
         if module.isPaused {
-            line("기록이 일시 중지되었습니다. 지금 복사하는 내용은 저장하지 않습니다", symbol: "pause.circle.fill")
-        } else if let title = module.access.problemTitle, !module.items.isEmpty {
-            HStack {
-                line(title, symbol: "lock.fill")
-                accessButton.controlSize(.small)
-            }
-        }
-        if let problem = module.problem {
-            warning(problem)
+            strip("일시 중지됨. 지금 복사하는 내용은 저장하지 않습니다", symbol: "pause.circle.fill")
+        } else if let title = module.access.problemTitle {
+            strip(title, symbol: "lock.fill") { accessButton.buttonStyle(PillButtonStyle()) }
         }
     }
 
-    private func warning(_ text: String) -> some View {
-        line(text, symbol: "exclamationmark.triangle.fill")
-    }
-
-    private func line(_ text: String, symbol: String) -> some View {
-        Label(text, systemImage: symbol)
-            .font(.caption)
-            .foregroundStyle(.orange)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private func strip(_ text: String, symbol: String, @ViewBuilder action: () -> some View = { EmptyView() }) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(.tint).accessibilityHidden(true)
+            Text(verbatim: text)
+            Spacer(minLength: 0)
+            action()
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .lineLimit(1)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .frame(height: 30)
+        .background(.tint.opacity(0.14), in: .capsule)
     }
 
     @ViewBuilder
     private var accessButton: some View {
         if module.access == .needsConsent {
-            Button("기록 시작") { Task { await module.consent() } }
+            Button("기록 시작") { Task { await module.consent() } }.disabled(module.isAskingAccess)
         } else {
             Button("시스템 설정 열기") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard")!)
@@ -112,14 +114,20 @@ struct ClipboardView: View {
             searchResults
         } else if showsSnippets {
             snippetList
-        } else if module.items.isEmpty, let title = module.access.problemTitle {
-            ModuleMessage(title: title, detail: module.access.problemDetail) { accessButton }
-        } else if module.items.isEmpty {
-            ModuleMessage(title: "아직 기록이 없습니다", detail: "텍스트를 복사하면 여기에 쌓입니다")
-        } else {
+        } else if !module.items.isEmpty {
             list {
                 ForEach(module.items) { ClipboardRow(item: $0, module: module) }
             }
+        } else if module.isPaused {
+            ModuleMessage(symbol: "pause.fill", title: "기록을 멈췄습니다", detail: "지금 복사하는 내용은 저장하지 않습니다") {
+                Button("기록 다시 시작") { module.isPaused = false }
+            }
+        } else if let title = module.access.problemTitle {
+            ModuleMessage(
+                symbol: module.access == .needsConsent ? module.symbol : "lock.fill",
+                title: title, detail: module.access.problemDetail) { accessButton }
+        } else {
+            ModuleMessage(symbol: module.symbol, title: "아직 기록이 없습니다", detail: "텍스트를 복사하면 여기에 쌓입니다")
         }
     }
 
@@ -128,7 +136,7 @@ struct ClipboardView: View {
         let snippets = module.snippets.snippets.filter { $0.matches(query) }
         let items = module.items.filter { $0.text.localizedStandardContains(query) }
         if snippets.isEmpty, items.isEmpty {
-            ModuleMessage(title: "검색 결과가 없습니다")
+            ModuleMessage(symbol: "magnifyingglass", title: "검색 결과가 없습니다", detail: "기록과 스니펫을 모두 찾아봤습니다")
         } else {
             list {
                 if !snippets.isEmpty {
@@ -146,7 +154,7 @@ struct ClipboardView: View {
     @ViewBuilder
     private var snippetList: some View {
         if module.snippets.snippets.isEmpty {
-            ModuleMessage(title: "스니펫이 없습니다", detail: "자주 쓰는 문구를 저장해 두면 한 번에 복사할 수 있습니다") {
+            ModuleMessage(symbol: "quote.opening", title: "스니펫이 없습니다", detail: "자주 쓰는 문구를 저장해 두면 한 번에 복사할 수 있습니다") {
                 Button("새 스니펫") { module.snippets.draft = Snippet() }
             }
         } else {
@@ -160,17 +168,46 @@ struct ClipboardView: View {
     }
 
     private func list(@ViewBuilder _ rows: () -> some View) -> some View {
-        ScrollView { LazyVStack(spacing: 2, content: rows) }
+        ScrollView { LazyVStack(spacing: 2, content: rows).padding(6) }
     }
 
     private func header(_ title: String) -> some View {
         Text(verbatim: title)
-            .font(.caption.bold())
-            .foregroundStyle(.secondary)
+            .font(.notchLabel)
+            .foregroundStyle(Theme.secondary)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 4)
+            .padding(.horizontal, 6)
+            .padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// 복사한 텍스트의 종류. 아이콘을 고를 때만 쓴다.
+enum ClipKind: Equatable {
+    case text, link, file
+    case color(red: Double, green: Double, blue: Double)
+
+    init(_ text: String) {
+        let line = text.oneLine
+        if let color = Self.color(line) {
+            self = color
+        } else if line.contains(" ") {
+            // 공백이 있는 경로도 있지만 문장을 파일로 보이게 하는 것보다 낫다.
+            self = .text
+        } else if line.hasPrefix("https://") || line.hasPrefix("http://") {
+            self = .link
+        } else {
+            self = ["file://", "/Users/", "~/"].contains { line.hasPrefix($0) } ? .file : .text
+        }
+    }
+
+    /// `#RGB`와 `#RRGGBB`만 색으로 본다.
+    private static func color(_ line: String) -> Self? {
+        guard line.wholeMatch(of: /#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})/) != nil else { return nil }
+        let digits = line.dropFirst().compactMap(\.hexDigitValue)
+        let parts = digits.count == 3 ? digits.map { $0 * 17 } : stride(from: 0, to: 6, by: 2).map { digits[$0] * 16 + digits[$0 + 1] }
+        return .color(red: Double(parts[0]) / 255, green: Double(parts[1]) / 255, blue: Double(parts[2]) / 255)
     }
 }
 
@@ -179,32 +216,23 @@ private struct ClipboardRow: View {
     let module: ClipboardModule
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button { Task { await module.copy(item) } } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: module.copiedID == item.id ? "checkmark" : "doc.on.doc")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
-                    if let image = item.image { ClipboardThumbnail(name: image, folder: module.images) }
-                    Text(verbatim: item.text.oneLine)
-                    Spacer(minLength: 8)
-                    Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).layoutPriority(1)
-                }
-                .lineLimit(1)
-                .frame(height: item.image == nil ? 24 : 38)
-                .contentShape(.rect)
-            }
-            .accessibilityLabel(item.text.oneLine)
-            .accessibilityValue(module.copiedID == item.id ? "복사됨" : detail)
-            .accessibilityHint("누르면 복사합니다")
-
-            if item.image == nil {
-                RowIcon("스니펫으로 저장", "star") { module.snippets.draft = Snippet(text: item.text) }
-            }
-            RowIcon(item.pinned ? "고정 해제" : "고정", item.pinned ? "pin.fill" : "pin") { module.togglePin(item) }
-            RowIcon("삭제", "xmark") { module.delete(item) }
+        let kind = item.image == nil ? ClipKind(item.text) : nil
+        ClipRow(
+            symbol: kind?.symbol ?? "photo", swatch: kind?.swatch, title: item.text.oneLine, detail: detail,
+            isPinned: item.pinned, isCopied: module.copiedID == item.id, actions: actions
+        ) {
+            Task { await module.copy(item) }
+        } thumbnail: {
+            if let image = item.image { ClipboardThumbnail(name: image, folder: module.images) }
         }
-        .buttonStyle(.plain)
+    }
+
+    private var actions: [ClipRowAction] {
+        [
+            item.image == nil ? ClipRowAction(label: "스니펫으로 저장", symbol: "quote.opening") { module.snippets.draft = Snippet(text: item.text) } : nil,
+            ClipRowAction(label: item.pinned ? "고정 해제" : "고정", symbol: item.pinned ? "pin.slash" : "pin") { module.togglePin(item) },
+            ClipRowAction(label: "삭제", symbol: "trash") { module.delete(item) },
+        ].compactMap(\.self)
     }
 
     private var detail: String {
@@ -214,24 +242,125 @@ private struct ClipboardRow: View {
     }
 }
 
-struct RowIcon: View {
-    let label: String
-    let symbol: String
-    let action: () -> Void
-
-    init(_ label: String, _ symbol: String, _ action: @escaping () -> Void) {
-        self.label = label
-        self.symbol = symbol
-        self.action = action
+private extension ClipKind {
+    var symbol: String {
+        switch self {
+        case .text, .color: "text.alignleft"
+        case .link: "link"
+        case .file: "doc"
+        }
     }
 
+    var swatch: Color? {
+        if case .color(let red, let green, let blue) = self { Color(red: red, green: green, blue: blue) } else { nil }
+    }
+}
+
+struct ClipRowAction {
+    let label: String
+    let symbol: String
+    let run: () -> Void
+}
+
+/// 기록과 스니펫이 함께 쓰는 한 줄. 누르면 복사한다.
+/// 나머지 동작은 마우스를 올리거나 키보드 포커스가 오면 보이고, 우클릭 메뉴와 VoiceOver 동작으로도 쓸 수 있다.
+struct ClipRow<Thumbnail: View>: View {
+    let symbol: String
+    var swatch: Color?
+    let title: String
+    var subtitle = ""
+    var detail = ""
+    var isPinned = false
+    let isCopied: Bool
+    let actions: [ClipRowAction]
+    let copy: () -> Void
+    @ViewBuilder var thumbnail: Thumbnail
+
+    @State var isHovering = false
+    /// 0은 복사, 1부터는 `actions`의 순서.
+    @FocusState private var focus: Int?
+
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.caption).frame(width: 24, height: 24).contentShape(.rect)
+        HStack(spacing: 10) {
+            copyButton
+            // 두 가지를 겹쳐 두어 마우스를 올려도 제목의 폭이 크게 바뀌지 않는다.
+            ZStack(alignment: .trailing) {
+                trailingDetail.opacity(showsActions ? 0 : 1)
+                actionIcons.opacity(showsActions ? 1 : 0).allowsHitTesting(showsActions)
+            }
+            .layoutPriority(1)
         }
-        .foregroundStyle(.secondary)
-        .accessibilityLabel(label)
-        .help(label)
+        .lineLimit(1)
+        .padding(.horizontal, 6)
+        .frame(height: 38)
+        .background(showsActions ? Theme.surface : .clear, in: .rect(cornerRadius: 11, style: .continuous))
+        .onHover { isHovering = $0 }
+        .contextMenu { buttons }
+    }
+
+    private var showsActions: Bool { isHovering || focus != nil }
+
+    private var copyButton: some View {
+        Button(action: copy) {
+            HStack(spacing: 10) {
+                icon
+                thumbnail
+                Text(verbatim: title).font(.notchBody).layoutPriority(1)
+                if !subtitle.isEmpty { Text(verbatim: subtitle).font(.notchLabel).foregroundStyle(Theme.secondary) }
+                Spacer(minLength: 0)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .focused($focus, equals: 0)
+        .accessibilityLabel(title)
+        .accessibilityValue(spokenState)
+        .accessibilityHint("누르면 복사합니다")
+        .accessibilityActions { buttons }
+    }
+
+    private var spokenState: String {
+        let state: [String?] = [isCopied ? "복사됨" : nil, isPinned ? "고정됨" : nil, detail.isEmpty ? nil : detail]
+        return state.compactMap(\.self).joined(separator: ", ")
+    }
+
+    private var trailingDetail: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: isCopied ? "복사됨" : detail)
+                .foregroundStyle(isCopied ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
+            if isPinned { Image(systemName: "pin.fill").foregroundStyle(.tint) }
+        }
+        .font(.notchLabel)
+        .monospacedDigit()
+        .padding(.trailing, 6)
+        .accessibilityHidden(true)
+    }
+
+    private var actionIcons: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                Button(action: action.run) { Image(systemName: action.symbol) }
+                    .buttonStyle(IconButtonStyle(size: 26, quiet: true))
+                    .focused($focus, equals: index + 1)
+                    .help(action.label)
+                    .accessibilityLabel(action.label)
+            }
+        }
+    }
+
+    private var buttons: some View {
+        ForEach(actions, id: \.label) { Button($0.label, systemImage: $0.symbol, action: $0.run) }
+    }
+
+    private var icon: some View {
+        Image(systemName: isCopied ? "checkmark" : symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(isCopied ? .black : .white)
+            .opacity(swatch != nil && !isCopied ? 0 : 1)
+            .frame(width: 30, height: 30)
+            .background(isCopied ? AnyShapeStyle(.tint) : AnyShapeStyle(swatch ?? Theme.raised), in: .circle)
+            .overlay { if swatch != nil { Circle().strokeBorder(.white.opacity(0.3)) } }
     }
 }
 
@@ -246,9 +375,9 @@ extension ClipboardModule.Access {
     var problemTitle: String? {
         switch self {
         case .unknown, .allowed: nil
-        case .needsConsent: "클립보드 기록이 아직 꺼져 있습니다"
-        case .asksEveryTime: "클립보드 접근이 '묻기'로 되어 있어 기록하지 않습니다"
-        case .denied: "클립보드 접근이 거부되어 있습니다"
+        case .needsConsent: "아직 기록하지 않습니다"
+        case .asksEveryTime: "접근 권한이 '묻기'라서 기록하지 않습니다"
+        case .denied: "클립보드 접근이 거부되어 기록하지 않습니다"
         }
     }
 

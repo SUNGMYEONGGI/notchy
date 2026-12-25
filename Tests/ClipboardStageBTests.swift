@@ -157,6 +157,36 @@ struct ClipboardImageTests {
         #expect(files.isEmpty)
     }
 
+    @Test func corruptHistoryKeepsImagesUntilItsBackupIsGone() async throws {
+        defer { f.cleanUp() }
+        f.clock.now = Date()
+        f.module.recordsImages = true
+        try await f.start()
+        await copyImage(10)
+        f.module.togglePin(try #require(f.module.items.first))
+        let file = f.directory.appending(path: "clipboard.json")
+
+        // 읽을 수 없지만 그대로 있는 파일.
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        try await f.restart()
+        #expect(files.count == 1)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+
+        // 깨져서 옆으로 옮긴 파일.
+        try Data("깨짐".utf8).write(to: file)
+        try await f.restart()
+        #expect(files.count == 1)
+        try await f.restart()
+        #expect(files.count == 1)
+        await copyImage(20)
+        f.clock.now += 6 * 86_400
+        await copyImage(20)
+        f.clock.now += 2 * 86_400
+        f.center.post(name: .NSCalendarDayChanged, object: nil)
+        try await waitUntil { files.count == 1 }
+        #expect(files == f.module.items.compactMap(\.image))
+    }
+
     @Test func missingFileIsReported() async throws {
         defer { f.cleanUp() }
         f.module.recordsImages = true
