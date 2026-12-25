@@ -49,6 +49,16 @@ nonisolated struct CalendarDay: Codable, Hashable, Comparable, Sendable {
         return days == 0 ? "D-DAY" : days > 0 ? "D-\(days)" : "D+\(-days)"
     }
 
+    /// 색 없이도 상태를 알 수 있는 말. "3일 지남", "오늘까지", "5일 남음".
+    func dueText(from today: CalendarDay) -> String {
+        switch today.days(until: self) {
+        case let days where days < 0: "\(-days)일 지남"
+        case 0: "오늘까지"
+        case 1: "내일까지"
+        case let days: "\(days)일 남음"
+        }
+    }
+
     static func < (a: Self, b: Self) -> Bool { (a.year, a.month, a.day) < (b.year, b.month, b.day) }
 }
 

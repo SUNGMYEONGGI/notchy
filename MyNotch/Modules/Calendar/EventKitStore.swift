@@ -66,6 +66,7 @@ actor EventKitStore {
                     id: "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))",
                     calendarID: event.calendar?.calendarIdentifier ?? "",
                     title: event.title.flatMap { $0.isEmpty ? nil : $0 } ?? "제목 없음",
+                    place: MeetingLink.place(event.location),
                     start: start, end: end, isAllDay: event.isAllDay,
                     color: event.calendar.map { .init(cgColor: $0.cgColor) } ?? .gray,
                     meetingURL: MeetingLink.find(url: event.url, texts: [event.location, event.notes]))

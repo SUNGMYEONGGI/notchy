@@ -25,6 +25,12 @@ nonisolated enum MeetingLink {
         return nil
     }
 
+    /// 장소 칸에 적힌 글에서 주소 링크를 뺀 한 줄. 남는 것이 없으면 `nil`.
+    static func place(_ location: String?) -> String? {
+        let words = location?.split(whereSeparator: \.isWhitespace).filter { !$0.contains("://") } ?? []
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
     private static func urls(in text: String) -> [URL] {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
         // Google 캘린더의 설명은 HTML로 온다.

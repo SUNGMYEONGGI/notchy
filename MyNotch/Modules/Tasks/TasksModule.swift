@@ -16,11 +16,10 @@ final class TasksModule: NotchModule {
     /// 저장하지 못한 변경이 메모리에 남아 있다.
     private(set) var isUnsaved = false
     private(set) var loadProblem: String?
-    var section = TaskSection.checklist
     /// 노치가 닫혀 화면이 사라져도 쓰던 내용이 남도록 여기에 둔다.
     var drafts: [TaskSection: TaskEntry] = [:]
     var editing: TaskEntry?
-    private var undoStack: [(label: String, data: TaskData)] = []
+    private var undoStack: [(label: String, section: TaskSection, data: TaskData)] = []
 
     // MARK: 미리 알림. 메모리에만 두고 저장하지 않는다.
 
@@ -32,7 +31,7 @@ final class TasksModule: NotchModule {
     private(set) var completing: Set<String> = []
     private var fetchFailed = false
     /// 요청이나 완료 처리처럼 사용자가 한 동작의 실패.
-    private var actionProblem: String?
+    private(set) var actionProblem: String?
 
     @ObservationIgnored private let store: JSONStore<TaskData>
     @ObservationIgnored private let source: ReminderSource
@@ -68,6 +67,7 @@ final class TasksModule: NotchModule {
     }
 
     var expandedView: AnyView { AnyView(TasksView(module: self)) }
+    var homeCard: AnyView? { AnyView(TasksHomeCard(module: self)) }
     var settingsView: AnyView? { AnyView(TasksSettings(module: self)) }
 
     // MARK: 생명주기
@@ -90,8 +90,13 @@ final class TasksModule: NotchModule {
 
     func didOpen() {
         actionProblem = nil
+        // 입력 칸을 눌러 보기만 한 빈 초안은 치운다.
+        drafts = drafts.filter { !$0.value.title.isEmpty || !$0.value.project.isEmpty }
         refresh()
     }
+
+    /// 권한은 설정 화면에서만 물으므로 여는 것과 같은 일을 해도 된다.
+    func willShowHomeCard() { didOpen() }
 
     private func refresh() {
         guard isRunning else { return }
@@ -122,8 +127,12 @@ final class TasksModule: NotchModule {
                 isUnsaved = true
                 return
             }
-            // 파일을 못 읽는 동안 추가한 항목과 합친다. 이전 상태로 되돌리면 파일 내용이 사라지므로 실행 취소는 비운다.
-            data = TaskData(checklist: data.checklist + loaded.checklist, deadlines: data.deadlines + loaded.deadlines)
+            // 파일을 못 읽는 동안 바꾼 항목과 합친다. 양쪽에 있으면 메모리에 있는 것이 최신이다.
+            // 이전 상태로 되돌리면 파일 내용이 사라지므로 실행 취소는 비운다.
+            for section in TaskSection.allCases {
+                let known = Set(data[section].map(\.id))
+                data[section] += loaded[section].filter { !known.contains($0.id) }
+            }
             undoStack = []
         }
         if isLocked { (isLocked, loadProblem) = (false, nil) }
@@ -137,7 +146,10 @@ final class TasksModule: NotchModule {
 
     // MARK: 편집
 
-    var undoLabel: String? { undoStack.last?.label }
+    /// 마지막 변경이 이 목록에서 일어났을 때만 되돌릴 동작의 이름을 돌려준다.
+    func undoLabel(in section: TaskSection) -> String? {
+        undoStack.last.flatMap { $0.section == section ? $0.label : nil }
+    }
 
     func undo() {
         guard let last = undoStack.popLast() else { return }
@@ -145,11 +157,11 @@ final class TasksModule: NotchModule {
         save()
     }
 
-    private func change(_ label: String, _ body: (inout TaskData) -> Void) {
+    private func change(_ label: String, in section: TaskSection, _ body: (inout [TaskEntry]) -> Void) {
         var new = data
-        body(&new)
+        body(&new[section])
         guard new != data else { return }
-        undoStack.append((label, data))
+        undoStack.append((label, section, data))
         if undoStack.count > 20 { undoStack.removeFirst() }
         data = new
         save()
@@ -163,24 +175,24 @@ final class TasksModule: NotchModule {
         entry.project = entry.project.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !entry.title.isEmpty, section == .checklist || entry.due != nil else { return false }
         if let index = data[section].firstIndex(where: { $0.id == entry.id }) {
-            change("수정") { $0[section][index] = entry }
+            change("수정", in: section) { $0[index] = entry }
         } else {
-            change("추가") { $0[section].insert(entry, at: 0) }
+            change("추가", in: section) { $0.insert(entry, at: 0) }
         }
         return true
     }
 
     func setCompleted(_ entry: TaskEntry, _ completed: Bool, in section: TaskSection) {
         guard let index = data[section].firstIndex(where: { $0.id == entry.id }) else { return }
-        change(completed ? "완료" : "완료 취소") { $0[section][index].completedAt = completed ? clock() : nil }
+        change(completed ? "완료" : "완료 취소", in: section) { $0[index].completedAt = completed ? clock() : nil }
     }
 
     func delete(_ entry: TaskEntry, in section: TaskSection) {
-        change("삭제") { $0[section].removeAll { $0.id == entry.id } }
+        change("삭제", in: section) { $0.removeAll { $0.id == entry.id } }
     }
 
     func clearCompleted(in section: TaskSection) {
-        change("완료 항목 비우기") { $0[section].removeAll(where: \.isCompleted) }
+        change("완료 항목 비우기", in: section) { $0.removeAll(where: \.isCompleted) }
     }
 
     func active(in section: TaskSection) -> [TaskEntry] {
