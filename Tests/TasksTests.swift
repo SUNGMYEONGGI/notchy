@@ -1,0 +1,372 @@
+import AppKit
+import Synchronization
+import Testing
+@testable import MyNotch
+
+/// 실제 미리 알림 대신 응답하고, 받은 호출을 기록한다.
+nonisolated final class FakeReminders: Sendable {
+    struct State {
+        var access = EventAccess.granted
+        var answer: EventAccess? = .granted
+        var fails = false
+        var calls: [String] = []
+        var reminders = [
+            ReminderItem(id: "r1", title: "우유", list: "장보기"),
+            ReminderItem(id: "r2", title: "보고서", list: "장보기", due: DateComponents(year: 2027, month: 1, day: 5)),
+        ]
+    }
+
+    let state = Mutex(State())
+    /// 읽기를 뺀, 사용자에게 묻거나 데이터를 바꾸는 호출.
+    var calls: [String] { state.withLock { $0.calls } }
+
+    var source: ReminderSource {
+        ReminderSource(
+            access: { self.state.withLock { $0.access } },
+            requestAccess: {
+                try self.state.withLock {
+                    $0.calls.append("request")
+                    guard let answer = $0.answer else { throw CancellationError() }
+                    $0.access = answer
+                }
+            },
+            fetch: { chosen in
+                try self.state.withLock {
+                    if $0.fails { throw CancellationError() }
+                    return ReminderSnapshot(
+                        lists: [CalendarInfo(id: "shopping", title: "장보기")],
+                        reminders: chosen.contains("shopping") ? $0.reminders : [])
+                }
+            },
+            complete: { id in
+                try self.state.withLock {
+                    $0.calls.append("complete \(id)")
+                    if $0.fails { throw CancellationError() }
+                    $0.reminders.removeAll { $0.id == id }
+                }
+            })
+    }
+}
+
+struct CalendarDayTests {
+    let seoul = TimeZone(identifier: "Asia/Seoul")!
+    let newYork = TimeZone(identifier: "America/New_York")!
+
+    func date(_ iso: String) -> Date { try! Date(iso, strategy: .iso8601) }
+
+    @Test func labels() {
+        let today = CalendarDay(year: 2027, month: 1, day: 1)
+        #expect(CalendarDay(year: 2027, month: 1, day: 4).dDay(from: today) == "D-3")
+        #expect(today.dDay(from: today) == "D-DAY")
+        #expect(CalendarDay(year: 2026, month: 12, day: 30).dDay(from: today) == "D+2")
+        #expect(CalendarDay(year: 2028, month: 3, day: 1).dDay(from: CalendarDay(year: 2028, month: 2, day: 28)) == "D-2")
+    }
+
+    @Test func labelChangesExactlyAtMidnight() {
+        let due = CalendarDay(year: 2027, month: 1, day: 5)
+        #expect(due.dDay(from: CalendarDay(date("2027-01-04T14:59:59Z"), in: seoul)) == "D-1")
+        #expect(due.dDay(from: CalendarDay(date("2027-01-04T15:00:00Z"), in: seoul)) == "D-DAY")
+    }
+
+    /// 뉴욕의 2027-03-14은 23시간, 2027-11-07은 25시간이다. 어느 시각에 보아도 날 수는 같아야 한다.
+    @Test(arguments: [
+        ("2027-03-14T04:30:00Z", 3, 15, "D-2"), ("2027-03-14T05:30:00Z", 3, 15, "D-1"), ("2027-03-15T03:30:00Z", 3, 15, "D-1"),
+        ("2027-11-07T04:30:00Z", 11, 8, "D-1"), ("2027-11-08T04:30:00Z", 11, 8, "D-1"), ("2027-11-08T05:30:00Z", 11, 8, "D-DAY"),
+    ])
+    func daylightSaving(now: String, month: Int, day: Int, expected: String) {
+        let due = CalendarDay(year: 2027, month: month, day: day)
+        #expect(due.dDay(from: CalendarDay(date(now), in: newYork)) == expected)
+    }
+
+    /// 자정이 없는 날(카이로 2027-04-30)에도 날짜 선택기를 거쳐 같은 날짜로 돌아온다.
+    @Test func pickerRoundTripWithoutMidnight() {
+        let zone = TimeZone(identifier: "Africa/Cairo")!
+        let day = CalendarDay(year: 2027, month: 4, day: 30)
+        #expect(CalendarDay(day.noon(in: zone), in: zone) == day)
+    }
+
+    @Test func reminderDue() {
+        let allDay = DateComponents(year: 2027, month: 1, day: 5)
+        #expect(CalendarDay(due: allDay, in: newYork) == CalendarDay(year: 2027, month: 1, day: 5))
+        // 서울 1월 5일 08:00은 뉴욕에서 1월 4일이다.
+        let timed = DateComponents(timeZone: seoul, year: 2027, month: 1, day: 5, hour: 8)
+        #expect(CalendarDay(due: timed, in: newYork) == CalendarDay(year: 2027, month: 1, day: 4))
+        #expect(CalendarDay(due: DateComponents(), in: seoul) == nil)
+    }
+}
+
+struct TasksModuleTests {
+    let fake = FakeReminders()
+    let clock = TestClock()
+    let system = NotificationCenter()
+    let defaults = MemoryDefaults()
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    var file: URL { directory.appending(path: "tasks.json") }
+
+    init() {
+        // 2027-01-04 09:00 KST.
+        clock.now = Date(timeIntervalSince1970: 1_799_020_800)
+    }
+
+    func makeModule(timeZone: @escaping () -> TimeZone = { TimeZone(identifier: "Asia/Seoul")! }) -> TasksModule {
+        TasksModule(
+            directory: directory, source: fake.source, defaults: defaults, notificationCenters: [system],
+            now: { [clock] in clock.now }, timeZone: timeZone, open: { _ in true })
+    }
+
+    func cleanUp() {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func saved() -> TaskData? { JSONStore<TaskData>("tasks", directory: directory).load() }
+
+    // MARK: 로컬
+
+    @Test func changesPersistAndUndoInOrder() throws {
+        defer { cleanUp() }
+        let module = makeModule()
+        module.start()
+        var entry = TaskEntry(title: "  논문 읽기 ")
+        #expect(module.commit(entry, in: .checklist))
+        #expect(!module.commit(TaskEntry(title: "  "), in: .checklist))
+        entry.title = "논문 쓰기"
+        entry.due = CalendarDay(year: 2027, month: 1, day: 5)
+        module.commit(entry, in: .checklist)
+        module.setCompleted(entry, true, in: .checklist)
+        #expect(module.active(in: .checklist).isEmpty)
+        module.clearCompleted(in: .checklist)
+        #expect(saved() == TaskData())
+
+        let restarted = makeModule()
+        restarted.start()
+        #expect(restarted.data == TaskData())
+
+        module.undo()
+        #expect(module.completed(in: .checklist).map(\.title) == ["논문 쓰기"])
+        module.undo()
+        #expect(module.active(in: .checklist) == [entry])
+        #expect(saved()?.checklist == [entry])
+        module.undo()
+        #expect(module.active(in: .checklist).map(\.title) == ["논문 읽기"])
+        module.undo()
+        #expect(module.data == TaskData())
+        #expect(module.undoLabel == nil)
+        module.undo()
+        #expect(saved() == TaskData())
+    }
+
+    @Test func deadlinesSortByDateAndReopen() throws {
+        defer { cleanUp() }
+        let module = makeModule()
+        module.start()
+        let late = TaskEntry(title: "나중", project: "연구", due: CalendarDay(year: 2027, month: 2, day: 1))
+        let soon = TaskEntry(title: "먼저", due: CalendarDay(year: 2026, month: 12, day: 31))
+        #expect(!module.commit(TaskEntry(title: "날짜 없음"), in: .deadlines))
+        module.commit(soon, in: .deadlines)
+        module.commit(late, in: .deadlines)
+        #expect(module.active(in: .deadlines).map(\.title) == ["먼저", "나중"])
+        #expect(module.data.checklist.isEmpty)
+
+        module.setCompleted(soon, true, in: .deadlines)
+        #expect(module.completed(in: .deadlines).map(\.id) == [soon.id])
+        module.setCompleted(soon, false, in: .deadlines)
+        module.delete(late, in: .deadlines)
+        #expect(saved()?.deadlines == [soon])
+        module.undo()
+        #expect(saved()?.deadlines.count == 2)
+    }
+
+    @Test func todayFollowsMidnightWakeAndTimeZone() {
+        defer { cleanUp() }
+        var zone = TimeZone(identifier: "Asia/Seoul")!
+        let module = makeModule { zone }
+        module.start()
+        #expect(module.today == CalendarDay(year: 2027, month: 1, day: 4))
+        clock.now += 15 * 3600
+        system.post(name: .NSCalendarDayChanged, object: nil)
+        #expect(module.today == CalendarDay(year: 2027, month: 1, day: 5))
+        clock.now += 86_400
+        system.post(name: NSWorkspace.didWakeNotification, object: nil)
+        #expect(module.today == CalendarDay(year: 2027, month: 1, day: 6))
+        zone = TimeZone(identifier: "America/New_York")!
+        system.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        #expect(module.today == CalendarDay(year: 2027, month: 1, day: 5))
+        module.stop()
+        clock.now += 86_400
+        system.post(name: .NSCalendarDayChanged, object: nil)
+        #expect(module.today == CalendarDay(year: 2027, month: 1, day: 5))
+    }
+
+    @Test func failedSaveIsVisibleAndKept() throws {
+        defer { cleanUp() }
+        let module = makeModule()
+        module.start()
+        module.commit(TaskEntry(title: "첫째"), in: .checklist)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        module.commit(TaskEntry(title: "둘째"), in: .checklist)
+        #expect(module.isUnsaved)
+        #expect(saved()?.checklist.count == 1)
+
+        // 모듈을 껐다 켜도 파일의 옛 내용으로 덮이지 않는다.
+        module.stop()
+        module.start()
+        #expect(module.data.checklist.map(\.title) == ["둘째", "첫째"])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        module.save()
+        #expect(!module.isUnsaved)
+        #expect(saved()?.checklist.count == 2)
+    }
+
+    @Test func unreadableFileIsNeverOverwritten() throws {
+        defer { cleanUp() }
+        let old = TaskEntry(title: "기존")
+        try JSONStore<TaskData>("tasks", directory: directory).save(TaskData(checklist: [old]))
+        let original = try Data(contentsOf: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+
+        let module = makeModule()
+        module.start()
+        #expect(module.loadProblem != nil)
+        module.commit(TaskEntry(title: "새것"), in: .checklist)
+        #expect(module.isUnsaved)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try Data(contentsOf: file) == original)
+
+        module.save()
+        #expect(!module.isUnsaved)
+        #expect(module.loadProblem == nil)
+        #expect(saved()?.checklist.map(\.title) == ["새것", "기존"])
+        module.undo()
+        #expect(saved()?.checklist.count == 2)
+    }
+
+    @Test func corruptFileIsReportedAndKept() throws {
+        defer { cleanUp() }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("깨짐".utf8).write(to: file)
+        let module = makeModule()
+        module.start()
+        #expect(module.loadProblem != nil)
+        module.commit(TaskEntry(title: "새것"), in: .checklist)
+        #expect(!module.isUnsaved)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).contains { $0.contains("corrupt") })
+    }
+
+    // MARK: 미리 알림
+
+    @Test func remindersAreOffAndNeverAskedByDefault() async throws {
+        defer { cleanUp() }
+        fake.state.withLock { $0.access = .notDetermined }
+        let module = makeModule()
+        module.start()
+        module.didOpen()
+        system.post(name: .EKEventStoreChanged, object: nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(module.reminderAccess == nil)
+        #expect(module.reminderMessage == nil)
+
+        // 켜 둔 뒤 권한이 초기화돼도 노치를 여는 것만으로는 묻지 않는다.
+        defaults.set(true, forKey: "tasks.reminders")
+        let enabled = makeModule()
+        enabled.start()
+        enabled.didOpen()
+        try await waitUntil { enabled.reminderAccess == .notDetermined }
+        #expect(enabled.reminderMessage != nil)
+        #expect(fake.calls.isEmpty)
+    }
+
+    @Test func enablingAsksThenShowsOnlyChosenLists() async throws {
+        defer { cleanUp() }
+        fake.state.withLock { $0.access = .notDetermined }
+        let module = makeModule()
+        module.start()
+        module.setRemindersEnabled(true)
+        try await waitUntil { !module.reminderLists.isEmpty }
+        #expect(fake.calls == ["request"])
+        #expect(module.reminders.isEmpty)
+        #expect(module.reminderMessage != nil)
+
+        module.setList("shopping", chosen: true)
+        try await waitUntil { module.reminders.map(\.id) == ["r2", "r1"] }
+        #expect(module.reminderMessage == nil)
+        // 다른 항목을 저장해도 미리 알림은 파일에 들어가지 않는다.
+        module.commit(TaskEntry(title: "로컬"), in: .checklist)
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("우유"))
+
+        module.setRemindersEnabled(false)
+        #expect(module.reminders.isEmpty)
+        #expect(makeModule().chosenLists == ["shopping"])
+    }
+
+    @Test(arguments: [EventAccess.denied, nil])
+    func refusedRequestKeepsLocalMode(answer: EventAccess?) async throws {
+        defer { cleanUp() }
+        fake.state.withLock { ($0.access, $0.answer) = (.notDetermined, answer) }
+        let module = makeModule()
+        module.start()
+        module.setRemindersEnabled(true)
+        try await waitUntil { module.reminderAccess != nil }
+        #expect(module.reminderMessage != nil)
+        #expect(module.canOpenReminderSettings == (answer == .denied))
+        module.commit(TaskEntry(title: "로컬"), in: .checklist)
+        #expect(saved()?.checklist.map(\.title) == ["로컬"])
+    }
+
+    func makeModuleWithReminders() async throws -> TasksModule {
+        defaults.set(true, forKey: "tasks.reminders")
+        defaults.set(["shopping"], forKey: "tasks.reminderLists")
+        let module = makeModule()
+        module.start()
+        try await waitUntil { module.reminders.count == 2 }
+        return module
+    }
+
+    @Test func revokedAccessFallsBackAndRecovers() async throws {
+        defer { cleanUp() }
+        let module = try await makeModuleWithReminders()
+        module.commit(TaskEntry(title: "로컬"), in: .checklist)
+        fake.state.withLock { $0.access = .denied }
+        system.post(name: .EKEventStoreChanged, object: nil)
+        try await waitUntil { module.reminders.isEmpty }
+        #expect(module.reminderMessage != nil)
+        #expect(module.canOpenReminderSettings)
+        #expect(module.active(in: .checklist).map(\.title) == ["로컬"])
+
+        fake.state.withLock { $0.access = .granted }
+        module.didOpen()
+        try await waitUntil { module.reminders.count == 2 }
+        #expect(module.reminderMessage == nil)
+    }
+
+    @Test func completingWritesOnlyTheCompletionFlagOnce() async throws {
+        defer { cleanUp() }
+        let module = try await makeModuleWithReminders()
+        let milk = try #require(module.reminders.first { $0.id == "r1" })
+        module.complete(milk)
+        module.complete(milk)
+        try await waitUntil { module.reminders.map(\.id) == ["r2"] && module.completing.isEmpty }
+        #expect(fake.calls == ["complete r1"])
+        #expect(module.data == TaskData())
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func failedCompletionKeepsTheReminder() async throws {
+        defer { cleanUp() }
+        let module = try await makeModuleWithReminders()
+        fake.state.withLock { $0.fails = true }
+        module.complete(module.reminders[0])
+        try await waitUntil { module.completing.isEmpty }
+        #expect(module.reminders.count == 2)
+        #expect(module.reminderMessage?.contains("보고서") == true)
+    }
+
+    @Test func stopDropsReminders() async throws {
+        defer { cleanUp() }
+        let module = try await makeModuleWithReminders()
+        module.stop()
+        #expect(module.reminders.isEmpty)
+        #expect(module.reminderAccess == nil)
+    }
+}
