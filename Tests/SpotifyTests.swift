@@ -193,6 +193,36 @@ struct SpotifyTests {
         #expect(spotify.asked == [true, true, true])
     }
 
+    @Test func moduleAsksOnlyWhenOpenedAndStopsCompletely() async throws {
+        let module = MediaModule(transport: spotify.transport)
+        defer { module.stop() }
+        #expect(spotify.asked.isEmpty)
+        module.start()
+        try await waitUntil { module.player.status == playing }
+        #expect(spotify.asked == [false], "시작할 때는 권한을 묻지 않음")
+        #expect(module.compact == CompactContent(symbol: "music.note", text: "곡"))
+
+        spotify.state.withLock { $0.playerState = "kPSp" }
+        module.didOpen()
+        try await waitUntil { module.compact == nil }
+        #expect(spotify.asked == [false, true])
+
+        // stop() 뒤에는 관찰이 끊기고, 늦게 온 응답도 반영하지 않는다.
+        let launch = Notification(name: NSWorkspace.didLaunchApplicationNotification)
+        NSWorkspace.shared.notificationCenter.post(launch)
+        try await waitUntil { spotify.asked.count == 3 }
+        let gate = DispatchSemaphore(value: 0)
+        spotify.gate.withLock { $0 = gate }
+        module.didOpen()
+        try await waitUntil { spotify.asked.count == 4 }
+        module.stop()
+        gate.signal()
+        NSWorkspace.shared.notificationCenter.post(launch)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(spotify.asked.count == 4)
+        #expect(module.player.status == .unknown)
+    }
+
     /// AppDelegate는 이 변수로 테스트 호스트를 구분해 실제 Spotify 연결을 건너뛴다.
     @Test func testHostSetsXCTestEnvironment() {
         #expect(ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil)

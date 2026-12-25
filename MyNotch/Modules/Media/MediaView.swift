@@ -4,6 +4,12 @@ struct MediaView: View {
     let player: SpotifyPlayer
 
     var body: some View {
+        VStack(spacing: 8) { content }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch player.status {
         case .unknown:
             message("Spotify 확인 중", detail: "권한을 묻는 창이 나타나면 허용해 주세요")

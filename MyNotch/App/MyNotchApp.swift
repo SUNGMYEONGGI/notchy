@@ -7,27 +7,82 @@ struct MyNotchApp: App {
 
     var body: some Scene {
         MenuBarExtra("MyNotch", systemImage: "macbook") {
-            LoginItemMenu(loginItem: loginItem)
-            Button("MyNotch 종료") { NSApp.terminate(nil) }
-                .keyboardShortcut("q")
+            AppMenu(delegate: delegate, loginItem: loginItem)
+        }
+        Settings {
+            SettingsView(settings: delegate.settings, registry: delegate.registry, loginItem: loginItem)
         }
     }
 }
 
+private struct AppMenu: View {
+    let delegate: AppDelegate
+    let loginItem: LoginItem
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        if let notch = delegate.notch {
+            if notch.geometry == nil {
+                Text("노치가 있는 화면을 찾지 못했습니다")
+            }
+            Button(notch.isHidden ? "노치 보이기" : "노치 숨기기") { notch.isHidden.toggle() }
+            Divider()
+        }
+        LoginItemMenu(loginItem: loginItem)
+        Button("설정…") {
+            openSettings()
+            bringSettingsToFront()
+        }
+        .keyboardShortcut(",")
+        Divider()
+        Button("MyNotch 종료") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}
+
+/// Dock에 없는 앱은 창을 열어도 앞으로 나오지 않으므로 직접 올린다.
+func bringSettingsToFront() {
+    NSApp.activate()
+    Task {
+        // 창은 다음 이벤트 처리 때 만들어진다.
+        try? await Task.sleep(for: .milliseconds(50))
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+    }
+}
+
+func applyDockVisibility(_ showsInDock: Bool) {
+    NSApp.setActivationPolicy(showsInDock ? .regular : .accessory)
+}
+
+@Observable
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var notch: NotchController?
+    let settings: AppSettings
+    let registry: ModuleRegistry
+    private(set) var notch: NotchController?
+    @ObservationIgnored private let notices: NoticeCenter
+
+    override init() {
+        notices = NoticeCenter()
+        settings = AppSettings(defaults: .standard)
+        registry = ModuleRegistry(modules: makeModules(notices: notices), defaults: .standard)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 테스트 호스트로 실행될 때 실제 Spotify에 이벤트를 보내지 않도록 한다.
+        // 테스트 호스트로 실행될 때 모듈이 실제 앱과 사용자 데이터를 건드리지 않도록 한다.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
 
-        // ponytail: 실행 시점의 화면만 사용. 화면 변경 대응은 S1-01, S1-06에서 추가.
-        guard let geometry = NSScreen.screens.lazy.compactMap(NotchGeometry.init(screen:)).first else {
-            NSLog("MyNotch: 노치가 있는 화면을 찾지 못해 패널을 표시하지 않음")
-            return
-        }
-        let player = SpotifyPlayer(transport: .live)
-        player.startObserving()
-        notch = NotchController(geometry: geometry, player: player)
+        if settings.showsInDock { applyDockVisibility(true) }
+        registry.startAll()
+        let notch = NotchController(registry: registry, settings: settings, notices: notices)
+        notch.start()
+        self.notch = notch
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        notch?.stop()
+        registry.stopAll()
     }
 }
