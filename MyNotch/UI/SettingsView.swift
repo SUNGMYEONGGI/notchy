@@ -172,7 +172,7 @@ private struct AppearanceSettings: View {
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("모듈 화면의 크기는 같고 둘레 여백만 달라집니다.").foregroundStyle(.secondary)
+                Text("패널을 키우면 모듈 화면도 함께 커집니다. 둘레 여백은 같습니다.").foregroundStyle(.secondary)
             }
             Picker("강조 색", selection: $settings.accent) {
                 ForEach(AccentChoice.allCases, id: \.self) { choice in

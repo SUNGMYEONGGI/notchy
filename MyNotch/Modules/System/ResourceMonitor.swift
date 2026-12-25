@@ -106,7 +106,8 @@ final class ResourceMonitor {
             if current.cpu == nil, next.cpu != nil { current.cpu = rates.cpu }
             rates = current
             usedMemory = next.usedMemory
-            hasRates = true
+            // 처음부터 같은 CPU 카운터만 받았다면 아직 측정 중이다.
+            hasRates = current.cpu != nil || next.cpu == nil
             last = next
         }
     }

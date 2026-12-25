@@ -42,8 +42,6 @@ final class TasksModule: NotchModule {
     @ObservationIgnored private let changes: PlanChanges
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var isRequesting = false
-    /// 기존 파일을 읽지도 옮기지도 못한 상태. 덮어쓰면 데이터를 잃으므로 저장을 멈춘다.
-    @ObservationIgnored private var isLocked = false
 
     init(
         directory: URL = .myNotchData,
@@ -107,26 +105,24 @@ final class TasksModule: NotchModule {
     // MARK: 저장
 
     private func load() {
-        let existed = FileManager.default.fileExists(atPath: store.url.path)
-        if let loaded = store.load() {
-            data = loaded
-            if isLocked { (isLocked, loadProblem) = (false, nil) }
-        } else if existed {
-            isLocked = FileManager.default.fileExists(atPath: store.url.path)
-            loadProblem = isLocked
-                ? "기존 할 일 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"
-                : "할 일 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+        if let loaded = loadStore() { data = loaded }
+    }
+
+    private func loadStore() -> TaskData? {
+        let wasUnreadable = store.problem == .unreadable
+        let loaded = store.load()
+        switch store.problem {
+        case .unreadable: if !wasUnreadable { loadProblem = "기존 할 일 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다" }
+        case .corrupt: loadProblem = "할 일 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+        case nil: if wasUnreadable { loadProblem = nil }
         }
+        return loaded
     }
 
     func dismissLoadProblem() { loadProblem = nil }
 
     func save() {
-        if isLocked, FileManager.default.fileExists(atPath: store.url.path) {
-            guard let loaded = store.load() else {
-                isUnsaved = true
-                return
-            }
+        if store.problem == .unreadable, let loaded = loadStore() {
             // 파일을 못 읽는 동안 바꾼 항목과 합친다. 양쪽에 있으면 메모리에 있는 것이 최신이다.
             // 이전 상태로 되돌리면 파일 내용이 사라지므로 실행 취소는 비운다.
             for section in TaskSection.allCases {
@@ -135,7 +131,6 @@ final class TasksModule: NotchModule {
             }
             undoStack = []
         }
-        if isLocked { (isLocked, loadProblem) = (false, nil) }
         do {
             try store.save(data)
             isUnsaved = false
@@ -175,6 +170,8 @@ final class TasksModule: NotchModule {
         entry.project = entry.project.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !entry.title.isEmpty, section == .checklist || entry.due != nil else { return false }
         if let index = data[section].firstIndex(where: { $0.id == entry.id }) {
+            // 편집하는 동안 홈 카드에서 완료했을 수 있다. 완료 표시는 `setCompleted`만 바꾼다.
+            entry.completedAt = data[section][index].completedAt
             change("수정", in: section) { $0[index] = entry }
         } else {
             change("추가", in: section) { $0.insert(entry, at: 0) }

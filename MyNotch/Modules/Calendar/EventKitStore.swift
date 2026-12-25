@@ -118,12 +118,15 @@ actor EventKitStore {
     }
 }
 
-/// 날짜, 시간대, 시계, 절전 복귀, EventKit 데이터나 권한이 바뀔 때마다 알려 준다.
+/// 날짜, 시간대, 시계, 절전 복귀, EventKit 데이터가 바뀌거나 권한이 바뀌었을 수 있을 때 알려 준다.
 final class PlanChanges {
     static let names: [Notification.Name] = [
         .NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange,
-        .EKEventStoreChanged, NSWorkspace.didWakeNotification,
+        .EKEventStoreChanged, NSWorkspace.didWakeNotification, NSApplication.didBecomeActiveNotification,
     ]
+    /// 권한이 바뀌었다는 공개 알림은 없고, 이 앱은 활성화되지 않을 수도 있다.
+    /// 권한은 시스템 설정에서만 바꾸므로 그 앱을 떠나거나 끝낼 때 확인한다.
+    private static let leaving = [NSWorkspace.didDeactivateApplicationNotification, NSWorkspace.didTerminateApplicationNotification]
     static let systemCenters = [NotificationCenter.default, NSWorkspace.shared.notificationCenter]
 
     private let centers: [NotificationCenter]
@@ -137,6 +140,13 @@ final class PlanChanges {
             for name in Self.names {
                 // 백그라운드 스레드에서 오는 알림이 있어 메인 큐로 받는다.
                 tokens.append((center, center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { handler() }
+                }))
+            }
+            for name in Self.leaving {
+                tokens.append((center, center.addObserver(forName: name, object: nil, queue: .main) { notification in
+                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    guard app?.bundleIdentifier == "com.apple.systempreferences" else { return }
                     MainActor.assumeIsolated { handler() }
                 }))
             }

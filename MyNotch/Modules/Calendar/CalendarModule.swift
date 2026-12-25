@@ -54,12 +54,15 @@ final class CalendarModule: NotchModule {
     private(set) var access: EventAccess?
     private(set) var calendars: [CalendarInfo] = []
     private(set) var problem: String?
+    /// 시스템 알림을 보낼 수 있는지. 아직 묻지 않았거나 확인하지 않았으면 `nil`.
+    private(set) var notificationsAllowed: Bool?
     private(set) var isRunning = false
     private(set) var hiddenCalendars: Set<String>
     var leadMinutes: Int {
         didSet {
             defaults.set(leadMinutes, forKey: "calendar.leadMinutes")
             update()
+            requestNotifications()
         }
     }
 
@@ -71,15 +74,19 @@ final class CalendarModule: NotchModule {
     @ObservationIgnored private let source: CalendarSource
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let notices: NoticeCenter
+    @ObservationIgnored private let notifications: SystemNotifications
     @ObservationIgnored let clock: () -> Date
     @ObservationIgnored private let open: (URL) -> Bool
     @ObservationIgnored private let changes: PlanChanges
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var boundaryTask: Task<Void, Never>?
     @ObservationIgnored private var isRequesting = false
+    /// 사용자가 탭을 열었다. 읽기가 다시 시작돼도 잊지 않도록 따로 둔다.
+    @ObservationIgnored private var asksAfterRefresh = false
 
     init(
         notices: NoticeCenter,
+        notifications: SystemNotifications = .live,
         source: CalendarSource = .live,
         defaults: UserDefaults = .standard,
         notificationCenters: [NotificationCenter] = PlanChanges.systemCenters,
@@ -88,6 +95,7 @@ final class CalendarModule: NotchModule {
         open: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
     ) {
         self.notices = notices
+        self.notifications = notifications
         self.source = source
         self.defaults = defaults
         self.clock = now
@@ -127,6 +135,8 @@ final class CalendarModule: NotchModule {
         calendars = []
         events = []
         problem = nil
+        notificationsAllowed = nil
+        asksAfterRefresh = false
     }
 
     func didOpen() {
@@ -145,21 +155,27 @@ final class CalendarModule: NotchModule {
     /// `askIfNeeded`는 사용자가 노치를 열었을 때만 `true`로 한다.
     private func refresh(askIfNeeded: Bool = false) {
         guard isRunning else { return }
+        if askIfNeeded { asksAfterRefresh = true }
         refreshTask?.cancel()
-        refreshTask = Task { [source] in
+        refreshTask = Task { [source, notifications] in
             let access = await source.access()
             guard !Task.isCancelled else { return }
             let start = clock()
             let today = calendar().startOfDay(for: start)
             let end = calendar().date(byAdding: .day, value: Self.visibleDays, to: today)!
             let snapshot = access == .granted ? await source.fetch(DateInterval(start: start, end: end)) : CalendarSnapshot()
+            let notificationsAllowed = await notifications.isAllowed()
             guard !Task.isCancelled else { return }
             self.access = access
+            self.notificationsAllowed = notificationsAllowed
             calendars = snapshot.calendars
             events = snapshot.events.sorted { ($0.start, $0.title) < ($1.start, $1.title) }
             if access == .granted { problem = nil }
             update()
-            if askIfNeeded, access == .notDetermined { requestAccess() }
+            guard asksAfterRefresh else { return }
+            asksAfterRefresh = false
+            if access == .notDetermined { requestAccess() }
+            if access == .granted { requestNotifications() }
         }
     }
 
@@ -174,7 +190,15 @@ final class CalendarModule: NotchModule {
             guard isRunning else { return }
             problem = failed ? "권한을 요청하지 못했습니다" : nil
             refresh()
+            // 두 권한 창이 겹치지 않도록 캘린더를 허용한 다음에 묻는다.
+            if await source.access() == .granted { requestNotifications() }
         }
+    }
+
+    /// 사용자가 탭을 열거나 알림 설정을 만졌을 때만 부른다.
+    func requestNotifications() {
+        guard isRunning else { return }
+        Task { notificationsAllowed = await notifications.authorize() }
     }
 
     // MARK: 시각에 따른 표시
@@ -239,7 +263,12 @@ final class CalendarModule: NotchModule {
 
         let minutes = Int((first.start.timeIntervalSince(now) / 60).rounded(.up))
         let others = new.count > 1 ? " 외 \(new.count - 1)건" : ""
-        notices.post(Notice(id: id, symbol: symbol, text: "\(minutes)분 후 \(first.title)\(others)", priority: .alert, duration: 8))
+        let text = "\(minutes)분 후 \(first.title)\(others)"
+        notices.post(Notice(id: id, symbol: symbol, text: text, priority: .alert, duration: 8))
+        // 노치는 숨겨져 있거나 덮개가 닫혀 안 보일 수 있다. 둘 다 소리가 없어 함께 보낸다.
+        Task {
+            do { try await notifications.notify(id, text, "\(timeText(first.start)) 시작") } catch { notificationsAllowed = false }
+        }
     }
 
     // MARK: 동작
@@ -257,6 +286,10 @@ final class CalendarModule: NotchModule {
 
     func openPrivacySettings() {
         problem = open(PrivacyPane.calendars.url) ? nil : "시스템 설정을 열지 못했습니다"
+    }
+
+    func openNotificationSettings() {
+        problem = open(SystemNotifications.settingsURL) ? nil : "시스템 설정을 열지 못했습니다"
     }
 
     func timeText(_ date: Date) -> String {

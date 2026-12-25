@@ -240,6 +240,27 @@ final class PanelTests {
         #expect(panel.isVisible)
     }
 
+    /// 보이지 않는 모듈이 열리면 권한 창만 갑자기 뜬다.
+    @Test func openingFromTheMenuDoesNothingWhileHiddenInFullScreen() {
+        settings.hidesInFullScreen = true
+        environment.windows = [(layer: 0, bounds: geometry.screenFrame)]
+        // 전체화면이 된 것을 아직 모를 때도, 알고 난 뒤에도 같다.
+        controller.click()
+        #expect(!controller.isVisible)
+        controller.click()
+        #expect(controller.state == .idle)
+        #expect(!panel.isVisible)
+        #expect(!panel.isKeyWindow)
+        #expect(first.calls.isEmpty)
+
+        environment.windows = []
+        spaceChanged()
+        #expect(controller.isVisible)
+        controller.click()
+        #expect(controller.state == .pinned)
+        #expect(first.calls == ["open"])
+    }
+
     // MARK: hover
 
     @Test func hoverExpandsWithoutTakingFocus() async throws {
@@ -444,6 +465,17 @@ final class PanelTests {
         #expect(first.calls.isEmpty)
         notices.cancel(id: "a")
         try await waitUntil { controller.wings.first?.content.symbol == "timer" }
+    }
+
+    @Test func noticesStillAppearWithCompactContentTurnedOff() async throws {
+        settings.showsCompact = false
+        first.compact = CompactContent(symbol: "timer", text: "24:59")
+        notices.post(Notice(id: "a", symbol: "battery.25percent", text: "배터리 부족", priority: .alert))
+        try await waitUntil { controller.wings.map(\.content.symbol) == ["battery.25percent"] }
+        #expect(panel.frame.width > geometry.idleFrame.width)
+        notices.cancel(id: "a")
+        try await waitUntil { panel.frame == geometry.idleFrame }
+        #expect(controller.wings.isEmpty)
     }
 
     /// 포인터가 노치 옆 메뉴 막대에 가만히 있을 때 알림이 나타나 포인터를 덮는 경우.

@@ -15,6 +15,9 @@ final class NotchController: NSResponder {
     /// 메뉴에서 직접 숨긴 상태. 앱을 다시 실행하면 보인다.
     var isHidden = false { didSet { update(animated: false) } }
 
+    /// 노치가 없는 화면, 직접 숨긴 상태, 숨기기로 한 전체화면에서는 `false`.
+    var isVisible: Bool { frame != .zero }
+
     let registry: ModuleRegistry
     let settings: AppSettings
     let notices: NoticeCenter
@@ -243,6 +246,8 @@ final class NotchController: NSResponder {
         state = next
         panel.acceptsKey = next == .pinned || next == .dropping(from: .pinned)
         update(animated: true)
+        // 숨겨야 하는 상황이면 상태가 idle로 돌아갔다. 보이지 않는 모듈을 열면 권한 창만 뜬다.
+        guard isVisible else { return }
         if next == .pinned {
             panel.makeKey()
         } else if !panel.acceptsKey, panel.isKeyWindow {
@@ -269,8 +274,8 @@ final class NotchController: NSResponder {
     }
 
     private var currentWings: [Wing] {
-        settings.showsCompact
-            ? Wing.choose(notice: notices.current, modules: registry.enabled.compactMap(\.compact)) : []
+        // 알림은 놓치면 안 되므로 정보 표시를 꺼도 보여 준다.
+        Wing.choose(notice: notices.current, modules: settings.showsCompact ? registry.enabled.compactMap(\.compact) : [])
     }
 
     private var collapsedFrame: CGRect? {
