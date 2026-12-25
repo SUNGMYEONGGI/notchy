@@ -1,0 +1,84 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ClipboardSettingsView: View {
+    @Bindable var module: ClipboardModule
+    @State private var picksApp = false
+    @State private var pickError: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("기록 일시 중지", isOn: $module.isPaused)
+                Picker("보존 기간", selection: $module.retentionDays) {
+                    ForEach([1, 7, 30, 90], id: \.self) { Text(verbatim: "\($0)일") }
+                }
+                Picker("최대 개수", selection: $module.maxCount) {
+                    ForEach([50, 100, 200, 500], id: \.self) { Text(verbatim: "\($0)개") }
+                }
+                Picker("항목당 최대 크기", selection: $module.maxTextBytes) {
+                    ForEach([10_000, 100_000, 500_000], id: \.self) { Text(verbatim: "\($0 / 1000)KB") }
+                }
+            } footer: {
+                note("기간이나 개수를 줄이면 넘치는 기록을 바로 지웁니다. 고정한 항목은 지우지 않습니다. 기록 전체는 5MB까지만 저장합니다.")
+            }
+
+            Section {
+                Toggle("민감 정보로 보이면 기록하지 않기", isOn: $module.skipsSecrets)
+            } footer: {
+                note("카드 번호, 개인 키, 일부 토큰 형식만 찾는 보조 기능입니다. 비밀번호를 비롯한 대부분의 민감 정보는 걸러 내지 못하므로 제외할 앱과 일시 중지를 함께 써 주세요.")
+            }
+
+            Section {
+                ForEach(module.excludedApps, id: \.self) { app in
+                    HStack {
+                        Text(verbatim: AppName.of(app)).lineLimit(1)
+                        Spacer()
+                        Button("제외 목록에서 빼기", systemImage: "minus.circle") {
+                            module.excludedApps.removeAll { $0 == app }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                    }
+                }
+                HStack {
+                    Menu("실행 중인 앱 추가") {
+                        ForEach(runningApps, id: \.self) { app in
+                            Button(AppName.of(app)) { exclude(app) }
+                        }
+                    }
+                    Button("앱 선택…") { picksApp = true }
+                }
+                if let pickError { Text(verbatim: pickError).foregroundStyle(.red) }
+            } header: {
+                Text("기록하지 않을 앱")
+            } footer: {
+                note("복사한 순간 맨 앞에 있던 앱으로 판단합니다. 메뉴 막대 앱이나 브라우저 확장 프로그램에서 복사한 내용은 앞에 있던 다른 앱의 것으로 보일 수 있습니다. 이미 기록한 항목은 지우지 않습니다. 설치되지 않은 앱은 식별자로 표시합니다.")
+            }
+        }
+        .formStyle(.grouped)
+        .fileImporter(isPresented: $picksApp, allowedContentTypes: [.application]) { result in
+            switch result {
+            case .success(let url):
+                if let id = Bundle(url: url)?.bundleIdentifier { exclude(id) } else { pickError = "이 앱의 식별자를 읽지 못했습니다" }
+            case .failure:
+                pickError = "앱을 선택하지 못했습니다"
+            }
+        }
+    }
+
+    private var runningApps: [String] {
+        Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier))
+            .subtracting(module.excludedApps)
+            .sorted { AppName.of($0).localizedStandardCompare(AppName.of($1)) == .orderedAscending }
+    }
+
+    private func exclude(_ app: String) {
+        pickError = nil
+        if !module.excludedApps.contains(app) { module.excludedApps.append(app) }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text).font(.caption).foregroundStyle(.secondary)
+    }
+}
