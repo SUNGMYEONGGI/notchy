@@ -72,12 +72,14 @@ struct ClipboardThumbnail: View {
     var body: some View {
         Group {
             if let image {
-                Image(decorative: image, scale: 2).resizable().scaledToFit()
+                Image(decorative: image, scale: 2).resizable().scaledToFill()
             } else {
-                Image(systemName: "photo").foregroundStyle(.secondary)
+                Theme.raised
             }
         }
-        .frame(width: 56, height: 34)
+        .frame(width: 48, height: 30)
+        .clipShape(.rect(cornerRadius: 6, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.hairline) }
         .task(id: name) { image = await folder.thumbnail(name) }
     }
 }

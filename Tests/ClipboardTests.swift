@@ -11,6 +11,8 @@ final class ClipboardFixture {
     let behavior = Mutex(NSPasteboard.AccessBehavior.alwaysAllow)
     let clock = TestClock()
     let notices = NoticeCenter()
+    let center = NotificationCenter()
+    let behaviorReads = Mutex(0)
     var frontmost = "com.example.editor"
     private(set) var module: ClipboardModule!
 
@@ -22,7 +24,11 @@ final class ClipboardFixture {
     func make(interval: Duration = .seconds(3600)) -> ClipboardModule {
         ClipboardModule(
             notices: notices, directory: directory, defaults: defaults,
-            pasteboard: PasteboardClient(name: board.name, behavior: { [self] _ in behavior.withLock { $0 } }),
+            pasteboard: PasteboardClient(name: board.name, behavior: { [self] _ in
+                behaviorReads.withLock { $0 += 1 }
+                return behavior.withLock { $0 }
+            }),
+            center: center,
             frontmostApp: { [unowned self] in frontmost }, now: { [clock] in clock.now },
             interval: interval, settleDelay: .zero)
     }
@@ -273,6 +279,7 @@ struct ClipboardTests {
         #expect(f.module.items.isEmpty)
 
         await f.module.consent()
+        try await waitUntil { f.module.lastCount != nil }
         await f.copy("둘")
         #expect(f.texts == ["둘"])
 
@@ -283,8 +290,140 @@ struct ClipboardTests {
             #expect(f.texts == ["둘"])
         }
         f.behavior.withLock { $0 = .alwaysAllow }
+        f.module.didOpen()
+        try await waitUntil { f.module.access == .allowed && f.module.lastCount != nil }
+        await f.module.poll()
+        #expect(f.texts == ["둘"])
         await f.copy("셋")
         #expect(f.texts == ["셋", "둘"])
+    }
+
+    @Test func doesNotWatchWithoutConsentAndStartsRightAfterIt() async throws {
+        defer { f.cleanUp() }
+        f.behavior.withLock { $0 = .default }
+        let module = f.make(interval: .milliseconds(5))
+        module.start()
+        defer { module.stop() }
+        try await waitUntil { module.lastCount != nil }
+        let baseline = module.lastCount
+        f.board.clearContents()
+        f.board.setString("동의 전", forType: .string)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(module.lastCount == baseline)
+
+        await module.consent()
+        try await waitUntil { module.lastCount != nil }
+        f.board.clearContents()
+        f.board.setString("동의 후", forType: .string)
+        try await waitUntil { module.items.map(\.text) == ["동의 후"] }
+    }
+
+    @Test func pressingStartTwiceAsksOnce() async throws {
+        defer { f.cleanUp() }
+        f.behavior.withLock { $0 = .default }
+        let module = f.make()
+        async let first: Void = module.consent()
+        async let second: Void = module.consent()
+        _ = await (first, second)
+        // 묻기 직전과 물은 뒤에 한 번씩만 확인한다.
+        #expect(f.behaviorReads.withLock { $0 } == 2)
+        #expect(!module.isAskingAccess)
+    }
+
+    /// 화면의 상태가 오래되어 실제 설정은 이미 "묻기"로 바뀐 경우.
+    @Test func startDoesNotReadWhenTheSystemWouldAskEveryTime() async throws {
+        defer { f.cleanUp() }
+        let provider = CountingProvider()
+        let item = NSPasteboardItem()
+        item.setDataProvider(provider, forTypes: [.string])
+        f.board.clearContents()
+        f.board.writeObjects([item])
+        f.behavior.withLock { $0 = .ask }
+        await f.module.consent()
+        #expect(provider.reads.withLock { $0 } == 0)
+        #expect(f.module.access == .asksEveryTime)
+        f.behavior.withLock { $0 = .default }
+        await f.module.consent()
+        #expect(provider.reads.withLock { $0 } == 1)
+    }
+
+    @Test func unreadableFileIsKeptAndMergedWhenReadableAgain() async throws {
+        defer { f.cleanUp() }
+        try await f.start()
+        for text in ["고정", "예전"] { await f.copy(text) }
+        f.module.togglePin(try #require(f.module.items.last))
+        let file = f.directory.appending(path: "clipboard.json")
+        let saved = try Data(contentsOf: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        try await f.restart()
+        #expect(f.module.problem != nil)
+        #expect(f.module.canClear)
+        for text in ["새것", "고정"] { await f.copy(text) }
+        #expect(f.module.problem != nil)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try Data(contentsOf: file) == saved)
+        f.module.didOpen()
+        #expect(f.module.problem == nil)
+        #expect(f.texts == ["고정", "새것", "예전"])
+        #expect(f.module.items.map(\.pinned) == [true, false, false])
+        await f.copy("마지막")
+        try await f.restart()
+        #expect(f.texts == ["마지막", "고정", "새것", "예전"])
+    }
+
+    @Test func unreadableBackupExpiresAtMidnightAndCanBeClearedAlone() async throws {
+        defer { f.cleanUp() }
+        f.clock.now = Date()
+        let file = f.directory.appending(path: "clipboard.json")
+        try FileManager.default.createDirectory(at: f.directory, withIntermediateDirectories: true)
+        try Data("깨진 AAA-1".utf8).write(to: file)
+        // 오래 복사하지 않았어도 보관하자마자 지우지 않는다.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: file.path)
+        try await f.start()
+        #expect(f.disk.contains("AAA-1"))
+        #expect(f.module.items.isEmpty && f.module.canClear)
+
+        f.clock.now += 6 * 86_400
+        f.center.post(name: .NSCalendarDayChanged, object: nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(f.disk.contains("AAA-1"))
+        f.clock.now += 2 * 86_400
+        // 실제로도 메인 스레드가 아닌 곳에서 온다.
+        await Task.detached { [center = f.center] in center.post(name: .NSCalendarDayChanged, object: nil) }.value
+        try await waitUntil { !f.module.canClear }
+        #expect(!f.disk.contains("AAA-1"))
+
+        f.clock.now = Date()
+        try Data("깨진 BBB-2".utf8).write(to: file)
+        try await f.restart()
+        #expect(f.module.canClear)
+        f.module.clear(keepingPinned: false)
+        #expect(!f.module.canClear)
+        #expect(!f.disk.contains("BBB-2"))
+    }
+
+    @Test func eraseAllWorksWhileOff() async throws {
+        defer { f.cleanUp() }
+        try await f.start()
+        await f.copy("AAA-1")
+        f.module.togglePin(try #require(f.module.items.first))
+        f.module.stop()
+        // 앱을 다시 실행한 뒤 한 번도 켜지 않은 모듈.
+        f.make().eraseAll()
+        #expect(!f.disk.contains("AAA-1"))
+        try await f.restart()
+        #expect(f.module.items.isEmpty)
+        #expect(f.module.problem == nil)
+    }
+
+    @Test(arguments: [
+        ("https://example.com/a?b=1", ClipKind.link), ("https://example.com 참고", .text), ("~/Documents/a.pdf", .file),
+        ("#fff", .color(red: 1, green: 1, blue: 1)), (" #FF0000\n", .color(red: 1, green: 0, blue: 0)),
+        ("#12", .text), ("#메모", .text), ("보통 글", .text),
+    ])
+    func kindOfText(text: String, expected: ClipKind) {
+        #expect(ClipKind(text) == expected)
     }
 
     @Test func copiedFilesAreNotRecordedAsText() async throws {
@@ -316,6 +455,14 @@ struct ClipboardTests {
     ])
     func secretDetection(text: String, expected: Bool) {
         #expect(SecretDetector.matches(text) == expected)
+    }
+}
+
+private nonisolated final class CountingProvider: NSObject, NSPasteboardItemDataProvider {
+    let reads = Mutex(0)
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        reads.withLock { $0 += 1 }
+        item.setString("내용", forType: type)
     }
 }
 

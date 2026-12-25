@@ -5,99 +5,191 @@ struct NotesView: View {
     @Bindable var module: NotesModule
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             if module.notes.isEmpty {
-                ModuleMessage(title: "메모가 없습니다") {
+                ModuleMessage(symbol: "square.and.pencil", title: "메모가 없습니다", detail: "떠오른 생각을 적어 두면 이 Mac에만 저장합니다") {
                     Button("새 메모", action: module.create)
+                    if !module.deleted.isEmpty { undoButton }
                 }
+                .card()
             } else {
-                HStack(spacing: 12) {
-                    sidebar.frame(width: 180)
-                    editor
+                HStack(spacing: 10) {
+                    sidebar.frame(width: 208).card()
+                    editor.frame(maxWidth: .infinity, maxHeight: .infinity).card()
                 }
             }
-            status
+            if let problem = module.problem { warning(problem) }
         }
-        .controlSize(.small)
-        // 입력란 테두리가 위쪽에서 잘리지 않게 한다.
-        .padding(.top, 2)
         .onDisappear { module.close() }
     }
+
+    // MARK: 목록
 
     private var sidebar: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                TextField("검색", text: $module.query)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("메모 검색")
-                Button(action: module.create) { Image(systemName: "square.and.pencil") }
-                    .buttonStyle(.plain)
+                QueryField(prompt: "메모 검색", text: $module.query)
+                Button(action: module.create) { Image(systemName: "plus") }
+                    .buttonStyle(IconButtonStyle(prominent: true))
+                    .help("새 메모")
                     .accessibilityLabel("새 메모")
             }
+            .padding([.horizontal, .top], 8)
             if module.visibleNotes.isEmpty {
-                ModuleMessage(title: "검색 결과가 없습니다").font(.caption)
+                ModuleMessage(title: "검색 결과가 없습니다", detail: "다른 단어로 찾아보세요")
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(module.visibleNotes) { row($0) }
                     }
+                    .padding([.horizontal, .bottom], 6)
                 }
             }
+            if !module.deleted.isEmpty {
+                HStack {
+                    Text(verbatim: "\(module.deleted.count)개 삭제함").font(.notchLabel).foregroundStyle(Theme.secondary)
+                    Spacer(minLength: 4)
+                    undoButton
+                }
+                .padding([.horizontal, .bottom], 8)
+            }
         }
+        .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+
+    private var undoButton: some View {
+        Button("삭제 취소", action: module.undoDelete).buttonStyle(PillButtonStyle())
     }
 
     private func row(_ note: Note) -> some View {
         let isSelected = note.id == module.selection
         return Button { module.select(note.id) } label: {
-            Text(verbatim: note.title)
-                .lineLimit(1)
-                .foregroundStyle(note.isEmpty ? .secondary : .primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(.white.opacity(isSelected ? 0.18 : 0), in: .rect(cornerRadius: 6))
-                .contentShape(.rect)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(verbatim: note.title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(note.isEmpty ? Theme.secondary : .white)
+                    Spacer(minLength: 0)
+                    if note.pinned {
+                        Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.tint)
+                            .accessibilityLabel("고정됨")
+                    }
+                }
+                Text(verbatim: [note.editedAt.noteDate, note.preview].filter { !$0.isEmpty }.joined(separator: "  "))
+                    .font(.notchLabel)
+                    .foregroundStyle(Theme.secondary)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .frame(height: 42)
+            .background(isSelected ? Theme.selected : .clear, in: .rect(cornerRadius: 11, style: .continuous))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    // MARK: 편집
+
     @ViewBuilder
     private var editor: some View {
         if let note = module.selectedNote {
-            NoteEditor(module: module, id: note.id)
-                .padding(6)
-                .padding(.trailing, 20)
-                .background(.white.opacity(0.08), in: .rect(cornerRadius: 8))
-                // 메모마다 새 편집기를 써서 ⌘Z가 다른 메모의 내용을 되살리지 않게 한다.
-                .id(note.id)
-                .overlay(alignment: .topTrailing) {
-                    Button { module.delete(note.id) } label: {
-                        Image(systemName: "trash").padding(6).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("메모 삭제")
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(verbatim: note.isEmpty ? "새 메모" : "\(note.editedAt.noteDate)에 고침").font(.notchLabel).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Spacer(minLength: 8)
+                    icon(note.pinned ? "고정 해제" : "고정", note.pinned ? "pin.fill" : "pin") { module.togglePin(note.id) }
+                    icon("텍스트 파일로 내보내기", "square.and.arrow.up") { export(note) }.disabled(note.isEmpty)
+                    icon("메모 삭제", "trash") { module.delete(note.id) }
                 }
+                .padding(.leading, 14)
+                .padding([.trailing, .top], 8)
+                NoteEditor(module: module, id: note.id)
+                    // 메모마다 새 편집기를 써서 ⌘Z가 다른 메모의 내용을 되살리지 않게 한다.
+                    .id(note.id)
+                    .overlay(alignment: .topLeading) {
+                        if note.text.isEmpty {
+                            Text("메모를 입력하세요")
+                                .font(Font(NoteEditor.font))
+                                .foregroundStyle(Theme.tertiary)
+                                .padding(.leading, NoteEditor.inset.width)
+                                .padding(.top, NoteEditor.inset.height)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .padding(.bottom, 8)
+            }
         } else {
-            ModuleMessage(title: "메모를 선택하세요")
+            ModuleMessage(symbol: "sidebar.left", title: "메모를 선택하세요")
         }
     }
 
-    @ViewBuilder
-    private var status: some View {
-        if let problem = module.problem {
-            line(problem.text, action: problem == .corrupt ? "확인" : "다시 시도", module.dismissProblem)
-        } else if !module.deleted.isEmpty {
-            line("메모 \(module.deleted.count)개를 삭제했습니다", action: "실행 취소", module.undoDelete)
+    private func icon(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(IconButtonStyle(size: 26))
+            .help(label)
+            .accessibilityLabel(label)
+    }
+
+    private func export(_ note: Note) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "\(note.title.prefix(40).replacing(/[\/:]/, with: "-")).txt"
+        NSApp.activate()
+        panel.begin { [module] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { await module.exportFromNotch(note, to: url) }
         }
     }
 
-    private func line(_ text: String, action: String, _ perform: @escaping () -> Void) -> some View {
+    private func warning(_ problem: NotesModule.Problem) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Button(action, action: perform)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.tint).accessibilityHidden(true)
+            Text(verbatim: problem.text)
+            Spacer(minLength: 0)
+            Button(problem == .corrupt ? "확인" : "다시 시도", action: module.dismissProblem).buttonStyle(PillButtonStyle())
         }
+        .font(.system(size: 11.5, weight: .medium))
+        .lineLimit(1)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(height: 34)
+        .background(.tint.opacity(0.14), in: .capsule)
+    }
+}
+
+/// 돋보기와 지우기 버튼이 있는 검색 칸. 메모와 클립보드가 함께 쓴다.
+struct QueryField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text, prompt: Text(verbatim: prompt).foregroundStyle(Theme.secondary))
+                .accessibilityLabel(prompt)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("검색어 지우기")
+            }
+        }
+        .notchField()
+    }
+}
+
+private extension Date {
+    /// 오늘이면 시각, 아니면 날짜.
+    var noteDate: String {
+        let style: Date.FormatStyle = Calendar.current.isDateInToday(self)
+            ? .dateTime.hour().minute()
+            : Calendar.current.isDate(self, equalTo: .now, toGranularity: .year) ? .dateTime.month().day() : .dateTime.year().month().day()
+        return formatted(style.locale(Locale(identifier: "ko_KR")))
     }
 }
 
@@ -106,6 +198,9 @@ struct NotesView: View {
 private struct NoteEditor: NSViewRepresentable {
     let module: NotesModule
     let id: Note.ID
+
+    static let font = NSFont.systemFont(ofSize: 14)
+    static let inset = CGSize(width: 14, height: 6)
 
     final class Coordinator: NSObject, NSTextStorageDelegate {
         let onEdit: (String) -> Void
@@ -131,7 +226,13 @@ private struct NoteEditor: NSViewRepresentable {
         editor.isRichText = false
         editor.allowsUndo = true
         editor.drawsBackground = false
-        editor.font = .preferredFont(forTextStyle: .body)
+        editor.font = Self.font
+        let spacing = NSMutableParagraphStyle()
+        spacing.lineSpacing = 4
+        editor.defaultParagraphStyle = spacing
+        editor.typingAttributes[.paragraphStyle] = spacing
+        editor.textContainer?.lineFragmentPadding = 0
+        editor.textContainerInset = Self.inset
         editor.textColor = .white
         editor.insertionPointColor = .white
         editor.setAccessibilityLabel("메모 내용")

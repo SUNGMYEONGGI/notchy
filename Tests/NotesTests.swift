@@ -159,6 +159,72 @@ final class NotesTests {
         #expect(savedTexts == ["새 글", "예전"])
     }
 
+    @Test func warningEndsWhenTheUnreadableFileIsMovedAway() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("[]".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let module = launch()
+        write("새 글", in: module)
+        #expect(module.problem == .unreadable)
+        try FileManager.default.removeItem(at: file)
+        module.dismissProblem()
+        #expect(module.problem == nil)
+        #expect(savedTexts == ["새 글"])
+    }
+
+    @Test func pinnedNotesStayOnTopAndOldFilesStillLoad() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(#"[{"id":"\#(UUID())","text":"예전","editedAt":-978307200}]"#.utf8).write(to: file)
+        let module = launch()
+        #expect(module.problem == nil)
+        let old = try #require(module.notes.first)
+        write("새 글", in: module)
+        module.togglePin(old.id)
+        #expect(module.notes.map(\.text) == ["예전", "새 글"])
+        #expect(launch().notes.map(\.pinned) == [true, false])
+        module.togglePin(old.id)
+        #expect(module.notes.map(\.text) == ["새 글", "예전"])
+    }
+
+    /// 삭제 취소는 몇 초 뒤 사라지므로 저장 오류가 있어도 가려지면 안 된다. 취소할 수 있는 동안과 그 뒤의 화면이 달라야 한다.
+    @Test func undoStaysVisibleNextToAnError() async throws {
+        let module = launch(undoTime: .milliseconds(300))
+        write("하나", in: module)
+        let other = write("둘", in: module)
+        module.flush()
+        try FileManager.default.removeItem(at: directory)
+        try Data().write(to: URL(filePath: directory.path(percentEncoded: false).trimmingSuffix("/")))
+        module.delete(other)
+
+        func image() throws -> Data? {
+            let view = NSHostingView(rootView: module.expandedView.frame(width: 584, height: 212).background(.black))
+            view.frame = CGRect(x: 0, y: 0, width: 584, height: 212)
+            view.layoutSubtreeIfNeeded()
+            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            return bitmap.tiffRepresentation
+        }
+        let before = try image()
+        #expect(try image() == before)
+        #expect(module.deleted.count == 1)
+        try await waitUntil { module.deleted.isEmpty }
+        #expect(module.problem == .saveFailed)
+        #expect(try image() != before)
+    }
+
+    @Test func oneNoteCanBeExported() async throws {
+        let module = launch()
+        write("하나", in: module)
+        write("둘", in: module)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: "out.txt")
+        await module.exportFromNotch(try #require(module.notes.last), to: url)
+        #expect(try String(contentsOf: url, encoding: .utf8) == "하나")
+        #expect(notices.current?.priority == .status)
+        await module.exportFromNotch(try #require(module.notes.last), to: directory.appending(path: "없는 폴더/out.txt"))
+        #expect(notices.current?.priority == .alert)
+    }
+
     @Test func corruptFileIsReported() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data("깨짐".utf8).write(to: file)

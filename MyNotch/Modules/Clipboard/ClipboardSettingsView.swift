@@ -5,6 +5,7 @@ struct ClipboardSettingsView: View {
     @Bindable var module: ClipboardModule
     @State private var picksApp = false
     @State private var pickError: String?
+    @State private var confirmsErase = false
 
     var body: some View {
         Form {
@@ -20,7 +21,19 @@ struct ClipboardSettingsView: View {
                     ForEach([10_000, 100_000, 500_000], id: \.self) { Text(verbatim: "\($0 / 1000)KB") }
                 }
             } footer: {
-                note("기간이나 개수를 줄이면 넘치는 기록을 바로 지웁니다. 고정한 항목은 지우지 않습니다. 기록 전체는 5MB까지만 저장합니다.")
+                note("기간이나 개수를 줄이면 넘치는 기록을 바로 지웁니다. 고정한 항목은 지우지 않습니다. 고정하지 않은 텍스트는 모두 합쳐 5MB까지만 저장합니다.")
+            }
+
+            Section {
+                Button("기록 모두 지우기…", role: .destructive) { confirmsErase = true }
+                    .confirmationDialog("클립보드 기록을 모두 지울까요?", isPresented: $confirmsErase) {
+                        Button("모두 지우기", role: .destructive, action: module.eraseAll)
+                        Button("취소", role: .cancel) {}
+                    } message: {
+                        Text("고정한 항목과 이미지도 지우며 되돌릴 수 없습니다. 스니펫은 남습니다.")
+                    }
+            } footer: {
+                note("클립보드 모듈을 끄면 남은 기록은 기간이 지나도 지워지지 않고, 다시 켤 때 정리됩니다. 남기지 않으려면 끄기 전에 모두 지워 주세요.")
             }
 
             Section {

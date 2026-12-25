@@ -56,6 +56,12 @@ actor PasteboardClient {
         }
     }
 
+    /// 아직 묻지 않은 상태일 때만 한 번 읽어 권한 창이 뜨게 한다. 확인과 읽기 사이에 다른 요청이 끼지 못한다.
+    func requestAccess() {
+        guard accessBehavior == .default else { return }
+        _ = read(count: changeCount, limits: PasteboardLimits(textBytes: 0, skipsSecrets: false))
+    }
+
     func write(_ data: Data, as type: NSPasteboard.PasteboardType) -> Bool {
         ownCount = pasteboard.clearContents()
         return pasteboard.setData(data, forType: type)
