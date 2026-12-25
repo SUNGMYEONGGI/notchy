@@ -151,6 +151,7 @@ final class TimerTests {
         module.startPomodoro()
         var phases: [String] = []
         while let session = module.session, phases.count < 10 {
+            #expect((module.nextSession == nil) == (session.phase == .longBreak))
             #expect(module.isRunning)
             phases.append("\(session.phase) \(session.cycle) \(module.remaining / 60)")
             clock.advance(session.duration)

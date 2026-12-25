@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Synchronization
 import Testing
 @testable import MyNotch
@@ -59,6 +60,9 @@ struct CalendarDayTests {
         #expect(CalendarDay(year: 2027, month: 1, day: 4).dDay(from: today) == "D-3")
         #expect(today.dDay(from: today) == "D-DAY")
         #expect(CalendarDay(year: 2026, month: 12, day: 30).dDay(from: today) == "D+2")
+        #expect(CalendarDay(year: 2026, month: 12, day: 30).dueText(from: today) == "2일 지남")
+        #expect(today.dueText(from: today) == "오늘까지")
+        #expect(CalendarDay(year: 2027, month: 1, day: 4).dueText(from: today) == "3일 남음")
         #expect(CalendarDay(year: 2028, month: 3, day: 1).dDay(from: CalendarDay(year: 2028, month: 2, day: 28)) == "D-2")
     }
 
@@ -151,7 +155,7 @@ struct TasksModuleTests {
         #expect(module.active(in: .checklist).map(\.title) == ["논문 읽기"])
         module.undo()
         #expect(module.data == TaskData())
-        #expect(module.undoLabel == nil)
+        #expect(module.undoLabel(in: .checklist) == nil)
         module.undo()
         #expect(saved() == TaskData())
     }
@@ -242,6 +246,90 @@ struct TasksModuleTests {
         #expect(saved()?.checklist.count == 2)
     }
 
+    /// 읽던 파일을 못 읽게 된 뒤 모듈을 껐다 켜면 메모리와 파일에 같은 항목이 있다.
+    @Test func mergingAfterUnreadableFileKeepsEachItemOnce() throws {
+        defer { cleanUp() }
+        let module = makeModule()
+        module.start()
+        var first = TaskEntry(title: "첫째")
+        let deadline = TaskEntry(title: "마감", due: CalendarDay(year: 2027, month: 1, day: 5))
+        module.commit(first, in: .checklist)
+        module.commit(deadline, in: .deadlines)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        module.stop()
+        module.start()
+        #expect(module.loadProblem != nil)
+        first.title = "고친 첫째"
+        module.commit(first, in: .checklist)
+        module.commit(TaskEntry(title: "둘째"), in: .checklist)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        module.save()
+        #expect(saved()?.checklist.map(\.title) == ["둘째", "고친 첫째"])
+        #expect(saved()?.deadlines == [deadline])
+    }
+
+    @Test func undoBelongsToTheListThatChanged() {
+        defer { cleanUp() }
+        let module = makeModule()
+        module.start()
+        module.commit(TaskEntry(title: "할 일"), in: .checklist)
+        module.commit(TaskEntry(title: "마감", due: module.today), in: .deadlines)
+        #expect(module.undoLabel(in: .checklist) == nil)
+        #expect(module.undoLabel(in: .deadlines) == "추가")
+        module.undo()
+        #expect(module.data.deadlines.isEmpty)
+        #expect(module.undoLabel(in: .checklist) == "추가")
+    }
+
+    /// 한글을 조합하는 중에 추가나 저장 버튼을 눌러도 마지막 글자가 빠지지 않는다.
+    @Test(arguments: [false, true])
+    func submitButtonKeepsTheComposingSyllable(edits: Bool) async throws {
+        defer { cleanUp() }
+        let module = makeModule()
+        module.start()
+        if edits {
+            let entry = TaskEntry(title: "우유")
+            module.commit(entry, in: .checklist)
+            module.editing = entry
+        }
+        let panel = NotchPanel()
+        panel.acceptsKey = true
+        panel.setFrame(CGRect(x: -9000, y: -9000, width: 668, height: 274), display: false)
+        panel.contentView = NSHostingView(rootView: module.expandedView)
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        defer { panel.close() }
+        try await Task.sleep(for: .milliseconds(100))
+        // 왼쪽 체크리스트 카드의 입력 칸. 위가 추가, 아래가 수정이다.
+        let fields = panel.contentView!.textFields.filter { $0.convert($0.bounds, to: nil).minX < 300 }
+            .sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
+        let field = try #require(edits ? fields.last : fields.first)
+        #expect(fields.count == (edits ? 2 : 1))
+        #expect(panel.makeFirstResponder(field))
+        let editor = try #require(panel.firstResponder as? NSTextView)
+        let none = NSRange(location: NSNotFound, length: 0)
+        editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+        editor.insertText("안", replacementRange: none)
+        editor.setMarkedText("녕", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(editor.hasMarkedText())
+
+        // 버튼은 입력 칸 안쪽 여백과 간격 다음에 있다.
+        let frame = field.convert(field.bounds, to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            panel.sendEvent(try #require(NSEvent.mouseEvent(
+                with: type, location: CGPoint(x: frame.maxX + 10 + 6 + 14, y: frame.midY), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        try await waitUntil { module.data.checklist.first?.title == (edits ? "우유안녕" : "안녕") }
+        #expect(module.data.checklist.count == 1)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(module.editing == nil)
+        #expect(module.drafts[.checklist]?.title ?? "" == "")
+    }
+
     @Test func corruptFileIsReportedAndKept() throws {
         defer { cleanUp() }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -272,6 +360,7 @@ struct TasksModuleTests {
         let enabled = makeModule()
         enabled.start()
         enabled.didOpen()
+        enabled.willShowHomeCard()
         try await waitUntil { enabled.reminderAccess == .notDetermined }
         #expect(enabled.reminderMessage != nil)
         #expect(fake.calls.isEmpty)
@@ -368,5 +457,12 @@ struct TasksModuleTests {
         module.stop()
         #expect(module.reminders.isEmpty)
         #expect(module.reminderAccess == nil)
+    }
+}
+
+private extension NSView {
+    var textFields: [NSTextField] {
+        if let field = self as? NSTextField, field.isEditable { return [field] }
+        return subviews.flatMap(\.textFields)
     }
 }

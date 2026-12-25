@@ -1,63 +1,107 @@
 import SwiftUI
 
 struct TimerView: View {
-    let module: TimerModule
+    @Bindable var module: TimerModule
     @State private var minutesText = ""
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
+            if let problem = module.storageProblem {
+                PlanNotice(problem)
+            } else if module.notificationsUnavailable {
+                PlanNotice("시스템 알림이 꺼져 있어 노치와 소리로만 알립니다", symbol: "bell.slash.fill")
+            }
             if let session = module.session {
                 running(session)
             } else {
                 setup
             }
-            if let caption {
-                Text(verbatim: caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
         }
-        .controlSize(.small)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var caption: String? {
-        module.storageProblem
-            ?? (module.notificationsUnavailable ? "시스템 알림이 꺼져 있어 노치와 소리로만 알립니다" : nil)
+    // MARK: 시작 화면
+
+    private var setup: some View {
+        VStack(spacing: 10) {
+            Segments(label: "타이머 종류", options: [(false, "타이머"), (true, "뽀모도로")], selection: $module.showsPomodoro)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) { lastFinish.padding(.leading, 4) }
+            if module.showsPomodoro { pomodoroPlan } else { presets }
+        }
     }
 
     @ViewBuilder
-    private var setup: some View {
+    private var lastFinish: some View {
         if let finish = module.lastFinish {
-            Text(verbatim: "\(finish.phase.title) 끝 · \(TimerModule.format(finish.at, now: Date()))")
-                .font(.headline)
-                .lineLimit(1)
-        }
-        HStack(spacing: 8) {
-            ForEach([5, 10, 15, 30, 60], id: \.self) { minutes in
-                Button("\(minutes)분") { module.startCountdown(minutes: minutes) }
-                    .accessibilityLabel("\(minutes)분 타이머 시작")
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                Text(verbatim: "\(finish.phase.title) 끝 · \(TimerModule.format(finish.at, now: Date()))")
             }
-        }
-        HStack(spacing: 8) {
-            TextField("직접", text: $minutesText)
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 56)
-                .accessibilityLabel("직접 입력할 시간(분)")
-                .onSubmit(startCustom)
-            Text("분").foregroundStyle(.secondary)
-            Button("시작", action: startCustom).disabled(customMinutes == nil)
-        }
-        if !minutesText.isEmpty, customMinutes == nil {
-            Text(verbatim: "1에서 1440 사이의 숫자를 입력해 주세요").font(.caption).foregroundStyle(.secondary)
-        }
-        Divider().frame(width: 280)
-        HStack(spacing: 8) {
-            Button("뽀모도로 시작", action: module.startPomodoro)
-            Text(verbatim: "집중 \(module.pomodoro.focusMinutes)분 · 휴식 \(module.pomodoro.shortBreakMinutes)분 · \(module.pomodoro.cycles)회")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            .font(.notchLabel)
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(1)
         }
     }
+
+    private var presets: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            GeometryReader { geometry in
+                let diameter = min(geometry.size.height, 112)
+                HStack(spacing: 0) {
+                    ForEach([5, 10, 15, 30, 60], id: \.self) { minutes in
+                        if minutes != 5 { Spacer(minLength: 0) }
+                        Button { module.startCountdown(minutes: minutes) } label: {
+                            VStack(spacing: -2) {
+                                Text(verbatim: "\(minutes)").font(.hero(diameter * 0.38))
+                                Text("분").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .buttonStyle(TimerDialStyle(diameter: diameter))
+                        .accessibilityLabel("\(minutes)분 타이머 시작")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxHeight: 112)
+            .padding(.horizontal, 6)
+            Spacer(minLength: 10)
+            custom
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var custom: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    TextField("직접 입력", text: $minutesText, prompt: Text("직접 입력").foregroundStyle(Theme.tertiary))
+                        .textFieldStyle(.plain)
+                        .font(.notchNumber)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 60)
+                        .accessibilityLabel("직접 입력할 시간(분)")
+                        .onSubmit(startCustom)
+                    Text("분").font(.notchBody).foregroundStyle(Theme.secondary)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(Theme.surface, in: .capsule)
+                .overlay { Capsule().strokeBorder(Theme.hairline).allowsHitTesting(false) }
+                Button("시작", action: startCustom)
+                    .buttonStyle(PillButtonStyle(prominent: true))
+                    .disabled(customMinutes == nil)
+            }
+            // 안내가 나타나도 위의 버튼이 움직이지 않도록 자리를 늘 남겨 둔다.
+            Text(verbatim: isInvalid ? "1에서 1440 사이의 숫자를 입력해 주세요" : " ")
+                .font(.notchLabel)
+                .foregroundStyle(.orange)
+                .accessibilityHidden(!isInvalid)
+        }
+    }
+
+    private var isInvalid: Bool { !minutesText.isEmpty && customMinutes == nil }
 
     private var customMinutes: Int? {
         Int(minutesText.trimmingCharacters(in: .whitespaces)).flatMap { TimerModule.minuteRange.contains($0) ? $0 : nil }
@@ -67,46 +111,189 @@ struct TimerView: View {
         if let customMinutes { module.startCountdown(minutes: customMinutes) }
     }
 
-    @ViewBuilder
+    // MARK: 뽀모도로 계획
+
+    private var pomodoroPlan: some View {
+        let plan = module.pomodoro
+        let total = plan.cycles * plan.focusMinutes + (plan.cycles - 1) * plan.shortBreakMinutes + plan.longBreakMinutes
+        return HStack(spacing: 28) {
+            ViewThatFits(in: .vertical) {
+                planDetail(plan, main: 76, other: 38)
+                planDetail(plan, main: 48, other: 28)
+            }
+            VStack(spacing: 2) {
+                Button(action: module.startPomodoro) { Image(systemName: "play.fill") }
+                    .buttonStyle(IconButtonStyle(size: 72, prominent: true))
+                    .accessibilityLabel("뽀모도로 시작")
+                    .padding(.bottom, 6)
+                Text("집중 시작").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+                Text(verbatim: "한 세트 \(CalendarModule.span(TimeInterval(total * 60)))").font(.notchLabel).foregroundStyle(Theme.secondary)
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .card()
+    }
+
+    private func planDetail(_ plan: PomodoroSettings, main: CGFloat, other: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .lastTextBaseline, spacing: 0) {
+                amount("집중", plan.focusMinutes, "분", size: main)
+                amount("짧은 휴식", plan.shortBreakMinutes, "분", size: other)
+                amount("긴 휴식", plan.longBreakMinutes, "분", size: other)
+                amount("집중 횟수", plan.cycles, "회", size: other)
+            }
+            Spacer(minLength: 8).frame(maxHeight: 24)
+            PlanBar(plan: plan).frame(minHeight: 12, idealHeight: 12, maxHeight: 20)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func amount(_ title: String, _ value: Int, _ unit: String, size: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(verbatim: "\(value)").font(.hero(size))
+                Text(verbatim: unit).font(.notchBody).foregroundStyle(Theme.secondary)
+            }
+            Text(verbatim: title).font(.notchLabel).foregroundStyle(Theme.secondary)
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) \(value)\(unit)")
+    }
+
+    // MARK: 진행 화면
+
     private func running(_ session: TimerSession) -> some View {
         let isPomodoro = session.phase != .countdown
         let isWaiting = session.progress == .paused(remaining: session.duration)
-        VStack(spacing: 2) {
-            Text(verbatim: session.phase.title + (isPomodoro ? " \(session.cycle)/\(max(session.cycle, module.pomodoro.cycles))" : ""))
-                .font(.headline)
-            Text(verbatim: TimerModule.format(module.remaining))
-                .font(.system(size: 52, weight: .light))
-                .monospacedDigit()
-                .accessibilityLabel("남은 시간 \(TimerModule.format(module.remaining))")
-            Text(verbatim: detail(session, isWaiting: isWaiting)).font(.subheadline).foregroundStyle(.secondary)
-        }
-        .lineLimit(1)
-        HStack(spacing: 16) {
-            button("정지", "stop.fill", module.cancel)
-            if module.isRunning {
-                button("일시정지", "pause.fill", module.pause)
-            } else {
-                button(isWaiting ? "시작" : "계속", "play.fill", module.resume)
+        return HStack(spacing: 36) {
+            dial(session, isWaiting: isWaiting)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: session.phase.title).font(.system(size: 24, weight: .semibold))
+                Text(verbatim: detail(session, isWaiting: isWaiting))
+                    .font(.notchBody).foregroundStyle(Theme.secondary).padding(.top, 3)
+                if isPomodoro { cycles(session).padding(.top, 14) }
+                HStack(spacing: 12) {
+                    control("정지", "stop.fill", module.cancel)
+                    if module.isRunning {
+                        control("일시정지", "pause.fill", isMain: true, module.pause)
+                    } else {
+                        control(isWaiting ? "시작" : "계속", "play.fill", isMain: true, module.resume)
+                    }
+                    if isPomodoro { control("다음 단계로 건너뛰기", "forward.end.fill", module.skip) }
+                }
+                .padding(.top, 20)
             }
-            if isPomodoro { button("다음 단계로 건너뛰기", "forward.end.fill", module.skip) }
+            .lineLimit(1)
+            .frame(width: isPomodoro ? 230 : 120, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func dial(_ session: TimerSession, isWaiting: Bool) -> some View {
+        GeometryReader { geometry in
+            let size = min(geometry.size.width, geometry.size.height)
+            ZStack {
+                Ring(progress: Double(module.remaining) / session.duration, lineWidth: 10)
+                    .opacity(module.isRunning ? 1 : 0.4)
+                VStack(spacing: 2) {
+                    Text(verbatim: TimerModule.format(module.remaining))
+                        .font(.hero(size * 0.25))
+                        .minimumScaleFactor(0.5)
+                        .accessibilityLabel("남은 시간 \(TimerModule.format(module.remaining))")
+                    HStack(spacing: 4) {
+                        if case .running(let endsAt) = session.progress {
+                            Text(verbatim: "\(TimerModule.format(endsAt, now: Date()))에 끝남")
+                        } else {
+                            Image(systemName: isWaiting ? "hourglass" : "pause.fill").accessibilityHidden(true)
+                            Text(verbatim: isWaiting ? "시작 대기 중" : "일시정지됨")
+                        }
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.secondary)
+                    .minimumScaleFactor(0.8)
+                }
+                .lineLimit(1)
+                .padding(.horizontal, size * 0.13)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .padding(.vertical, 4)
     }
 
     private func detail(_ session: TimerSession, isWaiting: Bool) -> String {
-        if case .running(let endsAt) = session.progress { return "\(TimerModule.format(endsAt, now: Date()))에 끝남" }
-        guard isWaiting, let finish = module.lastFinish else { return "일시정지됨" }
-        return "\(finish.phase.title) 끝 · \(TimerModule.format(finish.at, now: Date())) · 시작을 기다리는 중"
+        if isWaiting, let finish = module.lastFinish {
+            return "\(finish.phase.title) 끝 · \(TimerModule.format(finish.at, now: Date()))"
+        }
+        let length = "전체 \(CalendarModule.span(session.duration))"
+        guard session.phase != .countdown else { return length }
+        guard let next = module.nextSession else { return "\(length) · 마지막 단계" }
+        return "\(length) · 다음은 \(next.phase.title)"
     }
 
-    private func button(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .frame(width: 44, height: 32)
-                .contentShape(.rect)
+    /// 끝낸 집중은 채운 점, 지금 집중은 길게 늘인 점, 남은 집중은 흐린 점.
+    private func cycles(_ session: TimerSession) -> some View {
+        let count = max(session.cycle, module.pomodoro.cycles)
+        return HStack(spacing: 5) {
+            ForEach(1...count, id: \.self) { cycle in
+                let isCurrent = cycle == session.cycle && session.phase == .focus
+                Capsule()
+                    .fill(cycle <= session.cycle ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.selected))
+                    .frame(width: isCurrent ? 20 : 8, height: 8)
+            }
+            Text(verbatim: "\(session.cycle)/\(count)").font(.notchNumber).foregroundStyle(Theme.secondary).padding(.leading, 4)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("집중 \(count)회 중 \(session.cycle)번째")
+    }
+
+    private func control(_ label: String, _ symbol: String, isMain: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(IconButtonStyle(size: isMain ? 56 : 42, prominent: isMain))
+            .help(label)
+            .accessibilityLabel(label)
+    }
+}
+
+/// 숫자가 크게 들어가는 둥근 버튼.
+struct TimerDialStyle: ButtonStyle {
+    let diameter: CGFloat
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(width: diameter, height: diameter)
+            .background(configuration.isPressed ? Theme.selected : isHovering ? Theme.raised : Theme.surface, in: .circle)
+            .overlay { Circle().strokeBorder(Theme.hairline) }
+            .contentShape(.circle)
+            .onHover { isHovering = $0 }
+    }
+}
+
+/// 뽀모도로 한 세트를 시간 비율대로 그린 막대. 집중은 색, 휴식은 회색이다.
+private struct PlanBar: View {
+    let plan: PomodoroSettings
+
+    var body: some View {
+        let blocks: [(minutes: Int, isFocus: Bool)] = (1...max(plan.cycles, 1)).flatMap {
+            [(plan.focusMinutes, true), ($0 == plan.cycles ? plan.longBreakMinutes : plan.shortBreakMinutes, false)]
+        }
+        let total = CGFloat(blocks.reduce(0) { $0 + $1.minutes })
+        GeometryReader { geometry in
+            let width = geometry.size.width - CGFloat(blocks.count - 1) * 3
+            HStack(spacing: 3) {
+                ForEach(blocks.indices, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(blocks[index].isFocus ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.selected))
+                        .frame(width: width * CGFloat(blocks[index].minutes) / total)
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
