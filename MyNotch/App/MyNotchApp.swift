@@ -109,7 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func pressed(_ action: HotKeys.Action) {
         switch action {
         case .notch: notch?.toggle()
-        case .launcher: notch?.open("workspace")
+        case .launcher:
+            (registry.modules.first { $0.id == "workspace" } as? WorkspaceModule)?.focusLauncher()
+            notch?.open("workspace")
         }
     }
 
