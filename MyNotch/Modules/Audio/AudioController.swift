@@ -99,6 +99,11 @@ final class AudioController {
         if !isSendingVolume { sendVolume() }
     }
 
+    /// 키보드와 VoiceOver로 한 단계씩 조절한다.
+    func adjustVolume(by step: Float) {
+        if let volume { setVolume(volume + step) }
+    }
+
     /// 한 번에 하나만 보내고, 그동안 바뀐 값은 마지막 것만 이어서 보낸다.
     private func sendVolume() {
         guard let sent = adjusting else { return }

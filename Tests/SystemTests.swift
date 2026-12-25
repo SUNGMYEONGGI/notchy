@@ -132,6 +132,11 @@ struct BatteryTests {
         #expect(power.handler == nil)
     }
 
+    /// IOKit이 오류로 NULL을 돌려줘도 앱이 멈추지 않아야 한다.
+    @Test func missingPowerSourceInfoIsNotACrash() {
+        #expect(PowerSource.readBattery(from: nil) == nil)
+    }
+
     /// 배터리가 있는 Mac이든 없는 Mac이든 실제 값이 말이 되는지만 본다.
     @Test func liveSourceReturnsSaneValue() {
         if let state = PowerSource.live.read() {
@@ -187,6 +192,15 @@ struct ResourceTests {
         #expect(!["lo0", "utun3", "bridge0", "awdl0", "vmenet0", "ap1", "en", "enc0"].contains(where: ResourceSnapshot.isPhysical))
     }
 
+    @Test func speedUsesShortNumbers() {
+        #expect(SpeedRow.format(0) == ("0", "KB/s"))
+        #expect(SpeedRow.format(340_400) == ("340", "KB/s"))
+        #expect(SpeedRow.format(999_600) == ("1.0", "MB/s"))
+        #expect(SpeedRow.format(12_340_000) == ("12.3", "MB/s"))
+        #expect(SpeedRow.format(99_960_000) == ("100", "MB/s"))
+        #expect(SpeedRow.format(2_500_000_000) == ("2.5", "GB/s"))
+    }
+
     @Test func samplesOnlyWhileRunning() async throws {
         let suite = SystemTestDefaults()
         var reads = 0
@@ -221,6 +235,39 @@ struct ResourceTests {
         monitor.stop()
         await second.value
         #expect(ResourceMonitor(defaults: suite.defaults, read: { ResourceSnapshot(time: 0) }).interval == 5)
+    }
+
+    @Test func twoViewsShareOneSamplerAndHandOver() async throws {
+        var reads = 0, ticks = 0
+        let monitor = ResourceMonitor(
+            defaults: SystemTestDefaults().defaults,
+            read: {
+                reads += 1
+                return ResourceSnapshot(time: Double(reads), traffic: ["en0": Traffic(received: UInt64(reads * 10), sent: 0)])
+            },
+            sleep: { _ in
+                ticks += 1
+                try await Task.sleep(for: .milliseconds(5))
+            })
+        let first = Task { await monitor.run() }
+        try await waitUntil { reads >= 1 }
+        let second = Task { await monitor.run() }
+        try await waitUntil { ticks >= 5 }
+        let start = (reads, ticks)
+        try await waitUntil { ticks >= start.1 + 40 }
+        // 두 화면이 번갈아 기다리므로, 한쪽만 읽으면 기다린 횟수의 절반쯤만 읽는다.
+        #expect(reads - start.0 <= (ticks - start.1) * 3 / 4, "화면이 둘이어도 한쪽만 읽음")
+
+        first.cancel()
+        await first.value
+        let before = reads
+        try await waitUntil { reads > before + 2 }
+        #expect(monitor.rates.received == 10)
+        second.cancel()
+        await second.value
+        let after = reads
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(reads == after)
     }
 
     @Test func liveValuesAreSane() async throws {

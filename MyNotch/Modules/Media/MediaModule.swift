@@ -5,15 +5,24 @@ final class MediaModule: NotchModule {
     let title = "음악"
     let symbol = "music.note"
     let player: SpotifyPlayer
+    let artwork: ArtworkStore
 
-    init(transport: SpotifyTransport = .live) { player = SpotifyPlayer(transport: transport) }
+    init(
+        transport: SpotifyTransport = .live, defaults: UserDefaults = .standard,
+        fetchArtwork: @escaping @Sendable (URL) async throws -> CGImage = { try await ArtworkDownload.image(from: $0) }
+    ) {
+        player = SpotifyPlayer(transport: transport)
+        artwork = ArtworkStore(defaults: defaults, fetch: fetchArtwork)
+    }
 
     var compact: CompactContent? {
         guard case .track(let title, _, isPlaying: true) = player.status else { return nil }
         return CompactContent(symbol: symbol, text: title)
     }
 
-    var expandedView: AnyView { AnyView(MediaView(player: player)) }
+    var expandedView: AnyView { AnyView(MediaView(player: player, artwork: artwork)) }
+    var homeCard: AnyView? { AnyView(MediaHomeCard(player: player, artwork: artwork)) }
+    var settingsView: AnyView? { AnyView(MediaSettings(artwork: artwork)) }
 
     func start() {
         player.startObserving()
@@ -21,7 +30,13 @@ final class MediaModule: NotchModule {
         player.refresh(askUser: false)
     }
 
-    func stop() { player.stopObserving() }
+    func stop() {
+        player.stopObserving()
+        artwork.clear()
+    }
 
     func didOpen() { player.refresh(askUser: true) }
+
+    /// 홈은 사용자가 음악을 고른 것이 아니므로 권한을 묻지 않는다.
+    func willShowHomeCard() { player.refresh(askUser: false) }
 }
