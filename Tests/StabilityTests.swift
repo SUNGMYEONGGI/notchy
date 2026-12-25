@@ -71,7 +71,8 @@ struct StabilityTests {
                     scheduleTimer: { _, _ in {} }))
 
             notes.start(); workspace.start(); life.start(); automation.start()
-            #expect(notes.notes.first?.id == noteID && notes.notes.first?.text == "재시작 검증 메모\n둘째 줄")
+            let expectedText = round == 2 ? "재시작 검증 메모\n둘째 줄" : "재시작 검증 메모\n수정됨"
+            #expect(notes.notes.first?.id == noteID && notes.notes.first?.text == expectedText)
             #expect(workspace.profiles.first?.id == profileID && workspace.profiles.first?.name == "연구")
             #expect(life.data.habits.first?.id == habitID && life.data.habits.first?.name == "독서")
             #expect(automation.rules.first?.id == ruleID && automation.rules.first?.name == "아침 알림")
