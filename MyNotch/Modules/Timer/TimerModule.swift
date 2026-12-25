@@ -127,6 +127,8 @@ final class TimerModule: NotchModule {
         set {
             saved.pomodoro = newValue
             save()
+            // 저장하면서 열 수 없던 파일의 타이머를 되찾았을 수 있다. 꺼진 모듈은 시계를 돌리지 않는다.
+            if !removeObservers.isEmpty { refresh() }
         }
     }
 
@@ -302,15 +304,19 @@ final class TimerModule: NotchModule {
 
     // MARK: 저장
 
+    /// 파일을 열 수 없으면 저장할 때마다 다시 시도한다. 그동안 바꾼 값은 파일의 값보다 우선한다.
     private func load() {
         guard !isLoaded else { return }
-        isLoaded = true
-        let existed = FileManager.default.fileExists(atPath: store.url.path)
-        guard let stored = store.load() else {
-            if existed { storageProblem = "저장된 타이머를 읽지 못해 새로 시작합니다" }
-            return
+        let stored = store.load()
+        isLoaded = store.problem != .unreadable
+        storageProblem = switch store.problem {
+        case .unreadable: "타이머 파일을 열 수 없어 저장을 멈췄습니다. 앱을 끄면 지금 내용은 사라집니다"
+        case .corrupt: "저장된 타이머를 읽지 못해 따로 보관하고 새로 시작합니다"
+        case nil: nil
         }
-        saved = stored
+        guard let stored else { return }
+        if saved.session == nil, saved.finish == nil { (saved.session, saved.finish) = (stored.session, stored.finish) }
+        if saved.pomodoro == PomodoroSettings() { saved.pomodoro = stored.pomodoro }
         guard let session else { return }
         switch session.progress {
         case .running(let endsAt):
@@ -326,9 +332,13 @@ final class TimerModule: NotchModule {
     }
 
     private func save() {
+        let wasLoaded = isLoaded
+        load()
+        guard isLoaded else { return }
         do {
             try store.save(saved)
-            storageProblem = nil
+            // 방금 읽으면서 생긴 안내는 지우지 않는다.
+            if wasLoaded { storageProblem = nil }
         } catch {
             storageProblem = "타이머를 저장하지 못했습니다. 앱을 끄면 사라집니다"
         }

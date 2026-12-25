@@ -9,7 +9,12 @@ struct ClipboardView: View {
     var body: some View {
         VStack(spacing: 8) {
             if let draft = module.snippets.draft {
-                SnippetEditor(store: module.snippets, draft: Binding { module.snippets.draft ?? draft } set: { module.snippets.draft = $0 })
+                SnippetEditor(store: module.snippets, draft: Binding {
+                    module.snippets.draft ?? draft
+                } set: {
+                    // 저장하거나 취소한 뒤 사라지는 입력 칸이 값을 한 번 더 써도 끝난 편집을 되살리지 않는다.
+                    if module.snippets.draft?.id == $0.id { module.snippets.draft = $0 }
+                })
             } else {
                 if confirmsClear { clearConfirmation } else { toolbar }
                 if !showsSnippets, !module.items.isEmpty { recordingStatus }

@@ -64,7 +64,9 @@ final class ClipboardModule: NSObject, NotchModule {
     var maxImageBytes: Int { didSet { defaults.set(maxImageBytes, forKey: "clipboard.maxImageBytes") } }
 
     @ObservationIgnored let images: ImageFolder
-    @ObservationIgnored private(set) lazy var snippets = SnippetStore(directory: directory) { [weak self] in self?.fail($0) }
+    @ObservationIgnored private(set) lazy var snippets = SnippetStore(directory: directory) { [weak self] in
+        if let text = $0 { self?.fail(text) } else { self?.problem = nil }
+    }
 
     @ObservationIgnored private let notices: NoticeCenter
     @ObservationIgnored private let directory: URL
@@ -134,6 +136,7 @@ final class ClipboardModule: NSObject, NotchModule {
     }
 
     func stop() {
+        snippets.keepDraft()
         center.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         loop?.cancel()
@@ -143,6 +146,7 @@ final class ClipboardModule: NSObject, NotchModule {
 
     func didOpen() {
         copiedID = nil
+        snippets.retryLoading()
         _ = load()
         // 시스템 설정에서 권한을 바꾸고 돌아왔을 수 있다.
         Task { await refreshAccess() }
@@ -333,7 +337,9 @@ final class ClipboardModule: NSObject, NotchModule {
         problem = nil
         items = []
         do {
-            if fileExists { try FileManager.default.removeItem(at: store.url) }
+            try FileManager.default.removeItem(at: store.url)
+            isLoaded = true
+        } catch CocoaError.fileNoSuchFile {
             isLoaded = true
         } catch {
             fail("클립보드 기록 파일을 지우지 못했습니다")
@@ -345,20 +351,17 @@ final class ClipboardModule: NSObject, NotchModule {
 
     // MARK: 저장
 
-    private var fileExists: Bool { FileManager.default.fileExists(atPath: store.url.path) }
-
     /// 읽지 못한 파일이 그대로 있으면 `false`. 저장하거나 화면을 열 때마다 다시 시도한다.
     private func load() -> Bool {
         guard !isLoaded else { return true }
-        let existed = fileExists
         let saved = store.load()
         defer { updateUnreadableFiles() }
-        if saved == nil, fileExists {
+        if store.problem == .unreadable {
             fail("이전 클립보드 기록을 읽지 못했습니다. 지금 복사하는 내용은 저장되지 않습니다")
             return false
         }
         if hasUnreadableFiles { problem = nil }
-        if existed, saved == nil { fail("이전 클립보드 기록을 읽지 못해 따로 보관했습니다") }
+        if store.problem == .corrupt { fail("이전 클립보드 기록을 읽지 못해 따로 보관했습니다") }
         // 읽지 못하는 동안 다시 복사한 항목은 합치고 고정 상태를 이어받는다.
         for item in saved ?? [] {
             if let same = items.firstIndex(where: { $0.text == item.text && $0.image == item.image }) {
