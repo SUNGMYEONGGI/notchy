@@ -51,6 +51,38 @@ struct FilesToolsTests {
         return url
     }
 
+    /// 여러 장을 담은 파일.
+    private func images(_ name: String, _ type: UTType, _ images: [CGImage], _ properties: [CFString: Any] = [:]) throws -> URL {
+        let url = folder.url.appending(path: name)
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, images.count, nil))
+        for image in images { CGImageDestinationAddImage(destination, image, properties as CFDictionary) }
+        try #require(CGImageDestinationFinalize(destination))
+        return url
+    }
+
+    /// 압축해도 작아지지 않는 잡음에 `text`를 적은 그림. 잡음이 없으면 흰 바탕이다.
+    private func picture(_ width: Int, _ height: Int, noise: Bool = false, text: String = "") throws -> CGImage {
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        if noise {
+            let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+            for index in 0..<context.bytesPerRow * height { bytes[index] = .random(in: 0...255) }
+        }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        (text as NSString).draw(at: CGPoint(x: 40, y: 60), withAttributes: [.font: NSFont.systemFont(ofSize: 64)])
+        NSGraphicsContext.current = nil
+        return try #require(context.makeImage())
+    }
+
+    private func dpi(_ url: URL) throws -> [Double] {
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        return [kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight].map { (properties?[$0] as? Double ?? 0).rounded() }
+    }
+
     private func load(_ url: URL) throws -> (type: String?, image: CGImage) {
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         return (CGImageSourceGetType(source) as String?, try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)))
@@ -175,6 +207,30 @@ struct FilesToolsTests {
         let parts = try await run(.splitPDF("1-2, 2-4"), [a])[0]
         #expect(try targets(parts.appending(path: "a 1 (1-2쪽).pdf")) == ([102], ["1장 101", "1.1 102"]))
         #expect(try targets(parts.appending(path: "a 2 (2-4쪽).pdf")) == ([], ["1장 0", "1.1 102", "2장 104"]))
+    }
+
+    @Test func resultsKeepTheDocumentAttributes() async throws {
+        func titled(_ name: String) throws -> URL {
+            let url = try pdf(name, pages: 2)
+            let document = try #require(PDFDocument(url: url))
+            document.documentAttributes = [
+                PDFDocumentAttribute.titleAttribute: "\(name) 제목", PDFDocumentAttribute.authorAttribute: "저자",
+                PDFDocumentAttribute.keywordsAttribute: ["하나", "둘"],
+            ]
+            try #require(document.write(to: url))
+            return url
+        }
+        let a = try titled("a.pdf"), b = try titled("b.pdf")
+        for (operation, urls) in [
+            (FileOperation.extractPDF("2"), [a]), (.splitPDF(nil), [a]), (.rotatePDF(90), [a]), (.mergePDF, [a, b]),
+        ] {
+            var result = try await run(operation, urls)[0]
+            if case .splitPDF = operation { result.append(path: "a 2.pdf") }
+            let attributes = try #require(PDFDocument(url: result)?.documentAttributes)
+            #expect(attributes[PDFDocumentAttribute.titleAttribute] as? String == "a.pdf 제목", "\(operation)")
+            #expect(attributes[PDFDocumentAttribute.authorAttribute] as? String == "저자", "\(operation)")
+            #expect(attributes[PDFDocumentAttribute.keywordsAttribute] as? [String] == ["하나", "둘"], "\(operation)")
+        }
     }
 
     @Test func unusablePDFsAreExplained() async throws {
@@ -318,7 +374,147 @@ struct FilesToolsTests {
         #expect(notices.current?.text == "파일 작업 완료")
     }
 
+    /// 앱은 `stop()`이 끝나면 바로 종료된다. 그 순간에 남은 파일이 없어야 한다.
+    @Test func stopRemovesUnfinishedResultsBeforeReturning() async throws {
+        let temporary = try TemporaryFolder()
+        let a = try pdf("a.pdf", pages: 300)
+        let tools = FileTools(fallback: downloads.url, temporary: temporary.url)
+        tools.run(.splitPDF(nil), on: [a]) { _ in }
+        try await waitUntil { !temporary.names.isEmpty }
+        tools.stop()
+        #expect(temporary.names.isEmpty && folder.names == ["a.pdf"] && downloads.names.isEmpty)
+        try await waitUntil { !tools.isBusy }
+        #expect(tools.phase == .idle)
+    }
+
+    /// 멈추지 않는 작업 때문에 종료가 막히지 않고, 그래도 임시 폴더는 치운다.
+    @Test func stopDoesNotWaitForever() async throws {
+        let temporary = try TemporaryFolder(), mine = try temporary.file("MyNotch-내 파일")
+        let pipe = folder.url.appending(path: "a.pdf")
+        try #require(mkfifo(pipe.path, 0o600) == 0)
+        let tools = FileTools(fallback: downloads.url, temporary: temporary.url)
+        tools.run(.rotatePDF(90), on: [pipe]) { _ in }
+        try await waitUntil { temporary.names.count == 2 }
+        let start = ContinuousClock.now
+        tools.stop(timeout: .milliseconds(100))
+        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(temporary.names == [mine.lastPathComponent])
+        close(open(pipe.path, O_WRONLY))
+        try await waitUntil { !tools.isBusy }
+    }
+
+    // MARK: 선택과 결과
+
+    @Test func resultsBelongToTheFilesTheyCameFrom() async throws {
+        let a = try pdf("a.pdf", pages: 1), b = try pdf("b.pdf", pages: 1)
+        let tools = FileTools(fallback: downloads.url)
+        tools.run(.extractPDF("9"), on: [a]) { _ in }
+        #expect(tools.phase(for: [b]) == .running(progress: 0))
+        try await waitUntil { !tools.isBusy }
+        guard case .failed = tools.phase(for: [a]) else { Issue.record("오류가 보여야 함"); return }
+        #expect(tools.phase(for: [b]) == .idle && tools.phase(for: [a, b]) == .idle)
+
+        var results: [URL] = []
+        tools.run(.rotatePDF(90), on: [b]) { results = $0 }
+        try await waitUntil { !tools.isBusy }
+        #expect(tools.phase(for: [b]) == .finished(results) && results.count == 1)
+        #expect(tools.phase(for: [a]) == .idle)
+    }
+
     // MARK: 이미지
+
+    @Test func everyTIFFPageIsConvertedAndResized() async throws {
+        let scan = try images("스캔.tiff", .tiff, [picture(400, 300), picture(100, 50), picture(300, 300)])
+        let original = try Data(contentsOf: scan)
+        try folder.file("스캔 2.png", "내 파일")
+
+        let converted = try await run(.convertImage(.png), [scan])
+        #expect(converted.map(\.lastPathComponent) == ["스캔 1.png", "스캔 2 2.png", "스캔 3.png"])
+        #expect(try converted.map { try load($0).image.width } == [400, 100, 300])
+
+        // 이미 작은 쪽도 빠뜨리지 않고 그 크기 그대로 담는다.
+        let resized = try await run(.resizeImage(200), [scan])
+        #expect(resized.map(\.lastPathComponent) == ["스캔 (크기 조절) 1.jpg", "스캔 (크기 조절) 2.jpg", "스캔 (크기 조절) 3.jpg"])
+        #expect(try resized.map { try load($0).image.width } == [200, 100, 200])
+        #expect(try Data(contentsOf: scan) == original)
+        #expect(try Data(contentsOf: folder.url.appending(path: "스캔 2.png")) == Data("내 파일".utf8))
+        #expect(try await failure(.resizeImage(400), [scan]).contains("400px"))
+    }
+
+    @Test func textOfEveryTIFFPageIsRead() async throws {
+        let scan = try images("scan.tiff", .tiff, [
+            picture(900, 200, text: "First page"), picture(900, 200), picture(900, 200, text: "Second sheet"),
+        ])
+        #expect(try await ImageTools.recognizeText(scan) == "First page\n\nSecond sheet")
+    }
+
+    @Test func animatedImagesSayOnlyTheFirstFrameWasUsed() async throws {
+        let gif = try images("움직임.gif", .gif, [picture(400, 300), picture(400, 300, noise: true)])
+        let still = try images("그림.gif", .gif, [picture(400, 300)])
+        let notices = NoticeCenter()
+        let tools = FileTools(notices: notices, fallback: downloads.url, recognize: { _ in "글" })
+        for operation in [FileOperation.convertImage(.png), .resizeImage(100)] {
+            var results: [URL] = []
+            tools.run(operation, on: [gif, still]) { results = $0 }
+            try await waitUntil { !tools.isBusy }
+            #expect(tools.phase == .finished(results, firstFrameOnly: 1) && results.count == 2)
+            #expect(notices.current?.text == "파일 작업 완료, 1개는 첫 장면만 사용")
+        }
+        tools.recognizeText(in: gif)
+        try await waitUntil { !tools.isBusy }
+        #expect(tools.phase == .recognized("글", firstFrameOnly: true))
+        tools.recognizeText(in: still)
+        try await waitUntil { !tools.isBusy }
+        #expect(tools.phase == .recognized("글"))
+
+        let empty = FileTools(fallback: downloads.url, recognize: { _ in "" })
+        empty.recognizeText(in: gif)
+        try await waitUntil { empty.phase == .failed("이미지의 첫 장면에서 글자를 찾지 못했습니다") }
+    }
+
+    @Test func resolutionSurvivesConvertAndResize() async throws {
+        for (name, type) in [("a.jpg", UTType.jpeg), ("b.png", .png), ("c.tiff", .tiff)] {
+            let url = try images(name, type, [picture(400, 300)], [kCGImagePropertyDPIWidth: 300, kCGImagePropertyDPIHeight: 300])
+            for operation in [FileOperation.convertImage(.png), .convertImage(.jpeg), .resizeImage(133)] {
+                #expect(try dpi(try await run(operation, [url])[0]) == [300, 300], "\(name) \(operation)")
+            }
+        }
+        #expect(try dpi(try await run(.convertImage(.png), [images("d.png", .png, [picture(40, 30)])])[0]) == [0, 0])
+    }
+
+    /// 팩스처럼 가로와 세로의 해상도가 다른 이미지. 인쇄 크기인 2x3인치가 그대로여야 한다.
+    @Test func unevenResolutionKeepsThePrintedSize() async throws {
+        let uneven: [CFString: Any] = [kCGImagePropertyDPIWidth: 200, kCGImagePropertyDPIHeight: 100]
+        for (name, type) in [("a.jpg", UTType.jpeg), ("b.tiff", .tiff)] {
+            for orientation in [1, 6] {
+                let url = try images("\(orientation)\(name)", type, [picture(400, 300)],
+                                     uneven.merging([kCGImagePropertyOrientation: orientation]) { $1 })
+                let result = try await run(.convertImage(.png), [url])[0]
+                let image = try load(result).image, dpi = try dpi(result)
+                let inches = [Double(image.width) / dpi[0], Double(image.height) / dpi[1]]
+                let expected: [Double] = orientation == 1 ? [2, 3] : [3, 2]
+                #expect(zip(inches, expected).allSatisfy { abs($0 - $1) < 0.05 }, "\(name) \(orientation) \(inches)")
+            }
+        }
+    }
+
+    @Test func truncatedImagesAreRejected() async throws {
+        for (name, type) in [("a.jpg", UTType.jpeg), ("b.png", .png), ("c.heic", .heic), ("d.tiff", .tiff), ("e.gif", .gif)] {
+            let whole = try images(name, type, [picture(400, 300, noise: true)])
+            let data = try Data(contentsOf: whole)
+            // 뒤에 다른 데이터가 붙은 온전한 파일은 그대로 읽는다.
+            try (data + Data(repeating: 7, count: 100)).write(to: whole)
+            #expect(try load(try await run(.convertImage(.png), [whole])[0]).image.width == 400, "\(name)")
+            for percent in [50, 95] {
+                let cut = folder.url.appending(path: "\(percent)\(name)")
+                try data.prefix(data.count * percent / 100).write(to: cut)
+                for operation in [FileOperation.convertImage(.png), .resizeImage(100)] {
+                    #expect(try await failure(operation, [cut]).contains("손상"), "\(percent) \(name)")
+                }
+                await #expect(throws: ToolError.self, "\(percent) \(name)") { try await ImageTools.recognizeText(cut) }
+            }
+        }
+    }
 
     @Test func convertAndResizeKeepAspectOrientationAndOriginal() async throws {
         // 저장된 픽셀은 400x200이지만 회전 정보 때문에 200x400으로 보인다.
@@ -422,7 +618,7 @@ struct FilesToolsTests {
         let tools = FileTools(fallback: downloads.url)
         let shelf = ShelfModule(
             directory: data.url, open: { _ in }, reveal: { _ in },
-            tools: (view: { _ in AnyView(EmptyView()) }, stop: tools.cancel))
+            tools: (view: { _ in AnyView(EmptyView()) }, stop: { tools.stop() }))
         shelf.start()
         shelf.receive([try pdf("a.pdf", pages: 1), try pdf("b.pdf", pages: 1)])
         try await waitUntil { shelf.selectedURLs.count == 2 }

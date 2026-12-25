@@ -18,6 +18,12 @@ nonisolated struct ToolOutput {
     let suffix: String
     let ext: String
 
+    /// 이름 순서가 쪽 순서와 같도록 0을 채운 번호. `index`는 0부터다.
+    static func number(_ index: Int, of count: Int) -> String {
+        let number = String(index + 1)
+        return String(repeating: "0", count: String(count).count - number.count) + number
+    }
+
     /// 결과를 모두 원본 옆에 놓는다. 하나라도 실패하거나 취소되면 이미 놓은 결과도 거둔다.
     /// 원본 폴더에 쓸 수 없으면 `fallback`에 놓는다.
     static func publish(_ outputs: [ToolOutput], fallback: URL) throws -> [URL] {
@@ -66,7 +72,7 @@ nonisolated struct ToolOutput {
     }
 
     /// 다 복사한 뒤에만 `destination`이라는 이름이 생긴다. 복사 중에 앱이 끝나도 잘린 결과가 완성본처럼 보이지 않는다.
-    /// ponytail: 복사 중에 강제로 종료되면 숨김 파일 `.MyNotch-…`가 남는다. 문제가 되면 다음 저장 때 오래된 것을 치운다.
+    /// ponytail: 복사 중에 앱이 강제로 종료되거나 볼륨이 응답하지 않는 채로 종료되면 숨김 파일 `.MyNotch-…`가 남는다. 문제가 되면 다음 저장 때 오래된 것을 치운다.
     static func copyExclusively(_ source: URL, to destination: URL) -> Int32 {
         // 이미 있는 이름이나 쓸 수 없는 이름이면 복사하기 전에 알 수 있다.
         var info = stat()
