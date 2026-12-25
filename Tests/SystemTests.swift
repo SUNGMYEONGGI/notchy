@@ -121,7 +121,9 @@ struct BatteryTests {
 
     @Test func compactAppearsOnlyWhileLowAndStopRemovesObserver() {
         let power = FakePower(BatteryState(level: 15, power: .charging))
-        let module = SystemModule(notices: notices, defaults: suite.defaults, power: power.source)
+        let module = SystemModule(
+            notices: notices, defaults: suite.defaults, power: power.source,
+            readResources: { ResourceSnapshot(time: 0) }, assertions: FakeAssertions().assertions)
         #expect(power.handler == nil)
         module.start()
         #expect(module.compact == nil)
@@ -140,5 +142,214 @@ struct BatteryTests {
             #expect(state.minutes ?? 1 < 48 * 60)
         }
         PowerSource.live.observe {}()
+    }
+}
+
+struct ResourceTests {
+    typealias CPU = ResourceSnapshot.CPU
+    typealias Traffic = ResourceSnapshot.Traffic
+
+    @Test func computesRatesPerSecond() {
+        let old = ResourceSnapshot(time: 10, cpu: CPU(busy: 100, idle: 100), traffic: ["en0": Traffic(received: 1000, sent: 0)])
+        let new = ResourceSnapshot(time: 12, cpu: CPU(busy: 150, idle: 250), traffic: ["en0": Traffic(received: 5000, sent: 100)])
+        let rates = ResourceRates(from: old, to: new)
+        #expect(rates.cpu == 0.25)
+        #expect(rates.received == 2000)
+        #expect(rates.sent == 50)
+        // 같은 시각이면 0으로 나누지 않고 값이 없다고 본다.
+        #expect(ResourceRates(from: old, to: old) == ResourceRates())
+    }
+
+    @Test func countersMayWrapAround() {
+        let old = ResourceSnapshot(
+            time: 0, cpu: CPU(busy: .max - 9, idle: .max - 29),
+            traffic: ["en0": Traffic(received: UInt64(UInt32.max) - 99, sent: 5)])
+        let new = ResourceSnapshot(
+            time: 1, cpu: CPU(busy: 0, idle: 0), traffic: ["en0": Traffic(received: 400, sent: 5)])
+        let rates = ResourceRates(from: old, to: new)
+        #expect(rates.cpu == 0.25)
+        #expect(rates.received == 500)
+        #expect(rates.sent == 0)
+    }
+
+    @Test func interfaceChangesDoNotCauseSpikes() {
+        let huge = Traffic(received: 3_000_000_000, sent: 3_000_000_000)
+        let old = ResourceSnapshot(time: 0, traffic: [
+            "en0": Traffic(received: 100, sent: 100), "en1": huge, "en2": Traffic(received: 1_000_000, sent: 1 << 40)])
+        // en1은 사라지고, en2는 초기화되고, en3은 큰 누적값을 가진 채 나타났다.
+        let new = ResourceSnapshot(time: 1, traffic: [
+            "en0": Traffic(received: 150, sent: 110), "en2": Traffic(received: 0, sent: 0), "en3": huge])
+        let rates = ResourceRates(from: old, to: new)
+        #expect(rates.received == 50)
+        #expect(rates.sent == 10)
+        #expect(rates.cpu == nil)
+    }
+
+    @Test func countsOnlyPhysicalInterfaces() {
+        #expect(["en0", "en12"].allSatisfy(ResourceSnapshot.isPhysical))
+        #expect(!["lo0", "utun3", "bridge0", "awdl0", "vmenet0", "ap1", "en", "enc0"].contains(where: ResourceSnapshot.isPhysical))
+    }
+
+    @Test func samplesOnlyWhileRunning() async throws {
+        let suite = SystemTestDefaults()
+        var reads = 0
+        var waits: [Duration] = []
+        let monitor = ResourceMonitor(
+            defaults: suite.defaults,
+            read: {
+                reads += 1
+                return ResourceSnapshot(time: Double(reads), usedMemory: 1, traffic: ["en0": Traffic(received: UInt64(reads * 10), sent: 0)])
+            },
+            sleep: {
+                waits.append($0)
+                try await Task.sleep(for: .milliseconds(5))
+            })
+        monitor.interval = 5
+        #expect(reads == 0)
+
+        // 화면이 사라진 경우
+        let task = Task { await monitor.run() }
+        try await waitUntil { reads >= 3 }
+        #expect(monitor.rates.received == 10)
+        #expect(waits.prefix(2) == [.seconds(1), .seconds(5)])
+        task.cancel()
+        await task.value
+        let afterCancel = reads
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(reads == afterCancel)
+
+        // 모듈이 꺼진 경우
+        let second = Task { await monitor.run() }
+        try await waitUntil { reads > afterCancel + 1 }
+        monitor.stop()
+        await second.value
+        #expect(ResourceMonitor(defaults: suite.defaults, read: { ResourceSnapshot(time: 0) }).interval == 5)
+    }
+
+    @Test func liveValuesAreSane() async throws {
+        let old = ResourceSnapshot.live()
+        try await Task.sleep(for: .milliseconds(300))
+        let new = ResourceSnapshot.live()
+        let rates = ResourceRates(from: old, to: new)
+        let memory = try #require(new.usedMemory)
+        #expect((500_000_000..<ProcessInfo.processInfo.physicalMemory).contains(memory))
+        #expect((0...1).contains(try #require(rates.cpu)))
+        #expect(new.traffic?["en0"] != nil)
+        #expect(new.traffic?["lo0"] == nil)
+        #expect(try #require(rates.received) < 2_000_000_000)
+        print("LIVE", memory, rates, new.traffic ?? [:])
+    }
+}
+
+/// 만들어진 채 풀리지 않은 절전 방지 요청을 기록한다.
+final class FakeAssertions {
+    var active: [IOPMAssertionID: (display: Bool, timeout: TimeInterval)] = [:]
+    var fails = false
+    private var nextID = IOPMAssertionID(1)
+
+    var assertions: PowerAssertions {
+        PowerAssertions(
+            create: { display, timeout in
+                guard !self.fails else { return nil }
+                self.nextID += 1
+                self.active[self.nextID] = (display, timeout)
+                return self.nextID
+            },
+            release: { #expect(self.active.removeValue(forKey: $0) != nil, "두 번 풀거나 모르는 요청을 풀었음") })
+    }
+}
+
+struct KeepAwakeTests {
+    let suite = SystemTestDefaults()
+    let fake = FakeAssertions()
+    let clock = TestClock()
+
+    func make() -> KeepAwake {
+        KeepAwake(assertions: fake.assertions, defaults: suite.defaults, now: { [clock] in clock.now })
+    }
+
+    @Test func turningOffAndRestartingReleaseTheAssertion() {
+        let awake = make()
+        awake.turnOn(for: 60)
+        #expect(awake.state == .on(until: clock.now + 60))
+        #expect(fake.active.values.first?.timeout == 65)
+        #expect(fake.active.values.first?.display == false)
+        awake.turnOn(for: nil)
+        #expect(awake.state == .on(until: nil))
+        #expect(fake.active.count == 1)
+        #expect(fake.active.values.first?.timeout == 0)
+        awake.turnOff()
+        awake.turnOff()
+        #expect(awake.state == .off)
+        #expect(fake.active.isEmpty)
+    }
+
+    @Test func expiresByItself() async throws {
+        let awake = make()
+        awake.turnOn(for: 0.05)
+        #expect(fake.active.count == 1)
+        try await waitUntil { awake.state == .off }
+        #expect(fake.active.isEmpty)
+    }
+
+    @Test func changingDisplayOptionKeepsTheEndTime() {
+        let awake = make()
+        awake.turnOn(for: 60)
+        clock.now += 20
+        awake.keepsDisplayOn = true
+        #expect(fake.active.count == 1)
+        #expect(fake.active.values.first?.display == true)
+        #expect(fake.active.values.first?.timeout == 45)
+        #expect(awake.state == .on(until: Date(timeIntervalSince1970: 60)))
+        awake.turnOff()
+        awake.keepsDisplayOn = false
+        #expect(fake.active.isEmpty)
+    }
+
+    @Test func failureIsReported() {
+        let awake = make()
+        fake.fails = true
+        awake.turnOn(for: 60)
+        #expect(awake.state == .failed)
+        #expect(fake.active.isEmpty)
+    }
+
+    @Test func moduleShowsItAndStopReleasesItWithoutRestoring() {
+        func module() -> SystemModule {
+            SystemModule(
+                notices: NoticeCenter(), defaults: suite.defaults, power: FakePower(nil).source,
+                readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions)
+        }
+        let first = module()
+        first.start()
+        #expect(first.compact == nil)
+        first.keepAwake.turnOn(for: nil)
+        #expect(first.compact?.text == "켜짐")
+        first.stop()
+        #expect(fake.active.isEmpty)
+        #expect(first.compact == nil)
+
+        first.start()
+        first.keepAwake.turnOn(for: nil)
+        // 앱을 다시 실행해도 켜지지 않는다.
+        let relaunched = module()
+        relaunched.start()
+        #expect(relaunched.keepAwake.state == .off)
+        #expect(fake.active.count == 1)
+    }
+
+    @Test func lowBatteryComesFirstInCompact() {
+        let module = SystemModule(
+            notices: NoticeCenter(), defaults: suite.defaults,
+            power: FakePower(BatteryState(level: 5, power: .onBattery)).source,
+            readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions)
+        module.start()
+        module.keepAwake.turnOn(for: 60 * 60)
+        #expect(module.compact?.text == "5%")
+        module.stop()
+    }
+
+    @Test func clockIsShortTwentyFourHour() {
+        #expect(Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 0, minute: 5))?.clock == "00:05")
     }
 }
