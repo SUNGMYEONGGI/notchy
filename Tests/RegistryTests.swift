@@ -2,13 +2,9 @@ import SwiftUI
 import Testing
 @testable import MyNotch
 
-/// 실제 앱 설정을 건드리지 않는 임시 저장소. 테스트가 끝나면 지운다.
+/// 실제 앱 설정을 건드리지 않는 임시 저장소.
 nonisolated final class TemporaryDefaults {
-    private let name = "MyNotchTests.\(UUID().uuidString)"
-    let defaults: UserDefaults
-
-    init() { defaults = UserDefaults(suiteName: name)! }
-    deinit { defaults.removePersistentDomain(forName: name) }
+    let defaults: UserDefaults = MemoryDefaults()
 }
 
 @Observable
@@ -152,7 +148,9 @@ struct SettingsTests {
     @Test(arguments: PanelSize.allCases, [32.0, 38, 60])
     func everySizeFitsTheModuleContent(size: PanelSize, notchHeight: CGFloat) {
         let expanded = size.expandedSize(notchHeight: notchHeight)
-        #expect(expanded.width >= NotchLayout.moduleContentSize.width)
-        #expect(expanded.height >= notchHeight + NotchView.tabBarHeight + NotchLayout.moduleContentSize.height)
+        let content = NotchLayout.content(in: expanded, notchHeight: notchHeight)
+        #expect(content.width >= NotchLayout.moduleContentSize.width)
+        #expect(content.height >= NotchLayout.moduleContentSize.height)
+        #expect(content.minY > notchHeight)
     }
 }

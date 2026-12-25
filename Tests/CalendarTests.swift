@@ -12,6 +12,9 @@ nonisolated final class MemoryDefaults: UserDefaults {
     convenience init() { self.init(suiteName: "MyNotch-memory-\(UUID().uuidString)")! }
 
     override func object(forKey key: String) -> Any? { values[key] }
+    override func string(forKey key: String) -> String? { values[key] as? String }
+    override func double(forKey key: String) -> Double { values[key] as? Double ?? 0 }
+    override func set(_ value: Double, forKey key: String) { values[key] = value }
     override func integer(forKey key: String) -> Int { values[key] as? Int ?? 0 }
     override func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
     override func stringArray(forKey key: String) -> [String]? { values[key] as? [String] }

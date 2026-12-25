@@ -179,7 +179,7 @@ private struct AppearanceSettings: View {
                     Label {
                         Text(choice.title)
                     } icon: {
-                        Image(systemName: "circle.fill").foregroundStyle(choice.color)
+                        Image(systemName: "circle.fill").foregroundStyle(choice.color(for: "media"))
                     }
                 }
             }

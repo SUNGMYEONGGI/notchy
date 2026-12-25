@@ -11,25 +11,24 @@ enum PanelSize: String, CaseIterable {
         }
     }
 
-    /// 모듈 화면은 항상 `NotchLayout.moduleContentSize`이고 둘레 여백만 달라진다.
-    /// 노치가 더 높은 화면에서도 모듈이 잘리지 않도록 필요한 높이를 보장한다.
+    /// 노치가 더 높은 화면에서도 모듈이 잘리지 않도록 필요한 크기를 보장한다.
     func expandedSize(notchHeight: CGFloat) -> CGSize {
-        let content = NotchLayout.moduleContentSize
-        let minimum = CGSize(width: content.width + 16, height: notchHeight + NotchView.tabBarHeight + content.height + 16)
+        let minimum = NotchLayout.panel(content: NotchLayout.moduleContentSize, notchHeight: notchHeight)
         let wanted: CGSize = switch self {
         case .small: minimum
         case .standard: NotchLayout.expandedSize
-        case .large: CGSize(width: 680, height: 340)
+        case .large: CGSize(width: 800, height: 380)
         }
         return CGSize(width: wanted.width, height: max(wanted.height, minimum.height))
     }
 }
 
 enum AccentChoice: String, CaseIterable {
-    case system, blue, purple, pink, red, orange, yellow, green, white
+    case module, system, blue, purple, pink, red, orange, yellow, green, white
 
     var title: String {
         switch self {
+        case .module: "모듈마다 다르게"
         case .system: "시스템 설정과 같게"
         case .blue: "파랑"
         case .purple: "보라"
@@ -42,8 +41,9 @@ enum AccentChoice: String, CaseIterable {
         }
     }
 
-    var color: Color {
+    func color(for moduleID: String?) -> Color {
         switch self {
+        case .module: Theme.hue(moduleID)
         case .system: .accentColor
         case .blue: .blue
         case .purple: .purple
@@ -115,7 +115,7 @@ final class AppSettings {
         hidesInFullScreen = bool("hidesInFullScreen", false)
         hidesFromCapture = bool("hidesFromCapture", false)
         panelSize = choice("panelSize", .standard)
-        accent = choice("accent", .system)
+        accent = choice("accent", .module)
         animationSpeed = choice("animationSpeed", .normal)
     }
 }

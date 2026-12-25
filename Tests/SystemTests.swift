@@ -23,12 +23,9 @@ final class FakePower {
     }
 }
 
-/// 실제 설정을 건드리지 않는 UserDefaults. 해제될 때 지워진다.
+/// 실제 설정을 건드리지 않는 UserDefaults.
 final class SystemTestDefaults {
-    let name = "MyNotchTests.\(UUID().uuidString)"
-    let defaults: UserDefaults
-    init() { defaults = UserDefaults(suiteName: name)! }
-    deinit { UserDefaults().removePersistentDomain(forName: name) }
+    let defaults: UserDefaults = MemoryDefaults()
 }
 
 struct BatteryTests {

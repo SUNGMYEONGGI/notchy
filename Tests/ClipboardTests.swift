@@ -6,7 +6,6 @@ import Testing
 /// 임시 폴더, 임시 설정, 고유한 이름의 클립보드로 모듈을 만든다. `NSPasteboard.general`은 쓰지 않는다.
 final class ClipboardFixture {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-    let suite = "ClipboardTests-\(UUID().uuidString)"
     let defaults: UserDefaults
     let board = NSPasteboard.withUniqueName()
     let behavior = Mutex(NSPasteboard.AccessBehavior.alwaysAllow)
@@ -16,7 +15,7 @@ final class ClipboardFixture {
     private(set) var module: ClipboardModule!
 
     init() {
-        defaults = UserDefaults(suiteName: suite)!
+        defaults = MemoryDefaults()
         module = make()
     }
 
@@ -59,7 +58,6 @@ final class ClipboardFixture {
     func cleanUp() {
         module.stop()
         board.releaseGlobally()
-        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
     }
 }

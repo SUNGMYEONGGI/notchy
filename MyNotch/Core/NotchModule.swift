@@ -11,7 +11,7 @@ protocol NotchModule: AnyObject {
     var symbol: String { get }
     /// 접힌 노치 옆에 표시할 내용. 지금 보여 줄 것이 없으면 `nil`.
     var compact: CompactContent? { get }
-    /// 펼친 노치의 내용. 영역은 `NotchLayout.moduleContentSize`이고 배경은 항상 검은색이다.
+    /// 펼친 노치의 내용. 주어진 영역을 채운다. 영역은 `NotchLayout.moduleContentSize`보다 작아지지 않고, 배경은 항상 어둡다.
     var expandedView: AnyView { get }
     /// 설정 창의 모듈별 화면. 설정할 것이 없으면 `nil`.
     var settingsView: AnyView? { get }
@@ -42,7 +42,24 @@ struct CompactContent: Equatable {
 }
 
 enum NotchLayout {
-    static let expandedSize = CGSize(width: 600, height: 300)
-    /// 노치 높이, 탭 막대, 여백을 뺀 모듈 화면 크기.
-    static let moduleContentSize = CGSize(width: 568, height: 212)
+    static let expandedSize = CGSize(width: 720, height: 332)
+    /// 모듈 화면의 최소 크기. 패널이 크면 모듈 화면도 함께 커진다.
+    static let moduleContentSize = CGSize(width: 584, height: 212)
+    /// 펼친 패널의 위쪽 양끝이 화면 가장자리로 부드럽게 이어지는 폭.
+    static let ear: CGFloat = 12
+    private static let inset: CGFloat = 14
+    /// 탭이 있는 윗줄은 노치보다 이만큼 아래까지 내려온다.
+    private static let headerOverhang: CGFloat = 12
+
+    static func headerHeight(notchHeight: CGFloat) -> CGFloat { notchHeight + headerOverhang }
+
+    /// 패널 좌표(좌상단 원점)에서 모듈 화면이 놓이는 자리.
+    static func content(in panel: CGSize, notchHeight: CGFloat) -> CGRect {
+        let top = headerHeight(notchHeight: notchHeight), side = ear + inset
+        return CGRect(x: side, y: top, width: panel.width - side * 2, height: panel.height - top - inset)
+    }
+
+    static func panel(content: CGSize, notchHeight: CGFloat) -> CGSize {
+        CGSize(width: content.width + (ear + inset) * 2, height: headerHeight(notchHeight: notchHeight) + content.height + inset)
+    }
 }

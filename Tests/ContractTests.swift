@@ -40,6 +40,12 @@ struct NoticeCenterTests {
         center.post(Notice(id: "a", symbol: "", text: "", duration: 0.05))
         try await waitUntil { center.current == nil }
     }
+
+    @Test func expiresEvenWhenTheClockGoesBack() async throws {
+        center.post(Notice(id: "a", symbol: "", text: "", duration: 0.05))
+        clock.now -= 3600
+        try await waitUntil { center.current == nil }
+    }
 }
 
 struct JSONStoreTests {

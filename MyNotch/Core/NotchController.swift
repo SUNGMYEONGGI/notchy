@@ -131,7 +131,8 @@ final class NotchController: NSResponder {
 
     func pointerExited() {
         // 창 크기가 바뀔 때도 exit가 올 수 있어 실제 위치를 확인한다.
-        guard !isPointer(in: frame) else { return }
+        // 고정 상태에서는 hoverTask가 `keyLost()`의 닫기 대기일 수 있으므로 취소하지 않는다.
+        guard state != .pinned, !isPointer(in: frame) else { return }
         if state == .hovering {
             closeWhenPointerLeaves()
         } else {
