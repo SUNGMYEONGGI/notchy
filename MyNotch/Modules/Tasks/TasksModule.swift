@@ -1,0 +1,316 @@
+import AppKit
+import SwiftUI
+
+@Observable
+final class TasksModule: NotchModule {
+    let id = "tasks"
+    let title = "할 일"
+    let symbol = "checklist"
+
+    private(set) var isRunning = false
+    private(set) var today: CalendarDay
+
+    // MARK: 로컬 할 일
+
+    private(set) var data = TaskData()
+    /// 저장하지 못한 변경이 메모리에 남아 있다.
+    private(set) var isUnsaved = false
+    private(set) var loadProblem: String?
+    var section = TaskSection.checklist
+    /// 노치가 닫혀 화면이 사라져도 쓰던 내용이 남도록 여기에 둔다.
+    var drafts: [TaskSection: TaskEntry] = [:]
+    var editing: TaskEntry?
+    private var undoStack: [(label: String, data: TaskData)] = []
+
+    // MARK: 미리 알림. 메모리에만 두고 저장하지 않는다.
+
+    private(set) var remindersEnabled: Bool
+    private(set) var chosenLists: Set<String>
+    private(set) var reminderAccess: EventAccess?
+    private(set) var reminderLists: [CalendarInfo] = []
+    private(set) var reminders: [ReminderItem] = []
+    private(set) var completing: Set<String> = []
+    private var fetchFailed = false
+    /// 요청이나 완료 처리처럼 사용자가 한 동작의 실패.
+    private var actionProblem: String?
+
+    @ObservationIgnored private let store: JSONStore<TaskData>
+    @ObservationIgnored private let source: ReminderSource
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let clock: () -> Date
+    @ObservationIgnored let timeZone: () -> TimeZone
+    @ObservationIgnored private let open: (URL) -> Bool
+    @ObservationIgnored private let changes: PlanChanges
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var isRequesting = false
+    /// 기존 파일을 읽지도 옮기지도 못한 상태. 덮어쓰면 데이터를 잃으므로 저장을 멈춘다.
+    @ObservationIgnored private var isLocked = false
+
+    init(
+        directory: URL = .myNotchData,
+        source: ReminderSource = .live,
+        defaults: UserDefaults = .standard,
+        notificationCenters: [NotificationCenter] = PlanChanges.systemCenters,
+        now: @escaping () -> Date = Date.init,
+        timeZone: @escaping () -> TimeZone = { .current },
+        open: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    ) {
+        store = JSONStore("tasks", directory: directory)
+        self.source = source
+        self.defaults = defaults
+        clock = now
+        self.timeZone = timeZone
+        self.open = open
+        changes = PlanChanges(centers: notificationCenters)
+        today = CalendarDay(now(), in: timeZone())
+        remindersEnabled = defaults.bool(forKey: "tasks.reminders")
+        chosenLists = Set(defaults.stringArray(forKey: "tasks.reminderLists") ?? [])
+    }
+
+    var expandedView: AnyView { AnyView(TasksView(module: self)) }
+    var settingsView: AnyView? { AnyView(TasksSettings(module: self)) }
+
+    // MARK: 생명주기
+
+    func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        // 저장하지 못한 변경이 있으면 파일로 덮어쓰지 않고 다시 저장한다.
+        if isUnsaved { save() } else { load() }
+        changes.start { [weak self] in self?.refresh() }
+        refresh()
+    }
+
+    func stop() {
+        if isUnsaved { save() }
+        isRunning = false
+        changes.stop()
+        clearReminders()
+    }
+
+    func didOpen() {
+        actionProblem = nil
+        refresh()
+    }
+
+    private func refresh() {
+        guard isRunning else { return }
+        today = CalendarDay(clock(), in: timeZone())
+        refreshReminders()
+    }
+
+    // MARK: 저장
+
+    private func load() {
+        let existed = FileManager.default.fileExists(atPath: store.url.path)
+        if let loaded = store.load() {
+            data = loaded
+            if isLocked { (isLocked, loadProblem) = (false, nil) }
+        } else if existed {
+            isLocked = FileManager.default.fileExists(atPath: store.url.path)
+            loadProblem = isLocked
+                ? "기존 할 일 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"
+                : "할 일 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+        }
+    }
+
+    func dismissLoadProblem() { loadProblem = nil }
+
+    func save() {
+        if isLocked, FileManager.default.fileExists(atPath: store.url.path) {
+            guard let loaded = store.load() else {
+                isUnsaved = true
+                return
+            }
+            // 파일을 못 읽는 동안 추가한 항목과 합친다. 이전 상태로 되돌리면 파일 내용이 사라지므로 실행 취소는 비운다.
+            data = TaskData(checklist: data.checklist + loaded.checklist, deadlines: data.deadlines + loaded.deadlines)
+            undoStack = []
+        }
+        if isLocked { (isLocked, loadProblem) = (false, nil) }
+        do {
+            try store.save(data)
+            isUnsaved = false
+        } catch {
+            isUnsaved = true
+        }
+    }
+
+    // MARK: 편집
+
+    var undoLabel: String? { undoStack.last?.label }
+
+    func undo() {
+        guard let last = undoStack.popLast() else { return }
+        data = last.data
+        save()
+    }
+
+    private func change(_ label: String, _ body: (inout TaskData) -> Void) {
+        var new = data
+        body(&new)
+        guard new != data else { return }
+        undoStack.append((label, data))
+        if undoStack.count > 20 { undoStack.removeFirst() }
+        data = new
+        save()
+    }
+
+    /// 새 항목이면 추가하고, 있던 항목이면 고친다. 제목이 비었거나 데드라인에 날짜가 없으면 `false`.
+    @discardableResult
+    func commit(_ draft: TaskEntry, in section: TaskSection) -> Bool {
+        var entry = draft
+        entry.title = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.project = entry.project.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !entry.title.isEmpty, section == .checklist || entry.due != nil else { return false }
+        if let index = data[section].firstIndex(where: { $0.id == entry.id }) {
+            change("수정") { $0[section][index] = entry }
+        } else {
+            change("추가") { $0[section].insert(entry, at: 0) }
+        }
+        return true
+    }
+
+    func setCompleted(_ entry: TaskEntry, _ completed: Bool, in section: TaskSection) {
+        guard let index = data[section].firstIndex(where: { $0.id == entry.id }) else { return }
+        change(completed ? "완료" : "완료 취소") { $0[section][index].completedAt = completed ? clock() : nil }
+    }
+
+    func delete(_ entry: TaskEntry, in section: TaskSection) {
+        change("삭제") { $0[section].removeAll { $0.id == entry.id } }
+    }
+
+    func clearCompleted(in section: TaskSection) {
+        change("완료 항목 비우기") { $0[section].removeAll(where: \.isCompleted) }
+    }
+
+    func active(in section: TaskSection) -> [TaskEntry] {
+        let entries = data[section].filter { !$0.isCompleted }
+        return section == .checklist ? entries : Self.sortedByDate(entries)
+    }
+
+    func completed(in section: TaskSection) -> [TaskEntry] {
+        let entries = data[section].filter(\.isCompleted)
+        return section == .checklist
+            ? entries.sorted { $0.completedAt! > $1.completedAt! }
+            : Self.sortedByDate(entries)
+    }
+
+    private static func sortedByDate(_ entries: [TaskEntry]) -> [TaskEntry] {
+        entries.sorted {
+            guard let a = $0.due, let b = $1.due, a != b else { return $0.title < $1.title }
+            return a < b
+        }
+    }
+
+    // MARK: 미리 알림
+
+    /// 체크리스트 화면에 한 줄로 보여 줄 안내. 로컬 할 일은 이 상태와 관계없이 동작한다.
+    var reminderMessage: String? {
+        if let actionProblem { return actionProblem }
+        guard remindersEnabled else { return nil }
+        return switch reminderAccess {
+        case nil: nil
+        case .notDetermined: "미리 알림 권한이 필요합니다. MyNotch 설정의 할 일에서 요청해 주세요"
+        case .granted:
+            fetchFailed ? "미리 알림을 읽지 못했습니다"
+                : chosenLists.isDisjoint(with: reminderLists.map(\.id)) ? "MyNotch 설정의 할 일에서 표시할 미리 알림 목록을 골라 주세요"
+                : nil
+        case .restricted: "미리 알림 접근이 제한되어 로컬 할 일만 표시합니다"
+        case .denied, .writeOnly: "미리 알림 권한이 꺼져 있어 로컬 할 일만 표시합니다"
+        }
+    }
+
+    var canOpenReminderSettings: Bool {
+        remindersEnabled && [.denied, .restricted, .writeOnly].contains(reminderAccess)
+    }
+
+    /// 설정 화면의 토글. 권한은 여기와 `requestReminderAccess()`에서만 묻는다.
+    func setRemindersEnabled(_ enabled: Bool) {
+        remindersEnabled = enabled
+        defaults.set(enabled, forKey: "tasks.reminders")
+        actionProblem = nil
+        if enabled { requestReminderAccess() } else { clearReminders() }
+    }
+
+    func requestReminderAccess() {
+        guard isRunning, remindersEnabled, !isRequesting else { return }
+        isRequesting = true
+        Task {
+            var failed = false
+            if await source.access() == .notDetermined {
+                do { try await source.requestAccess() } catch { failed = true }
+            }
+            isRequesting = false
+            guard isRunning, remindersEnabled else { return }
+            actionProblem = failed ? "미리 알림 권한을 요청하지 못했습니다" : nil
+            refreshReminders()
+        }
+    }
+
+    func setList(_ listID: String, chosen: Bool) {
+        if chosen { chosenLists.insert(listID) } else { chosenLists.remove(listID) }
+        defaults.set(chosenLists.sorted(), forKey: "tasks.reminderLists")
+        refreshReminders()
+    }
+
+    private func clearReminders() {
+        refreshTask?.cancel()
+        reminderAccess = nil
+        reminderLists = []
+        reminders = []
+        fetchFailed = false
+        actionProblem = nil
+    }
+
+    private func refreshReminders() {
+        guard isRunning, remindersEnabled else { return }
+        refreshTask?.cancel()
+        refreshTask = Task { [source, chosenLists] in
+            let access = await source.access()
+            guard !Task.isCancelled else { return }
+            var snapshot = ReminderSnapshot()
+            var failed = false
+            if access == .granted {
+                do { snapshot = try await source.fetch(chosenLists) } catch { failed = true }
+            }
+            guard !Task.isCancelled else { return }
+            reminderAccess = access
+            fetchFailed = failed
+            // 완료 처리 실패의 원인이 권한이면 권한 안내를 보여 준다.
+            if access != .granted, access != .notDetermined { actionProblem = nil }
+            // 잠깐 읽지 못했을 때는 이전 목록을 그대로 둔다. 권한이 없어지면 비운다.
+            if failed { return }
+            reminderLists = snapshot.lists
+            reminders = snapshot.reminders.sorted {
+                (dueDay($0) ?? .distantFuture, $0.title) < (dueDay($1) ?? .distantFuture, $1.title)
+            }
+        }
+    }
+
+    func dueDay(_ reminder: ReminderItem) -> CalendarDay? {
+        reminder.due.flatMap { CalendarDay(due: $0, in: timeZone()) }
+    }
+
+    func complete(_ reminder: ReminderItem) {
+        guard completing.insert(reminder.id).inserted else { return }
+        Task {
+            do {
+                try await source.complete(reminder.id)
+                reminders.removeAll { $0.id == reminder.id }
+                actionProblem = nil
+            } catch {
+                actionProblem = "‘\(reminder.title)’ 미리 알림을 완료로 바꾸지 못했습니다"
+            }
+            completing.remove(reminder.id)
+            refreshReminders()
+        }
+    }
+
+    func openPrivacySettings() {
+        actionProblem = open(PrivacyPane.reminders.url) ? nil : "시스템 설정을 열지 못했습니다"
+    }
+}
+
+private extension CalendarDay {
+    static let distantFuture = CalendarDay(year: 9999, month: 12, day: 31)
+}
