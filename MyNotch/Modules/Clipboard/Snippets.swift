@@ -70,35 +70,52 @@ struct SnippetEditor: View {
     @Binding var draft: Snippet
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             HStack(spacing: 8) {
-                TextField("이름 (비우면 내용 앞부분)", text: $draft.name)
-                TextField("그룹 (선택)", text: $draft.group).frame(width: 150)
-                Menu("그룹 선택", systemImage: "folder") {
-                    ForEach(store.groups.map(\.name).filter { !$0.isEmpty }, id: \.self) { group in
-                        Button(group) { draft.group = group }
+                TextField("이름", text: $draft.name, prompt: prompt("이름 (비우면 내용 앞부분)")).notchField()
+                TextField("그룹", text: $draft.group, prompt: prompt("그룹 (선택)")).notchField().frame(width: 130)
+                if store.groups.contains(where: { !$0.name.isEmpty }) {
+                    Menu {
+                        ForEach(store.groups.map(\.name).filter { !$0.isEmpty }, id: \.self) { group in
+                            Button(group) { draft.group = group }
+                        }
+                    } label: {
+                        Image(systemName: "folder")
                     }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(IconButtonStyle())
+                    .fixedSize()
+                    .help("있는 그룹에서 고르기")
+                    .accessibilityLabel("그룹 선택")
                 }
-                .labelStyle(.iconOnly)
-                .fixedSize()
-                .disabled(store.groups.allSatisfy(\.name.isEmpty))
-            }
-            .textFieldStyle(.roundedBorder)
-            TextEditor(text: $draft.text)
-                .font(.body)
-                .scrollContentBackground(.hidden)
-                .padding(4)
-                .background(.white.opacity(0.1), in: .rect(cornerRadius: 6))
-                .accessibilityLabel("스니펫 내용")
-            HStack {
-                Spacer()
-                Button("취소") { store.draft = nil }
+                Button("취소") { store.draft = nil }.buttonStyle(PillButtonStyle())
                 Button("저장") { store.saveDraft() }
+                    .buttonStyle(PillButtonStyle(prominent: true))
                     .disabled(!draft.text.contains { !$0.isWhitespace })
             }
+            TextEditor(text: $draft.text)
+                .font(.system(size: 13.5))
+                .lineSpacing(3)
+                .scrollContentBackground(.hidden)
+                .padding(10)
+                .overlay(alignment: .topLeading) {
+                    if draft.text.isEmpty {
+                        Text("자주 쓰는 문구를 입력하세요")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(Theme.tertiary)
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 10)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .card()
+                .accessibilityLabel("스니펫 내용")
         }
-        .controlSize(.small)
     }
+
+    private func prompt(_ text: String) -> Text { Text(verbatim: text).foregroundStyle(Theme.secondary) }
 }
 
 struct SnippetRow: View {
@@ -107,36 +124,29 @@ struct SnippetRow: View {
     @State private var confirmsDelete = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button { Task { await module.copy(snippet) } } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: module.copiedID == snippet.id ? "checkmark" : "star")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
-                    Text(verbatim: snippet.name).layoutPriority(1)
-                    Text(verbatim: snippet.text.oneLine).font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .lineLimit(1)
-                .frame(height: 24)
-                .contentShape(.rect)
+        if confirmsDelete {
+            HStack(spacing: 8) {
+                Text(verbatim: "'\(snippet.name)' 스니펫을 삭제할까요?").font(.notchBody).lineLimit(1)
+                Spacer(minLength: 0)
+                Button("취소") { confirmsDelete = false }.buttonStyle(PillButtonStyle())
+                Button("삭제", role: .destructive) { module.snippets.delete(snippet) }.buttonStyle(PillButtonStyle(prominent: true))
             }
-            .accessibilityLabel(snippet.name)
-            .accessibilityValue(module.copiedID == snippet.id ? "복사됨" : "")
-            .accessibilityHint("누르면 복사합니다")
-
-            if confirmsDelete {
-                Group {
-                    Button("취소") { confirmsDelete = false }
-                    Button("삭제", role: .destructive) { module.snippets.delete(snippet) }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            } else {
-                RowIcon("편집", "pencil") { module.snippets.draft = snippet }
-                RowIcon("삭제", "xmark") { confirmsDelete = true }
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .frame(height: 38)
+            .background(Theme.surface, in: .rect(cornerRadius: 11, style: .continuous))
+        } else {
+            ClipRow(
+                symbol: "quote.opening", title: snippet.name, subtitle: snippet.text.oneLine, isCopied: module.copiedID == snippet.id,
+                actions: [
+                    ClipRowAction(label: "편집", symbol: "pencil") { module.snippets.draft = snippet },
+                    ClipRowAction(label: "삭제", symbol: "trash") { confirmsDelete = true },
+                ]
+            ) {
+                Task { await module.copy(snippet) }
+            } thumbnail: {
+                EmptyView()
             }
         }
-        .buttonStyle(.plain)
     }
 }

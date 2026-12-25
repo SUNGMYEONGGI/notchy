@@ -34,34 +34,38 @@ MVP 약 7주(56~84시간), 전체 핵심 확장 약 22주(176~264시간) 계획.
 - [x] S0-06: 저장소 생성, 테스트 타깃, README, PRD 및 계획 추가.
 
 ### Sprint 1 — Core (2~3주)
-- [ ] S1-01 CORE-01: ScreenGeometryService 및 NSPanel 배치.
-- [ ] S1-02 CORE-02: NotchStateMachine, hover debounce, Escape, 포커스 정책.
-- [ ] S1-03 CORE-03: ModuleRegistry, 모듈 활성화 및 정렬 저장.
-- [ ] S1-04 CORE-05: EventBus 및 우선순위/만료 정책.
-- [ ] S1-05 CORE-04: 설정 창, 메뉴바, 종료 및 로그인 옵션.
+- [ ] S1-01 CORE-01: ScreenGeometryService 및 NSPanel 배치. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S1-02 CORE-02: NotchStateMachine, hover debounce, Escape, 포커스 정책. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S1-03 CORE-03: ModuleRegistry, 모듈 활성화 및 정렬 저장. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S1-04 CORE-05: EventBus 및 우선순위/만료 정책. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S1-05 CORE-04: 설정 창, 메뉴바, 종료 및 로그인 옵션. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
 - [ ] S1-06: 화면 변경·전체화면·절전 복귀 smoke test.
 
 ### Sprint 2 — Daily utilities (4~5주)
-- [ ] S2-01 FILE-01: 파일 드롭, Shelf 저장, Finder 열기, 드래그 아웃.
-- [ ] S2-02 CLIP-01: NSPasteboard changeCount 기반 기록, 검색 및 복사.
-- [ ] S2-03 CLIP-03: 보존 기간, 최대 개수, 제외 앱, 기록 중지, 삭제.
-- [ ] S2-04 SYS-01: 전원 상태 이벤트 및 배터리 위젯.
-- [ ] S2-05: 파일 유실·중복·권한 오류·대용량 입력 테스트.
+- [ ] S2-01 FILE-01: 파일 드롭, Shelf 저장, Finder 열기, 드래그 아웃. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S2-02 CLIP-01: NSPasteboard changeCount 기반 기록, 검색 및 복사. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S2-03 CLIP-03: 보존 기간, 최대 개수, 제외 앱, 기록 중지, 삭제. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S2-04 SYS-01: 전원 상태 이벤트 및 배터리 위젯. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S2-05: 파일 유실·중복·권한 오류·대용량 입력 테스트. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
 
 ### Sprint 3 — MVP (6~7주)
-- [ ] S3-01 MED-01: 검증된 플레이어 adapter 및 재생 제어.
-- [ ] S3-02 PROD-01: 타이머 상태 모델, 알림, 절전 복귀 보정.
-- [ ] S3-03 PROD-02: Quick Notes CRUD 및 검색.
-- [ ] S3-04: P0 모듈 간 우선순위 충돌 테스트.
+- [ ] S3-01 MED-01: 검증된 플레이어 adapter 및 재생 제어. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S3-02 PROD-01: 타이머 상태 모델, 알림, 절전 복귀 보정. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S3-03 PROD-02: Quick Notes CRUD 및 검색. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] S3-04: P0 모듈 간 우선순위 충돌 테스트. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
 - [ ] S3-05: idle CPU/RSS 측정, 8시간 soak test, 재시작 및 데이터 검증.
 - [ ] S3-06: 로컬 Release 빌드 설치 및 7일 실사용 기록.
 
 ### Sprint 4 — Utility expansion (8~10주)
-- [ ] EventKit 캘린더 및 선택적 Reminders; 권한 거부 fallback.
-- [ ] PDFKit 병합/분할/회전/추출; 이미지 변환 및 Vision OCR.
-- [ ] UTType 기반 Smart Drop Zone; 출력 파일 충돌 및 취소 처리.
-- [ ] CoreAudio 장치 선택, 시스템 리소스, Keep Awake.
-- [ ] 데드라인, 스니펫, 테마; 전체화면/화면 공유 숨김 정책 검증.
+- [ ] EventKit 캘린더 및 선택적 Reminders; 권한 거부 fallback. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] PDFKit 병합/분할/회전/추출; 이미지 변환 및 Vision OCR. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] UTType 기반 Smart Drop Zone; 출력 파일 충돌 및 취소 처리. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] CoreAudio 장치 선택, 시스템 리소스, Keep Awake. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+- [ ] 데드라인, 스니펫, 테마; 전체화면/화면 공유 숨김 정책 검증. _(구현 및 자동 테스트 완료, 실사용 확인 전)_
+
+### 추가 요청 (2026-12-25)
+- [ ] 노치 화면 디자인 개편([ADR-005](ADR/ADR-005-design.md)).
+- [ ] 홈 탭: 음악, 타이머, 일정, 할 일, 시스템 요약 카드.
 
 ### Sprint 5 — Workspace (11~13주)
 - [ ] WorkspaceProfile CRUD 및 앱·URL·폴더 실행.
@@ -125,7 +129,8 @@ Core와 Storage가 안정되기 전에는 대규모 기능 확장을 시작하�
 
 ## 6. 저장소 및 개발 운영
 
-- main: 항상 실행 가능한 버전. feature/<module>-<task> 단위 작업 후 병합.
+- main: 실사용까지 확인한 버전. develop에서만 병합.
+- develop: 다음 버전을 모으는 브랜치. feature/<module>-<task> 단위 작업 후 PR로 병합.
 - 커밋 예시: feat(core): implement notch state machine.
 - 태그: v0.1.0, v0.2.0, v0.3.0-mvp, v1.0.0.
 - DerivedData, 빌드 산출물, 사용자 DB, 클립보드 기록, 토큰 및 개인 경로 설정은 Git 제외.

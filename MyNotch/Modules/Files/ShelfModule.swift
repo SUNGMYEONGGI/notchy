@@ -8,6 +8,8 @@ nonisolated struct ShelfItem: Codable, Identifiable, Equatable, Sendable {
     /// 마지막으로 확인한 위치.
     private(set) var path: String
     private(set) var isMissing = false
+    /// `PDF · 2.4MB`처럼 종류와 크기를 적은 글. 디스크를 읽은 뒤에만 있고 저장하지 않는다.
+    private(set) var detail = ""
 
     private enum CodingKeys: CodingKey { case id, bookmark, path }
 
@@ -17,6 +19,7 @@ nonisolated struct ShelfItem: Codable, Identifiable, Equatable, Sendable {
         id = UUID()
         self.bookmark = bookmark
         self.path = path
+        detail = url.shelfDetail
     }
 
     /// 힌트를 생략하면 폴더인지 알아내려고 디스크를 읽는다.
@@ -40,12 +43,20 @@ nonisolated struct ShelfItem: Codable, Identifiable, Equatable, Sendable {
         if isStale || path != item.path, let fresh = try? url.bookmarkData() { item.bookmark = fresh }
         item.path = path
         item.isMissing = false
+        item.detail = url.shelfDetail
         return item
     }
 }
 
 private extension URL {
     nonisolated var canonicalPath: String? { try? resourceValues(forKeys: [.canonicalPathKey]).canonicalPath }
+
+    nonisolated var shelfDetail: String {
+        let values = try? resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+        let kind = !pathExtension.isEmpty ? pathExtension.uppercased() : values?.isDirectory == true ? "폴더" : "파일"
+        guard let size = values?.fileSize else { return kind }
+        return "\(kind) · \(size.formatted(.byteCount(style: .file, spellsOutZero: false)))"
+    }
 }
 
 /// 놓은 파일의 목록. 원본은 복사하거나 옮기거나 지우지 않는다.
@@ -63,12 +74,15 @@ final class ShelfModule: FileDropModule {
     private(set) var items: [ShelfItem] = []
     private(set) var selection: Set<UUID> = []
     private(set) var message: String?
+    /// 저장된 목록이 있지만 권한이나 디스크 문제로 읽지 못한 상태. 덮어쓰지 않도록 읽을 때까지 목록을 바꾸지 않는다.
+    private(set) var isUnreadable = false
     var isShowingTools = false
 
     @ObservationIgnored let tools: Tools?
     @ObservationIgnored private let store: JSONStore<[ShelfItem]>
     @ObservationIgnored private let openFile: (URL) async throws -> Void
     @ObservationIgnored private let revealFiles: ([URL]) -> Void
+    @ObservationIgnored private let copyFiles: ([URL]) -> Bool
     /// 연결이 끊긴 네트워크 볼륨에서는 오래 막힐 수 있어 전용 큐를 쓴다.
     @ObservationIgnored private let queue = DispatchQueue(label: "MyNotch.Shelf", qos: .userInitiated)
     @ObservationIgnored private var isLoaded = false
@@ -78,11 +92,16 @@ final class ShelfModule: FileDropModule {
         directory: URL = .myNotchData,
         open: @escaping (URL) async throws -> Void = { _ = try await NSWorkspace.shared.open($0, configuration: .init()) },
         reveal: @escaping ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) },
+        copy: @escaping ([URL]) -> Bool = {
+            NSPasteboard.general.clearContents()
+            return NSPasteboard.general.writeObjects($0 as [NSURL])
+        },
         tools: Tools? = nil
     ) {
         store = JSONStore("shelf", directory: directory)
         openFile = open
         revealFiles = reveal
+        copyFiles = copy
         self.tools = tools
     }
 
@@ -113,6 +132,10 @@ final class ShelfModule: FileDropModule {
     /// 원본의 현재 위치를 다시 확인하고, `urls`를 목록 끝에 더한다.
     func refresh(adding urls: [URL] = [], selectsNew: Bool = false) {
         load()
+        guard !isUnreadable else {
+            if !urls.isEmpty { message = "저장된 목록을 읽을 수 없어 \(urls.count)개를 추가하지 않았습니다" }
+            return
+        }
         let known = items
         guard !(known.isEmpty && urls.isEmpty) else { return }
         queue.async {
@@ -169,6 +192,10 @@ final class ShelfModule: FileDropModule {
         anchor = id
     }
 
+    func selectAll() { selection = Set(items.map(\.id)) }
+
+    func deselect() { selection = [] }
+
     /// 여러 PDF를 합치는 순서를 바꿀 때 쓴다.
     func moveSelectionUp() {
         var next = items
@@ -216,17 +243,35 @@ final class ShelfModule: FileDropModule {
         revealFiles(urls)
     }
 
+    func copy(_ urls: [URL]) {
+        message = copyFiles(urls) ? "\(urls.count)개를 복사했습니다" : "복사하지 못했습니다"
+    }
+
     // MARK: 저장
 
     private func load() {
         guard !isLoaded else { return }
+        let hadFile = storeExists
+        let saved = store.load()
+        // 깨진 파일은 `load()`가 옆으로 옮긴다. 그대로 남아 있다면 읽지 못한 것이다.
+        guard saved != nil || !storeExists else {
+            isUnreadable = true
+            return
+        }
+        if isUnreadable { message = nil }
+        isUnreadable = false
         isLoaded = true
-        let hadFile = FileManager.default.fileExists(atPath: store.url.path)
-        if let saved = store.load() {
+        if let saved {
             items = saved
         } else if hadFile {
             message = "저장된 목록을 읽지 못했습니다. 이전 목록은 따로 보관했습니다"
         }
+    }
+
+    /// 폴더를 열 권한이 없어 확인할 수 없을 때도 있다고 본다.
+    private var storeExists: Bool {
+        var info = stat()
+        return lstat(store.url.path, &info) == 0 || ![ENOENT, ENOTDIR].contains(errno)
     }
 
     private func setItems(_ next: [ShelfItem]) {

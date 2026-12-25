@@ -12,6 +12,9 @@ nonisolated final class MemoryDefaults: UserDefaults {
     convenience init() { self.init(suiteName: "MyNotch-memory-\(UUID().uuidString)")! }
 
     override func object(forKey key: String) -> Any? { values[key] }
+    override func string(forKey key: String) -> String? { values[key] as? String }
+    override func double(forKey key: String) -> Double { values[key] as? Double ?? 0 }
+    override func set(_ value: Double, forKey key: String) { values[key] = value }
     override func integer(forKey key: String) -> Int { values[key] as? Int ?? 0 }
     override func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
     override func stringArray(forKey key: String) -> [String]? { values[key] as? [String] }
@@ -97,6 +100,13 @@ struct MeetingLinkTests {
         #expect(MeetingLink.find(url: nil, texts: [text])?.absoluteString == expected)
     }
 
+    @Test func placeLeavesOutLinks() {
+        #expect(MeetingLink.place("본관 3층\nhttps://zoom.us/j/1") == "본관 3층")
+        #expect(MeetingLink.place("https://zoom.us/j/1") == nil)
+        #expect(MeetingLink.place(" ") == nil)
+        #expect(MeetingLink.place(nil) == nil)
+    }
+
     @Test func prefersURLThenLocationThenNotes() {
         let texts = ["https://zoom.us/j/2", "https://zoom.us/j/3"]
         #expect(MeetingLink.find(url: URL(string: "https://zoom.us/j/1"), texts: texts)?.path() == "/j/1")
@@ -156,6 +166,8 @@ struct CalendarModuleTests {
         module.start()
         try await waitUntil { module.access == .notDetermined }
         system.post(name: .EKEventStoreChanged, object: nil)
+        try await Task.sleep(for: .milliseconds(50))
+        module.willShowHomeCard()
         try await Task.sleep(for: .milliseconds(50))
         #expect(fake.requests == 0)
         #expect(fake.fetches.isEmpty)
@@ -270,6 +282,23 @@ struct CalendarModuleTests {
         let restarted = makeModule()
         defer { restarted.stop() }
         #expect(restarted.hiddenCalendars == ["home"])
+    }
+
+    /// 이틀 이상 걸친 일정은 날마다 나오고, 자정에 끝난 일정은 다음 날에 나오지 않는다.
+    @Test func dayStripCoversEveryDayAnEventTouches() async throws {
+        setEvents(
+            event("끝남", at: -60), event("휴가", at: -9 * 60, length: 48 * 60, allDay: true),
+            event("자정까지", at: 14 * 60, length: 60), event("모레", at: 48 * 60, length: 0))
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.access == .granted }
+        #expect(module.dayStrip.map { $0.events.map(\.title) } == [["휴가", "자정까지"], ["휴가"], ["모레"], []])
+    }
+
+    @Test func spans() {
+        #expect([0, 60, 61, 3600, 4800, 86_400, 97_200].map(CalendarModule.span)
+            == ["1분", "1분", "2분", "1시간", "1시간 20분", "1일", "1일 3시간"])
     }
 
     @Test func dayChangeMovesTheWindow() async throws {

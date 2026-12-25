@@ -12,6 +12,9 @@ nonisolated final class FakeSpotify: Sendable {
         /// 이벤트 이름(명령은 이벤트 ID, 읽기는 속성 코드)별로 응답에 넣을 오류 번호.
         var replyErrors: [String: Int32] = [:]
         var thrownError: Int?
+        /// 속성 코드별 값.
+        var texts = ["pnam": "곡", "pArt": "가수", "pAlb": "앨범", "aUrl": "https://i.scdn.co/image/a"]
+        var numbers = ["pDur": 200_000.0, "pPos": 10]
         var asked: [Bool] = []
         var events: [String] = []
         var ranOnMainThread = false
@@ -43,10 +46,10 @@ nonisolated final class FakeSpotify: Sendable {
         let object = event.paramDescriptor(forKeyword: keyDirectObject)
         let code = object?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue ?? event.eventID
         let name = String(decoding: withUnsafeBytes(of: code.bigEndian, Array.init), as: UTF8.self)
-        let (error, thrown, playerState) = state.withLock {
+        let (error, thrown, playerState, text, number) = state.withLock {
             $0.events.append(name)
             if Thread.isMainThread { $0.ranOnMainThread = true }
-            return ($0.replyErrors[name], $0.thrownError, $0.playerState)
+            return ($0.replyErrors[name], $0.thrownError, $0.playerState, $0.texts[name], $0.numbers[name])
         }
         if let thrown { throw NSError(domain: NSOSStatusErrorDomain, code: thrown) }
 
@@ -57,13 +60,14 @@ nonisolated final class FakeSpotify: Sendable {
             reply.setParam(.init(int32: error), forKeyword: keyErrorNumber)
             return reply
         }
-        // 곡 정보는 반드시 `current track`을 거쳐 읽어야 한다.
+        // 곡 정보는 반드시 `current track`을 거쳐, 재생 위치는 앱에서 바로 읽어야 한다.
         let container = object?.forKeyword(AEKeyword(keyAEContainer))?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue
         switch name {
         case "pPlS": reply.setParam(.init(enumCode: fourCharCode(playerState)), forKeyword: keyDirectObject)
-        case "pnam" where container == fourCharCode("pTrk"): reply.setParam(.init(string: "곡"), forKeyword: keyDirectObject)
-        case "pArt" where container == fourCharCode("pTrk"): reply.setParam(.init(string: "가수"), forKeyword: keyDirectObject)
-        default: break
+        case _ where (name == "pPos") == (container == fourCharCode("pTrk")): break
+        default:
+            if let text { reply.setParam(.init(string: text), forKeyword: keyDirectObject) }
+            if let number { reply.setParam(.init(double: number), forKeyword: keyDirectObject) }
         }
         return reply
     }
@@ -186,15 +190,15 @@ struct SpotifyTests {
         for (command, code) in [(player.playPause, "PlPs"), (player.next, "Next"), (player.previous, "Prev")] {
             spotify.state.withLock { $0.events = [] }
             command()
-            try await waitUntil { spotify.events.count == 4 }
-            #expect(spotify.events == [code, "pPlS", "pnam", "pArt"])
+            try await waitUntil { spotify.events.count == 8 }
+            #expect(spotify.events == [code, "pPlS", "pnam", "pArt", "pAlb", "aUrl", "pDur", "pPos"])
         }
         try await waitUntil { player.status == playing }
         #expect(spotify.asked == [true, true, true])
     }
 
     @Test func moduleAsksOnlyWhenOpenedAndStopsCompletely() async throws {
-        let module = MediaModule(transport: spotify.transport)
+        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults())
         defer { module.stop() }
         #expect(spotify.asked.isEmpty)
         module.start()
@@ -221,10 +225,189 @@ struct SpotifyTests {
         try await Task.sleep(for: .milliseconds(100))
         #expect(spotify.asked.count == 4)
         #expect(module.player.status == .unknown)
+        #expect(module.player.details == nil)
+    }
+
+    @Test func readsDetailsAndAdvancesThemWithoutAskingAgain() async throws {
+        player.refresh(askUser: false)
+        try await waitUntil { player.details != nil }
+        let details = try #require(player.details)
+        #expect(details.album == "앨범")
+        #expect(details.artworkURL == URL(string: "https://i.scdn.co/image/a"))
+        #expect(details.duration == 200)
+        #expect(details.position == 10)
+        #expect(abs(details.readAt.timeIntervalSinceNow) < 5)
+
+        #expect(details.elapsed(at: details.readAt + 30, isPlaying: true) == 40)
+        #expect(details.elapsed(at: details.readAt + 30, isPlaying: false) == 10)
+        #expect(details.elapsed(at: details.readAt + 999, isPlaying: true) == 200)
+        let count = spotify.events.count
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(spotify.events.count == count, "상태가 바뀌지 않으면 다시 묻지 않음")
+    }
+
+    @Test func homeCardNeverAsksForPermission() async throws {
+        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults())
+        module.willShowHomeCard()
+        try await waitUntil { module.player.status == playing }
+        #expect(spotify.asked == [false])
+        #expect(module.homeCard != nil)
+    }
+
+    @Test func missingDetailsKeepTheTrack() async throws {
+        spotify.state.withLock {
+            $0.texts["pAlb"] = nil
+            $0.replyErrors["aUrl"] = -1728
+            $0.numbers = ["pDur": 0, "pPos": .nan]
+        }
+        player.refresh(askUser: false)
+        try await waitUntil { player.details != nil }
+        #expect(player.status == playing)
+        let details = try #require(player.details)
+        #expect(details.album.isEmpty)
+        #expect(details.artworkURL == nil)
+        #expect(details.elapsed(at: .now, isPlaying: true) == nil)
+
+        spotify.state.withLock { $0.playerState = "kPSS" }
+        player.refresh(askUser: false)
+        try await waitUntil { player.status == .stopped }
+        #expect(player.details == nil)
+    }
+
+    @Test func playbackTimeFormat() {
+        #expect(TimeInterval(0).playbackTime == "0:00")
+        #expect(TimeInterval(185.9).playbackTime == "3:05")
+        #expect(TimeInterval(3785).playbackTime == "1:03:05")
     }
 
     /// AppDelegate는 이 변수로 테스트 호스트를 구분해 실제 Spotify 연결을 건너뛴다.
     @Test func testHostSetsXCTestEnvironment() {
         #expect(ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil)
+    }
+}
+
+/// 네트워크 대신 응답한다. 주소의 마지막 부분으로 응답을 고른다.
+nonisolated final class FakeImageServer: URLProtocol {
+    static let requests = Mutex<[URLRequest]>([])
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        Self.requests.withLock { $0.append(request) }
+        func respond(_ status: Int, _ headers: [String: String] = [:]) -> HTTPURLResponse {
+            HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)!
+        }
+        switch url.lastPathComponent {
+        case "redirect":
+            let next = URLRequest(url: URL(string: "https://example.com/ok")!)
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: respond(302, ["Location": "https://example.com/ok"]))
+        case "missing": client?.urlProtocol(self, didReceive: respond(404), cacheStoragePolicy: .notAllowed)
+        default: client?.urlProtocol(self, didReceive: respond(200, ["Set-Cookie": "a=b"]), cacheStoragePolicy: .notAllowed)
+        }
+        let body = switch url.lastPathComponent {
+        case "large": Data(count: ArtworkDownload.maxBytes + 1)
+        case "text": Data("그림이 아님".utf8)
+        default: Self.png(side: 900)
+        }
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    static func image(side: Int) -> CGImage {
+        CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+    }
+
+    private static func png(side: Int) -> Data {
+        NSBitmapImageRep(cgImage: image(side: side)).representation(using: .png, properties: [:])!
+    }
+}
+
+@Suite(.serialized)
+struct ArtworkTests {
+    let defaults = MemoryDefaults()
+    let cover = URL(string: "https://i.scdn.co/image/a")!
+
+    @Test func onlySpotifyImageServerOverHTTPSIsAllowed() {
+        #expect(ArtworkDownload.isAllowed(cover))
+        for address in [
+            "http://i.scdn.co/image/a", "https://example.com/a", "https://i.scdn.co.example.com/a", "https://x.i.scdn.co/a",
+            "https://i.scdn.co@example.com/a", "https://user@i.scdn.co/a", "https://i.scdn.co:8443/a", "file:///etc/hosts", "spotify:image:a",
+        ] { #expect(!ArtworkDownload.isAllowed(URL(string: address)!), "\(address)") }
+    }
+
+    @Test func offByDefaultAndNothingIsFetched() async {
+        let fetched = Mutex(0)
+        let store = ArtworkStore(defaults: defaults) { _ in
+            fetched.withLock { $0 += 1 }
+            return FakeImageServer.image(side: 1)
+        }
+        #expect(!store.isEnabled)
+        await store.load(cover)
+        #expect(fetched.withLock { $0 } == 0)
+
+        store.isEnabled = true
+        await store.load(cover)
+        await store.load(cover)
+        await store.load(URL(string: "https://example.com/a"))
+        await store.load(nil)
+        #expect(fetched.withLock { $0 } == 1, "같은 커버는 다시 받지 않고, 다른 서버에는 요청하지 않음")
+        #expect(store.image(for: cover) != nil)
+        #expect(ArtworkStore(defaults: defaults, fetch: { _ in throw URLError(.unknown) }).isEnabled)
+
+        store.isEnabled = false
+        #expect(store.image(for: cover) == nil)
+    }
+
+    @Test func keepsOnlyRecentCoversAndSurvivesFailure() async {
+        let store = ArtworkStore(defaults: defaults) {
+            guard $0.lastPathComponent != "bad" else { throw URLError(.timedOut) }
+            return FakeImageServer.image(side: 1)
+        }
+        store.isEnabled = true
+        let urls = (0..<9).map { cover.appending(path: "\($0)") }
+        for url in urls { await store.load(url) }
+        #expect(store.image(for: urls[0]) == nil)
+        #expect(store.image(for: urls[8]) != nil)
+        await store.load(cover.appending(path: "bad"))
+        #expect(store.image(for: cover.appending(path: "bad")) == nil)
+        #expect(store.image(for: urls[8]) != nil)
+    }
+
+    @Test func turningOffDuringDownloadDropsTheResult() async throws {
+        let gate = AsyncStream.makeStream(of: Void.self)
+        let store = ArtworkStore(defaults: defaults) { _ in
+            for await _ in gate.stream { break }
+            return FakeImageServer.image(side: 1)
+        }
+        store.isEnabled = true
+        let task = Task { await store.load(cover) }
+        try await Task.sleep(for: .milliseconds(30))
+        store.isEnabled = false
+        gate.continuation.yield()
+        await task.value
+        #expect(store.image(for: cover) == nil)
+    }
+
+    @Test func downloadIsLimited() async throws {
+        let session = ArtworkDownload.makeSession(protocolClasses: [FakeImageServer.self])
+        defer { session.invalidateAndCancel() }
+        #expect(session.configuration.httpCookieStorage == nil)
+        #expect(session.configuration.urlCache == nil)
+        FakeImageServer.requests.withLock { $0 = [] }
+        let image = try await ArtworkDownload.image(from: cover, session: session)
+        #expect(image.width == 640, "화면에 필요한 크기로만 풂")
+        for name in ["redirect", "missing", "large", "text"] {
+            await #expect(throws: URLError.self, "\(name)") {
+                try await ArtworkDownload.image(from: cover.appending(path: name), session: session)
+            }
+        }
+        let requests = FakeImageServer.requests.withLock { $0 }
+        #expect(requests.count == 5)
+        #expect(requests.allSatisfy { $0.url?.host() == "i.scdn.co" && $0.value(forHTTPHeaderField: "Cookie") == nil })
     }
 }

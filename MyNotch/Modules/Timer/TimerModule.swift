@@ -88,6 +88,8 @@ final class TimerModule: NotchModule {
     private(set) var remaining = 0
     private(set) var notificationsUnavailable = false
     private(set) var storageProblem: String?
+    /// 시작 화면에서 고른 종류. 노치를 닫았다 열어도 유지한다.
+    var showsPomodoro = false
     private var saved = Saved()
 
     @ObservationIgnored private let store: JSONStore<Saved>
@@ -128,6 +130,9 @@ final class TimerModule: NotchModule {
         }
     }
 
+    /// 지금 단계가 끝나면 이어질 단계.
+    var nextSession: TimerSession? { session.flatMap { next(after: $0, startNow: false) } }
+
     var isRunning: Bool {
         if case .running = session?.progress { true } else { false }
     }
@@ -140,6 +145,7 @@ final class TimerModule: NotchModule {
     }
 
     var expandedView: AnyView { AnyView(TimerView(module: self)) }
+    var homeCard: AnyView? { AnyView(TimerHomeCard(module: self)) }
     var settingsView: AnyView? { AnyView(TimerSettingsView(module: self)) }
 
     func start() {
@@ -149,6 +155,7 @@ final class TimerModule: NotchModule {
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenIsAsleep = false; $0.check() }
         observe(.default, .NSSystemClockDidChange) { $0.check() }
         load()
+        if let phase = session?.phase ?? lastFinish?.phase { showsPomodoro = phase != .countdown }
         check()
     }
 
@@ -160,6 +167,9 @@ final class TimerModule: NotchModule {
         screenIsAsleep = false
     }
 
+    /// 남은 시간은 실행 중에 늘 맞춰져 있어 새로 읽을 것이 없다.
+    func willShowHomeCard() {}
+
     // MARK: 사용자 동작
 
     func startCountdown(minutes: Int) {
@@ -167,7 +177,10 @@ final class TimerModule: NotchModule {
         begin(.countdown, minutes: minutes)
     }
 
-    func startPomodoro() { begin(.focus, minutes: pomodoro.focusMinutes) }
+    func startPomodoro() {
+        showsPomodoro = true
+        begin(.focus, minutes: pomodoro.focusMinutes)
+    }
 
     func pause() {
         check()
@@ -340,8 +353,11 @@ final class TimerModule: NotchModule {
             : duration.formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2)))
     }
 
-    /// 오늘이 아니면 날짜도 붙인다.
+    /// 오늘이 아니면 날짜도 붙인다. 타이머는 길어야 하루라 끝나는 때는 늘 오늘 아니면 내일이다.
     static func format(_ date: Date, now: Date) -> String {
-        date.formatted(date: Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .abbreviated, time: .shortened)
+        let calendar = Calendar.current, time = date.formatted(date: .omitted, time: .shortened)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        let isTomorrow = calendar.date(byAdding: .day, value: 1, to: now).map { calendar.isDate(date, inSameDayAs: $0) } ?? false
+        return isTomorrow ? "내일 \(time)" : date.formatted(date: .abbreviated, time: .shortened)
     }
 }

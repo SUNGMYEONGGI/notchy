@@ -540,7 +540,11 @@ final class PanelTests {
         panel.sendEvent(try mouse(.leftMouseDown, at: CGPoint(x: 5, y: 5)))
         panel.orderOut(nil)
         #expect(controller.state == .pinned)
+        // 닫기 대기가 시작된 뒤 패널 바깥에서 놓으면 exit가 함께 온다.
+        try await Task.sleep(for: .milliseconds(150))
+        environment.pointer = .zero
         environment.isMouseDown = false
+        controller.pointerExited()
         try await waitUntil { controller.state == .idle }
     }
 
@@ -609,9 +613,8 @@ final class PanelTests {
 
     /// 모듈 화면 좌표(좌상단 원점)를 창 좌표(좌하단 원점)로 바꾼다.
     private func window(_ position: CGPoint) -> CGPoint {
-        CGPoint(
-            x: (panel.frame.width - NotchLayout.moduleContentSize.width) / 2 + position.x,
-            y: panel.frame.height - geometry.idleFrame.height - NotchView.tabBarHeight - position.y)
+        let content = NotchLayout.content(in: panel.frame.size, notchHeight: geometry.idleFrame.height)
+        return CGPoint(x: content.minX + position.x, y: panel.frame.height - content.minY - position.y)
     }
 
     private func click(_ location: CGPoint) throws {

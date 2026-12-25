@@ -57,7 +57,7 @@ struct FilesToolsTests {
     }
 
     private func run(_ operation: FileOperation, _ urls: [URL]) async throws -> [URL] {
-        try await operation.run(on: urls, fallback: downloads.url, progress: { _ in })
+        try await operation.run(on: urls, fallback: downloads.url, progress: { _ in }).results
     }
 
     private func failure(_ operation: FileOperation, _ urls: [URL]) async throws -> String {
@@ -111,6 +111,72 @@ struct FilesToolsTests {
         #expect(downloads.names.isEmpty)
     }
 
+    /// 링크와 목차가 가리키는 쪽을 너비로 읽는다. 쪽이 없으면 0.
+    private func targets(_ url: URL) throws -> (links: [Int], outline: [String]) {
+        let document = try #require(PDFDocument(url: url))
+        func width(_ destination: PDFDestination?) -> Int { Int(destination?.page?.bounds(for: .mediaBox).width ?? 0) }
+        func entries(_ outline: PDFOutline) -> [String] {
+            (0..<outline.numberOfChildren).flatMap { index -> [String] in
+                let child = outline.child(at: index)!
+                return ["\(child.label ?? "") \(width(child.destination))"] + entries(child)
+            }
+        }
+        let links = (0..<document.pageCount).flatMap { document.page(at: $0)!.annotations }.filter { $0.type == "Link" && $0.url == nil }
+        return (links.map { width($0.destination) }, document.outlineRoot.map(entries) ?? [])
+    }
+
+    /// 첫 쪽에 둘째 쪽과 넷째 쪽으로 가는 링크와 웹 링크가 있고, 목차가 두 단계인 네 쪽짜리 PDF.
+    private func linkedPDF(_ name: String, width: Int) throws -> URL {
+        let document = PDFDocument()
+        let pages = (0..<4).map { index in
+            let page = PDFPage()
+            page.setBounds(CGRect(x: 0, y: 0, width: width + index, height: 50), for: .mediaBox)
+            document.insert(page, at: index)
+            return page
+        }
+        func destination(_ index: Int) -> PDFDestination { PDFDestination(page: pages[index], at: CGPoint(x: 5, y: 40)) }
+        let actions = [PDFActionGoTo(destination: destination(1)), PDFActionGoTo(destination: destination(3)),
+                       PDFActionURL(url: URL(string: "https://example.com")!)]
+        for (index, action) in actions.enumerated() {
+            let link = PDFAnnotation(bounds: CGRect(x: index * 20, y: 0, width: 10, height: 10), forType: .link, withProperties: nil)
+            link.action = action
+            pages[0].addAnnotation(link)
+        }
+        func entry(_ label: String, _ index: Int) -> PDFOutline {
+            let entry = PDFOutline()
+            entry.label = label
+            entry.destination = destination(index)
+            return entry
+        }
+        let root = PDFOutline(), chapter = entry("1장", 0)
+        chapter.insertChild(entry("1.1", 1), at: 0)
+        root.insertChild(chapter, at: 0)
+        root.insertChild(entry("2장", 3), at: 1)
+        document.outlineRoot = root
+        let url = folder.url.appending(path: name)
+        try #require(document.write(to: url))
+        return url
+    }
+
+    @Test func linksAndOutlinesFollowTheirPages() async throws {
+        let a = try linkedPDF("a.pdf", width: 101), b = try linkedPDF("b.pdf", width: 201)
+        #expect(try targets(a) == ([102, 104], ["1장 101", "1.1 102", "2장 104"]))
+        let merged = try targets(try await run(.mergePDF, [b, a])[0])
+        #expect(merged.links == [202, 204, 102, 104])
+        #expect(merged.outline == ["1장 201", "1.1 202", "2장 204", "1장 101", "1.1 102", "2장 104"])
+
+        // 순서를 바꾸고 둘째, 셋째 쪽을 뺀다. 빠진 쪽으로 가는 링크와 목차는 없어진다.
+        let extracted = try await run(.extractPDF("4, 1"), [a])[0]
+        #expect(try targets(extracted) == ([104], ["1장 101", "2장 104"]))
+        let web = try #require(PDFDocument(url: extracted)?.page(at: 1)).annotations.compactMap(\.url)
+        #expect(web == [URL(string: "https://example.com")!])
+
+        // 장 제목이 있던 쪽이 빠져도 남은 하위 항목은 그 아래에 그대로 둔다.
+        let parts = try await run(.splitPDF("1-2, 2-4"), [a])[0]
+        #expect(try targets(parts.appending(path: "a 1 (1-2쪽).pdf")) == ([102], ["1장 101", "1.1 102"]))
+        #expect(try targets(parts.appending(path: "a 2 (2-4쪽).pdf")) == ([], ["1장 0", "1.1 102", "2장 104"]))
+    }
+
     @Test func unusablePDFsAreExplained() async throws {
         let good = try pdf("good.pdf", pages: 2)
         let locked = try pdf("locked.pdf", pages: 1, options: [.userPasswordOption: "u", .ownerPasswordOption: "o"])
@@ -142,7 +208,7 @@ struct FilesToolsTests {
             Task { try await FileOperation.rotatePDF(90).run(on: [a], fallback: downloads, progress: { _ in }) }
         }
         var names = Set<String>()
-        for job in jobs { names.formUnion(try await job.value.map(\.lastPathComponent)) }
+        for job in jobs { names.formUnion(try await job.value.results.map(\.lastPathComponent)) }
         #expect(names.count == 12)
         #expect(folder.names.count == 13)
     }
@@ -159,6 +225,32 @@ struct FilesToolsTests {
         #expect(ToolOutput.copyExclusively(directory, to: copy) == 0)
         #expect(try Data(contentsOf: copy.appending(path: "안.txt")) == Data("내용".utf8))
         #expect(ToolOutput.copyExclusively(directory, to: copy) == EEXIST)
+    }
+
+    /// 앱이 복사 중에 끝나도 잘린 결과가 완성본의 이름으로 남지 않아야 한다.
+    @Test func unfinishedCopyNeverHasTheFinalName() async throws {
+        // 읽기를 열면 쓰는 쪽이 나타날 때까지 멈추는 파이프로 복사를 중간에 붙잡는다.
+        let source = try folder.file("결과/1.pdf").deletingLastPathComponent()
+        let pipe = source.appending(path: "2.pdf"), target = downloads.url.appending(path: "결과")
+        try #require(mkfifo(pipe.path, 0o600) == 0)
+        let copy = Task.detached { ToolOutput.copyExclusively(source, to: target) }
+        try await waitUntil { !downloads.names.isEmpty }
+        #expect(downloads.names.allSatisfy { $0.hasPrefix(".") })
+        let writer = open(pipe.path, O_WRONLY)
+        close(writer)
+        // 파이프는 복사할 수 없으므로 실패하고, 만들던 것을 모두 치운다.
+        #expect(await copy.value != 0)
+        #expect(downloads.names.isEmpty)
+    }
+
+    @Test func cancelledCopyLeavesNothing() async throws {
+        let source = folder.url.appending(path: "큰 결과"), target = downloads.url.appending(path: "큰 결과")
+        try Data(count: 8_000_000).write(to: source)
+        let code = await Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return ToolOutput.copyExclusively(source, to: target)
+        }.value
+        #expect(code == ECANCELED && downloads.names.isEmpty)
     }
 
     @Test func readOnlyFolderFallsBackToDownloads() async throws {
@@ -253,6 +345,19 @@ struct FilesToolsTests {
 
         #expect(try Data(contentsOf: photo) == original)
         #expect(try await failure(.resizeImage(400), [photo]).contains("400px"))
+    }
+
+    @Test func smallImagesAreSkippedWhenOthersShrink() async throws {
+        let big = try image("큰.png", .png, width: 400, height: 200), small = try image("작은.png", .png, width: 50, height: 50)
+        let notices = NoticeCenter()
+        let tools = FileTools(notices: notices, fallback: downloads.url)
+        var results: [URL] = []
+        tools.run(.resizeImage(100), on: [small, big]) { results = $0 }
+        try await waitUntil { !tools.isBusy }
+        #expect(tools.phase == .finished(results, skipped: 1))
+        #expect(results.map(\.lastPathComponent) == ["큰 (크기 조절).png"])
+        #expect(notices.current?.text == "파일 작업 완료, 1개 건너뜀")
+        #expect(try await failure(.resizeImage(400), [small, big]).contains("2개가 모두"))
     }
 
     @Test func transparencyBecomesWhiteInJPEGAndSurvivesResize() async throws {

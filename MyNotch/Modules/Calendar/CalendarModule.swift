@@ -12,6 +12,7 @@ nonisolated struct CalendarEvent: Equatable, Identifiable, Sendable {
     var id: String
     var calendarID: String
     var title: String
+    var place: String?
     var start: Date
     var end: Date
     var isAllDay = false
@@ -70,7 +71,7 @@ final class CalendarModule: NotchModule {
     @ObservationIgnored private let source: CalendarSource
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let notices: NoticeCenter
-    @ObservationIgnored private let clock: () -> Date
+    @ObservationIgnored let clock: () -> Date
     @ObservationIgnored private let open: (URL) -> Bool
     @ObservationIgnored private let changes: PlanChanges
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
@@ -100,6 +101,7 @@ final class CalendarModule: NotchModule {
     }
 
     var expandedView: AnyView { AnyView(CalendarView(module: self)) }
+    var homeCard: AnyView? { AnyView(CalendarHomeCard(module: self)) }
     var settingsView: AnyView? { AnyView(CalendarSettings(module: self)) }
 
     var compact: CompactContent? {
@@ -130,6 +132,12 @@ final class CalendarModule: NotchModule {
     func didOpen() {
         problem = nil
         refresh(askIfNeeded: true)
+    }
+
+    /// 홈에서는 권한을 묻지 않는다.
+    func willShowHomeCard() {
+        problem = nil
+        refresh()
     }
 
     // MARK: 읽기
@@ -182,6 +190,17 @@ final class CalendarModule: NotchModule {
         return Dictionary(grouping: upcoming) { calendar.startOfDay(for: max($0.start, now)) }
             .sorted { $0.key < $1.key }
             .map { ($0.key, $0.value.filter(\.isAllDay) + $0.value.filter { !$0.isAllDay }) }
+    }
+
+    /// 오늘부터 하루씩, 그날에 걸친 일정. 여러 날 이어지는 일정은 날마다 들어간다.
+    var dayStrip: [(day: Date, events: [CalendarEvent])] {
+        let calendar = calendar()
+        let today = calendar.startOfDay(for: now), upcoming = upcoming
+        return (0..<Self.visibleDays).map { offset in
+            let day = calendar.date(byAdding: .day, value: offset, to: today)!
+            let end = calendar.date(byAdding: .day, value: 1, to: day)!
+            return (day, upcoming.filter { $0.start < end && ($0.end > day || $0.start >= day) })
+        }
     }
 
     private var dueSoon: [CalendarEvent] {
@@ -243,5 +262,13 @@ final class CalendarModule: NotchModule {
     func timeText(_ date: Date) -> String {
         let parts = calendar().dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    /// 남은 시간. "35분", "1시간 20분", "2일 3시간".
+    static func span(_ seconds: TimeInterval) -> String {
+        let minutes = max(1, Int((seconds / 60).rounded(.up)))
+        let (large, small) = minutes < 1440 ? (minutes / 60, minutes % 60) : (minutes / 1440, minutes % 1440 / 60)
+        let units = minutes < 1440 ? ("시간", "분") : ("일", "시간")
+        return [large > 0 ? "\(large)\(units.0)" : nil, small > 0 ? "\(small)\(units.1)" : nil].compactMap(\.self).joined(separator: " ")
     }
 }

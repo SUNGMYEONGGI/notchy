@@ -1,15 +1,13 @@
 import SwiftUI
 
 struct NotchView: View {
-    static let tabBarHeight: CGFloat = 32
-
     let controller: NotchController
 
     private var state: NotchState { controller.state }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.black
+            background
                 .contentShape(.rect)
                 // 버튼이 먼저 클릭을 가져가므로 여기에는 빈 곳을 누른 클릭만 온다.
                 .onTapGesture { controller.click() }
@@ -19,36 +17,50 @@ struct NotchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
-        .tint(controller.settings.accent.color)
+        .tint(controller.settings.accent.color(for: state.isExpanded ? controller.registry.selected?.id : nil))
         .environment(\.colorScheme, .dark)
+        .environment(controller)
         // 도형만 움직이고 내용은 제자리에 둔다.
         .animation(controller.animation) {
-            $0.clipShape(NotchShape(
-                frame: controller.frame, radius: state.isExpanded ? 20 : 8, window: controller.windowFrame))
+            let shape = NotchShape(
+                frame: controller.frame, radius: state.isExpanded ? 32 : 9, ear: state.isExpanded ? NotchLayout.ear : 0,
+                window: controller.windowFrame)
+            $0.clipShape(shape).overlay {
+                // 어두운 화면 위에서도 아래쪽 경계가 보이게 한다.
+                shape.stroke(LinearGradient(colors: [.clear, .clear, .white.opacity(0.22)], startPoint: .top, endPoint: .bottom))
+                    .opacity(state.isExpanded ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("MyNotch")
         .accessibilityAction(named: "펼치기") { controller.click() }
     }
 
+    /// 위쪽은 노치와 이어지는 검은색이고 아래로 갈수록 밝아져 카드가 떠 보인다.
+    private var background: some View {
+        LinearGradient(
+            stops: state.isExpanded
+                ? [.init(color: .black, location: 0.08), .init(color: Theme.floor.mix(with: .black, by: 0.3), location: 0.45), .init(color: Theme.floor, location: 1)]
+                : [.init(color: .black, location: 0)],
+            startPoint: .top, endPoint: .bottom)
+    }
+
+    private var notchHeight: CGFloat { controller.geometry?.idleFrame.height ?? 0 }
+
     @ViewBuilder
     private var content: some View {
         if state.isExpanded {
-            Group {
-                if state.isDropping {
-                    dropTarget
-                } else {
-                    VStack(spacing: 0) {
-                        tabBar
-                        moduleContent
-                            .frame(
-                                width: NotchLayout.moduleContentSize.width,
-                                height: NotchLayout.moduleContentSize.height)
-                            .clipped()
-                    }
+            let area = NotchLayout.content(in: controller.frame.size, notchHeight: notchHeight)
+            VStack(spacing: 0) {
+                header.frame(height: area.minY)
+                Group {
+                    if state.isDropping { dropTarget } else { moduleContent }
                 }
+                .frame(width: area.width, height: area.height)
+                .clipped()
             }
-            .padding(.top, controller.geometry?.idleFrame.height)
+            .transition(.opacity)
         } else {
             HStack(spacing: 0) {
                 if let left = controller.wings.first { wing(left) }
@@ -63,40 +75,100 @@ struct NotchView: View {
         if let module = controller.registry.selected {
             module.expandedView.id(module.id)
         } else {
-            ModuleMessage(title: "켜진 모듈이 없습니다", detail: "메뉴 막대의 MyNotch 메뉴 > 설정… > 모듈에서 켜 주세요")
+            ModuleMessage(
+                symbol: "square.grid.2x2", title: "켜진 모듈이 없습니다",
+                detail: "메뉴 막대의 MyNotch 메뉴 > 설정… > 모듈에서 켜 주세요")
         }
     }
 
-    // MARK: 탭 막대
+    // MARK: 노치 양옆
 
-    private var tabBar: some View {
-        HStack(spacing: 2) {
+    /// 노치에 가려지지 않는 양옆을 쓴다. 왼쪽은 탭, 오른쪽은 지금 보는 모듈 이름이나 알림과 고정 버튼.
+    private var header: some View {
+        HStack(spacing: 0) {
+            tabs.frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: (controller.geometry?.idleFrame.width ?? 0) + 16).allowsHitTesting(false)
+            HStack(spacing: 8) {
+                headline.frame(maxWidth: .infinity, alignment: .leading)
+                pinButton
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, NotchLayout.ear + 10)
+    }
+
+    /// 펼친 동안에도 타이머 완료 같은 알림을 놓치지 않게 한다.
+    @ViewBuilder
+    private var headline: some View {
+        if let notice = controller.notices.current {
+            HStack(spacing: 5) {
+                Image(systemName: notice.symbol).foregroundStyle(notice.priority == .alert ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                Text(verbatim: notice.text)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(Theme.raised, in: .capsule)
+            .accessibilityElement(children: .combine)
+        } else {
+            Text(verbatim: state.isDropping ? "파일 놓기" : controller.registry.selected?.title ?? "MyNotch")
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var pinButton: some View {
+        let isPinned = state == .pinned || state == .dropping(from: .pinned)
+        return Button { isPinned ? controller.dismiss() : controller.click() } label: {
+            Image(systemName: isPinned ? "pin.fill" : "pin")
+        }
+        .buttonStyle(IconButtonStyle(size: 28))
+        .help(isPinned ? "닫기 (Esc)" : "펼친 채로 고정")
+        .accessibilityLabel(isPinned ? "고정 해제하고 닫기" : "펼친 채로 고정")
+    }
+
+    // MARK: 탭
+
+    /// 자리가 남으면 고른 탭에 이름을 붙이고, 모듈이 많으면 아이콘을 좁힌다.
+    private var tabs: some View {
+        ViewThatFits(in: .horizontal) {
+            tabBar(width: 30, showsTitle: true)
+            tabBar(width: 26, showsTitle: true)
+            tabBar(width: 26, showsTitle: false)
+            tabBar(width: 23, showsTitle: false)
+            tabBar(width: 20, showsTitle: false)
+        }
+        .animation(controller.animation == nil ? nil : .spring(duration: 0.25), value: controller.registry.selected?.id)
+    }
+
+    private func tabBar(width: CGFloat, showsTitle: Bool) -> some View {
+        HStack(spacing: 0) {
             ForEach(Array(controller.registry.enabled.enumerated()), id: \.element.id) { index, module in
                 // 단축키는 ⌘1부터 ⌘9, ⌘0까지 열 개만 붙인다.
-                tab(module, key: index < 10 ? String((index + 1) % 10) : nil)
-            }
-            Spacer(minLength: 8)
-            // 펼친 동안에도 타이머 완료 같은 알림을 놓치지 않게 한다.
-            if let notice = controller.notices.current {
-                Label(notice.text, systemImage: notice.symbol).font(.caption)
-            } else {
-                Text(state == .pinned ? "Esc 또는 바깥 클릭으로 닫기" : "빈 곳을 클릭하면 고정")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.5))
+                tab(module, key: index < 10 ? String((index + 1) % 10) : nil, width: width, showsTitle: showsTitle)
             }
         }
-        .lineLimit(1)
-        .frame(width: NotchLayout.moduleContentSize.width, height: Self.tabBarHeight)
+        .padding(2)
+        .background(Theme.surface, in: .capsule)
+        .overlay { Capsule().strokeBorder(Theme.hairline).allowsHitTesting(false) }
     }
 
-    private func tab(_ module: any NotchModule, key: String?) -> some View {
+    private func tab(_ module: any NotchModule, key: String?, width: CGFloat, showsTitle: Bool) -> some View {
         let isSelected = controller.registry.selected?.id == module.id
         return Button { controller.select(module.id) } label: {
-            Image(systemName: module.symbol)
-                .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.white.opacity(0.6)))
-                .frame(width: 34, height: 24)
-                .background(.white.opacity(isSelected ? 0.15 : 0), in: .rect(cornerRadius: 6))
-                .contentShape(.rect)
+            HStack(spacing: 5) {
+                Image(systemName: module.symbol)
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
+                if isSelected, showsTitle { Text(verbatim: module.title).fixedSize() }
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, isSelected && showsTitle ? 11 : 0)
+            .frame(minWidth: width, minHeight: 26, maxHeight: 26)
+            .background(isSelected ? Theme.selected : .clear, in: .capsule)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .keyboardShortcut(key.map { KeyboardShortcut(KeyEquivalent(Character($0))) })
@@ -108,19 +180,16 @@ struct NotchView: View {
     // MARK: 드롭과 접힌 상태
 
     private var dropTarget: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "tray.and.arrow.down").font(.largeTitle).foregroundStyle(.tint)
-            Text("여기에 놓으면 \(controller.registry.fileDropModule?.title ?? "")에 추가됩니다").font(.headline)
-            Text("원본 파일은 옮기거나 지우지 않습니다").font(.subheadline).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14).strokeBorder(.tint, style: .init(lineWidth: 2, dash: [8, 6]))
-        }
-        .padding([.horizontal, .bottom], 16)
-        .padding(.top, 8)
-        .accessibilityElement(children: .combine)
+        ModuleMessage(
+            symbol: "tray.and.arrow.down.fill", title: "여기에 놓기",
+            detail: "\(controller.registry.fileDropModule?.title ?? "")에 추가되고, 원본은 제자리에 그대로 있습니다")
+            .background(.tint.opacity(0.10), in: .rect(cornerRadius: 20, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(.tint.opacity(0.7), style: .init(lineWidth: 1.5, dash: [6, 5]))
+            }
+            .tint(Theme.hue(controller.registry.fileDropModule?.id))
+            .accessibilityElement(children: .combine)
     }
 
     private func wing(_ wing: Wing) -> some View {
@@ -146,15 +215,26 @@ struct NotchView: View {
 private nonisolated struct NotchShape: Shape {
     var frame: CGRect
     var radius: CGFloat
+    /// 위쪽 양끝에서 바깥으로 휘어 화면 가장자리에 붙는 폭.
+    var ear: CGFloat
     let window: CGRect
 
-    var animatableData: AnimatablePair<CGRect.AnimatableData, CGFloat> {
-        get { .init(frame.animatableData, radius) }
-        set { (frame.animatableData, radius) = (newValue.first, newValue.second) }
+    var animatableData: AnimatablePair<CGRect.AnimatableData, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(frame.animatableData, .init(radius, ear)) }
+        set { (frame.animatableData, radius, ear) = (newValue.first, newValue.second.first, newValue.second.second) }
     }
 
     func path(in _: CGRect) -> Path {
-        UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius).path(in: CGRect(
-            x: frame.minX - window.minX, y: window.maxY - frame.maxY, width: frame.width, height: frame.height))
+        let rect = CGRect(x: frame.minX - window.minX, y: window.maxY - frame.maxY, width: frame.width, height: frame.height)
+        let left = rect.minX + ear, right = rect.maxX - ear
+        return Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            path.addQuadCurve(to: CGPoint(x: left, y: rect.minY + ear), control: CGPoint(x: left, y: rect.minY))
+            path.addArc(tangent1End: CGPoint(x: left, y: rect.maxY), tangent2End: CGPoint(x: right, y: rect.maxY), radius: radius)
+            path.addArc(tangent1End: CGPoint(x: right, y: rect.maxY), tangent2End: CGPoint(x: right, y: rect.minY), radius: radius)
+            path.addLine(to: CGPoint(x: right, y: rect.minY + ear))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: right, y: rect.minY))
+            path.closeSubpath()
+        }
     }
 }

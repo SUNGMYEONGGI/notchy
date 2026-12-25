@@ -1,0 +1,184 @@
+import AppKit
+import PDFKit
+import SwiftUI
+import Testing
+import UniformTypeIdentifiers
+@testable import MyNotch
+
+@Suite(.serialized, .enabled(if: galleryFolder != nil))
+struct FilesGallery {
+    let folder: TemporaryFolder
+    let data: TemporaryFolder
+    let tools: FileTools
+    let shelf: ShelfModule
+
+    init() throws {
+        folder = try TemporaryFolder()
+        data = try TemporaryFolder()
+        let tools = FileTools(fallback: folder.url, copy: { _ in }, recognize: { _ in "" })
+        self.tools = tools
+        shelf = ShelfModule(
+            directory: data.url, open: { _ in }, reveal: { _ in }, copy: { _ in true },
+            tools: (view: { AnyView(ToolsView(shelf: $0, tools: tools)) }, stop: {}))
+    }
+
+    // MARK: 가짜 파일
+
+    /// 실제로 자리를 차지하지 않는 크기만 있는 파일.
+    private func file(_ name: String, size: Int) throws -> URL {
+        let url = try folder.file(name, "")
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(size))
+        try handle.close()
+        return url
+    }
+
+    private func photo(_ name: String, width: Int, height: Int, _ colors: [NSColor]) throws -> URL {
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        NSGradient(colors: colors)?.draw(in: CGRect(x: 0, y: 0, width: width, height: height), angle: 60)
+        NSGraphicsContext.restoreGraphicsState()
+        let url = folder.url.appending(path: name)
+        try #require(bitmap.representation(using: name.hasSuffix("png") ? .png : .jpeg, properties: [:])).write(to: url)
+        return url
+    }
+
+    private func pdf(_ name: String) throws -> URL {
+        let url = folder.url.appending(path: name)
+        var box = CGRect(x: 0, y: 0, width: 420, height: 594)
+        let context = try #require(CGContext(url as CFURL, mediaBox: &box, nil))
+        for _ in 0..<3 {
+            context.beginPDFPage(nil)
+            context.setFillColor(gray: 0.15, alpha: 1)
+            context.fill(CGRect(x: 50, y: 500, width: 240, height: 26))
+            context.setFillColor(gray: 0.7, alpha: 1)
+            for line in 0..<16 { context.fill(CGRect(x: 50, y: 460 - line * 26, width: line % 5 == 4 ? 180 : 320, height: 9)) }
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return url
+    }
+
+    private func add(_ urls: [URL], select: [Int] = []) async throws {
+        shelf.start()
+        shelf.receive(urls)
+        try await waitUntil { shelf.items.count >= urls.count }
+        shelf.deselect()
+        for index in select { shelf.click(shelf.items[index].id, modifiers: .command) }
+    }
+
+    private func mixedFiles() throws -> [URL] {
+        [
+            try pdf("2026년 4분기 사용자 조사 결과 보고서 최종 검토본.pdf"),
+            try photo("제주도 여행 사진.jpg", width: 1200, height: 800, [.systemOrange, .systemPink, .systemIndigo]),
+            try photo("스크린샷 2026-12-24 오후 11.02.48.png", width: 900, height: 1200, [.systemTeal, .systemBlue]),
+            try file("발표 자료 원본.zip", size: 248_000_000),
+            try file("회의록.docx", size: 38_400),
+            try folder.file("프로젝트 자료/메모.txt").deletingLastPathComponent(),
+            try file("예산안 v3.xlsx", size: 91_000),
+            try file("인터뷰 녹음 2차 참가자 07.m4a", size: 18_300_000),
+            try pdf("계약서.pdf"),
+            try file("데이터.csv", size: 4_200_000),
+            try file("읽어 보기.txt", size: 1_200),
+            try file("시연 영상.mov", size: 1_240_000_000),
+            try file("README", size: 900),
+            try file("archive-with-a-very-long-english-file-name-2026-12-25.tar.gz", size: 7_700_000),
+        ]
+    }
+
+    private func shoot(_ name: String, sizes: [PanelSize] = [.standard, .small]) async throws {
+        for size in sizes {
+            let name = size == .standard ? name : "\(name)-\(size.rawValue)"
+            let file = try #require(galleryFolder).appending(path: "\(name).png")
+            // 미리보기를 기다리는 동안 다른 앱이 키보드 포커스를 가져가면 패널이 접히므로 다시 찍는다.
+            for _ in 0..<15 {
+                try await snapshot(name, [shelf], size: size, wait: .milliseconds(700))
+                if let image = NSImage(contentsOf: file), image.size.width > 600 { break }
+            }
+        }
+    }
+
+    // MARK: 보관함
+
+    @Test func empty() async throws {
+        shelf.start()
+        try await shoot("shelf-empty")
+    }
+
+    @Test func unreadable() async throws {
+        let list = try data.file("shelf.json", "[]")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: list.path)
+        shelf.start()
+        try await shoot("shelf-unreadable")
+    }
+
+    @Test func list() async throws {
+        let files = try mixedFiles()
+        try await add(files)
+        try await shoot("shelf-list", sizes: PanelSize.allCases)
+
+        try FileManager.default.removeItem(at: files[4])
+        shelf.click(shelf.items[0].id)
+        shelf.click(shelf.items[2].id, modifiers: .command)
+        shelf.click(shelf.items[4].id, modifiers: .command)
+        try await shoot("shelf-selected")
+    }
+
+    @Test func fewWithMessage() async throws {
+        let files = try Array(mixedFiles().prefix(3))
+        try await add(files)
+        shelf.receive([files[0], try pdf("새 문서.pdf"), folder.url.appending(path: "없음")])
+        try await waitUntil { shelf.items.count == 4 }
+        try await shoot("shelf-message")
+    }
+
+    // MARK: 도구
+
+    @Test func pdfTools() async throws {
+        let one = try pdf("2026년 4분기 사용자 조사 결과 보고서 최종 검토본.pdf"), two = try pdf("계약서.pdf")
+        try await add([one, two, try pdf("부록 A 설문 문항.pdf")], select: [0])
+        shelf.isShowingTools = true
+        try await shoot("tools-pdf")
+        tools.phase = .failed("‘9-12’은(는) 범위를 벗어납니다. 이 PDF는 3쪽입니다")
+        try await shoot("tools-pdf-error")
+        tools.phase = .running(progress: 0.42)
+        try await shoot("tools-running")
+        tools.phase = .cancelling
+        try await shoot("tools-cancelling", sizes: [.standard])
+        tools.phase = .finished([two])
+        try await shoot("tools-finished")
+        tools.phase = .idle
+        shelf.selectAll()
+        try await shoot("tools-pdf-many")
+    }
+
+    @Test func imageTools() async throws {
+        let one = try photo("제주도 여행 사진.jpg", width: 1200, height: 800, [.systemOrange, .systemPink, .systemIndigo])
+        let two = try photo("스크린샷 2026-12-24 오후 11.02.48.png", width: 900, height: 1200, [.systemTeal, .systemBlue])
+        try await add([one, two], select: [0])
+        shelf.isShowingTools = true
+        try await shoot("tools-image")
+        tools.phase = .recognized("""
+        시립 도서관 열람실
+        연말 휴관 안내
+        12월 31일(목)부터 1월 3일(일)까지 휴관합니다. 반납은 1층 무인 반납함을 이용해 주세요.
+        예약 도서는 1월 4일(월)부터 찾아갈 수 있습니다.
+        문의 02-000-0000
+        """)
+        try await shoot("tools-text")
+        shelf.selectAll()
+        tools.phase = .finished([one, two], skipped: 2)
+        try await shoot("tools-finished-skipped")
+        tools.phase = .idle
+        try await shoot("tools-image-many", sizes: [.standard])
+    }
+
+    @Test func unsupported() async throws {
+        try await add([try pdf("계약서.pdf"), try file("발표 자료 원본.zip", size: 248_000_000)], select: [0, 1])
+        shelf.isShowingTools = true
+        try await shoot("tools-none")
+    }
+}

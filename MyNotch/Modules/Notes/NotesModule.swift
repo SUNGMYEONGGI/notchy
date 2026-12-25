@@ -4,12 +4,28 @@ struct Note: Codable, Identifiable, Equatable {
     var id = UUID()
     var text = ""
     var editedAt: Date
+    var pinned = false
 
     var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
-    /// 비어 있지 않은 첫 줄.
-    var title: String {
-        text.split(whereSeparator: \.isNewline).first { !$0.allSatisfy(\.isWhitespace) }
-            .map { $0.trimmingCharacters(in: .whitespaces) } ?? "새 메모"
+    var title: String { lines.first ?? "새 메모" }
+    /// 제목 다음 줄. 없으면 빈 문자열.
+    var preview: String { lines.dropFirst().first ?? "" }
+
+    /// 비어 있지 않은 줄. 목록에는 앞부분만 보이므로 긴 메모를 끝까지 나누지 않는다.
+    private var lines: [String] {
+        text.drop(while: \.isWhitespace).prefix(400).split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+}
+
+extension Note {
+    /// 고정 기능이 없던 때 저장한 메모도 읽는다.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            id: values.decode(UUID.self, forKey: .id), text: values.decode(String.self, forKey: .text),
+            editedAt: values.decode(Date.self, forKey: .editedAt),
+            pinned: values.decodeIfPresent(Bool.self, forKey: .pinned) ?? false)
     }
 }
 
@@ -87,6 +103,11 @@ final class NotesModule: NotchModule {
         flush()
     }
 
+    /// 큰 편집 칸을 비워 두지 않고 맨 위 메모를 보여 준다.
+    func didOpen() {
+        if selection == nil, let first = notes.first { select(first.id) }
+    }
+
     // MARK: 편집
 
     var selectedNote: Note? { notes.first { $0.id == selection } }
@@ -110,6 +131,14 @@ final class NotesModule: NotchModule {
         notes[index].text = text
         notes[index].editedAt = now()
         scheduleSave()
+    }
+
+    func togglePin(_ id: Note.ID) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        notes[index].pinned.toggle()
+        arrange()
+        isDirty = true
+        flush()
     }
 
     func delete(_ id: Note.ID) {
@@ -140,10 +169,10 @@ final class NotesModule: NotchModule {
         flush()
     }
 
-    /// 고르지 않은 빈 메모를 버리고, 최근에 고친 순서로 정렬하고, 검색을 다시 한다.
+    /// 고르지 않은 빈 메모를 버리고, 고정한 것부터 최근에 고친 순서로 정렬하고, 검색을 다시 한다.
     private func arrange() {
         notes.removeAll { $0.isEmpty && $0.id != selection }
-        notes.sort { $0.editedAt > $1.editedAt }
+        notes.sort { $0.pinned == $1.pinned ? $0.editedAt > $1.editedAt : $0.pinned }
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         matches = words.isEmpty ? nil : Set(notes.filter { $0.text.localizedStandardContains(words) }.map(\.id))
     }
@@ -187,8 +216,10 @@ final class NotesModule: NotchModule {
         } else if exists() {
             report(.unreadable)
             return false
-        } else if existed {
-            report(.corrupt)
+        } else {
+            // 읽지 못하던 파일을 사용자가 치웠으면 다시 저장할 수 있다.
+            problem = nil
+            if existed { report(.corrupt) }
         }
         isLoaded = true
         arrange()
@@ -212,9 +243,19 @@ final class NotesModule: NotchModule {
             .joined(separator: "\n\n---\n\n") + "\n"
     }
 
-    /// 고른 위치가 느린 디스크일 수 있어 메인 스레드 밖에서 쓴다.
-    func export(to url: URL) async throws {
-        let text = exportText
+    /// `note`를 생략하면 전체를 내보낸다. 고른 위치가 느린 디스크일 수 있어 메인 스레드 밖에서 쓴다.
+    func export(_ note: Note? = nil, to url: URL) async throws {
+        let text = note?.text ?? exportText
         try await Task.detached { try text.write(to: url, atomically: true, encoding: .utf8) }.value
+    }
+
+    /// 저장 창이 열리면 노치가 닫힐 수 있어 결과는 알림으로 보여 준다.
+    func exportFromNotch(_ note: Note, to url: URL) async {
+        do {
+            try await export(note, to: url)
+            notices.post(Notice(id: id, symbol: "checkmark.circle.fill", text: "메모 내보냄"))
+        } catch {
+            notices.post(Notice(id: id, symbol: "exclamationmark.triangle.fill", text: "메모 내보내기 실패", priority: .alert))
+        }
     }
 }

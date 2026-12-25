@@ -21,7 +21,8 @@ nonisolated enum ImageTools {
     static func resize(_ url: URL, longestEdge: Int, in folder: URL) throws -> ToolOutput {
         let source = try open(url)
         guard longestEdge < source.longestEdge else {
-            throw ToolError("긴 변이 이미 \(source.longestEdge)px입니다. 더 작은 값을 입력해 주세요: \(url.lastPathComponent)")
+            throw ToolError(
+                "긴 변이 이미 \(source.longestEdge)px입니다. 더 작은 값을 입력해 주세요: \(url.lastPathComponent)", isSkippable: true)
         }
         let scale = Double(longestEdge) / Double(source.longestEdge)
         guard Double(source.width * source.height) * scale * scale <= Double(maxPixels) else {

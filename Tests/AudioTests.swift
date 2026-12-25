@@ -198,6 +198,74 @@ struct AudioTests {
         #expect(fake.listening.count == 2)
     }
 
+    @Test func stepsStayInRange() async throws {
+        audio.adjustVolume(by: 0.05)
+        try await waitUntil { fake.commands.count == 1 }
+        guard case .volume(let value, 1) = fake.commands[0] else { Issue.record("볼륨 명령이 아님"); return }
+        #expect(abs(value - 0.35) < 0.001)
+        audio.adjustVolume(by: 5)
+        try await waitUntil { audio.state?.volume == 1 }
+        audio.adjustVolume(by: -5)
+        try await waitUntil { audio.state?.volume == 0 }
+        #expect(audio.volume == 0)
+    }
+
+    @Test func deviceSymbolFollowsConnectionAndName() {
+        func symbol(_ transport: UInt32?, _ name: String = "장치", source: UInt32? = nil) -> String {
+            AudioDevice(id: 1, name: name, transport: transport, dataSource: source).symbol
+        }
+        #expect(symbol(kAudioDeviceTransportTypeBuiltIn, source: fourCharCode("ispk")) == "laptopcomputer")
+        #expect(symbol(kAudioDeviceTransportTypeBuiltIn, source: fourCharCode("hdpn")) == "headphones")
+        #expect(symbol(kAudioDeviceTransportTypeBluetooth, "내 AirPods Pro") == "airpods.pro")
+        #expect(symbol(kAudioDeviceTransportTypeHDMI) == "display")
+        #expect(symbol(nil) == "hifispeaker.fill")
+    }
+
+    /// 이 프로세스에만 적용되는 HAL 속성을 바꿔 알림을 일으킨다. 사용자의 장치와 볼륨은 건드리지 않는다.
+    @Test func removedListenerIsNeverCalledAgain() async throws {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyUnloadingIsAllowed, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var original = UInt32(0), size = UInt32(4)
+        try #require(AudioObjectGetPropertyData(system, &address, 0, nil, &size, &original) == noErr)
+        func set(_ value: UInt32) {
+            var value = value
+            #expect(AudioObjectSetPropertyData(system, &address, 0, nil, 4, &value) == noErr)
+        }
+        defer { set(original) }
+
+        let removed = Mutex(0), kept = Mutex(0)
+        let queue = DispatchQueue(label: "AudioTests")
+        let remove = AudioSystem.observe(system, [address], on: queue) { removed.withLock { $0 += 1 } }
+        let removeKept = AudioSystem.observe(system, [address], on: queue) { kept.withLock { $0 += 1 } }
+        defer { removeKept() }
+        set(original == 0 ? 1 : 0)
+        try await waitUntil { removed.withLock { $0 } == 1 && kept.withLock { $0 } == 1 }
+
+        remove()
+        set(original)
+        // 남겨 둔 관찰이 불렸으면 지운 쪽도 불릴 기회가 지난 것이다.
+        try await waitUntil { kept.withLock { $0 } == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(removed.withLock { $0 } == 1)
+
+        // 지우는 도중에 알림이 쏟아져도 해제된 메모리를 건드리지 않는다.
+        let probe = address
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @concurrent in
+                var address = probe
+                for index in 0..<400 {
+                    var value = UInt32(index % 2)
+                    AudioObjectSetPropertyData(system, &address, 0, nil, 4, &value)
+                }
+            }
+            group.addTask { @concurrent in
+                for _ in 0..<200 { AudioSystem.observe(system, [probe], on: queue) {}() }
+            }
+        }
+    }
+
     /// 실제 장치를 읽고 관찰을 붙였다 떼기만 한다. 볼륨과 출력 장치는 바꾸지 않는다.
     @Test func liveSystemIsReadable() async throws {
         let live = AudioController(system: .live)

@@ -25,6 +25,8 @@ private struct AppMenu: View {
             if notch.geometry == nil {
                 Text("노치가 있는 화면을 찾지 못했습니다")
             }
+            // 마우스 없이도 열 수 있는 길이다. 열린 뒤에는 ⌘숫자와 Esc를 쓴다.
+            Button("노치 펼치기") { notch.click() }.disabled(notch.isHidden || notch.geometry == nil)
             Button(notch.isHidden ? "노치 보이기" : "노치 숨기기") { notch.isHidden.toggle() }
             Divider()
         }

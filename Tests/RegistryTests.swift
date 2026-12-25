@@ -2,13 +2,9 @@ import SwiftUI
 import Testing
 @testable import MyNotch
 
-/// 실제 앱 설정을 건드리지 않는 임시 저장소. 테스트가 끝나면 지운다.
+/// 실제 앱 설정을 건드리지 않는 임시 저장소.
 nonisolated final class TemporaryDefaults {
-    private let name = "MyNotchTests.\(UUID().uuidString)"
-    let defaults: UserDefaults
-
-    init() { defaults = UserDefaults(suiteName: name)! }
-    deinit { defaults.removePersistentDomain(forName: name) }
+    let defaults: UserDefaults = MemoryDefaults()
 }
 
 @Observable
@@ -26,6 +22,9 @@ class FakeModule: NotchModule {
     func start() { calls.append("start") }
     func stop() { calls.append("stop") }
     func didOpen() { calls.append("open") }
+
+    var homeCard: AnyView?
+    func willShowHomeCard() { calls.append("home") }
 }
 
 final class FakeDropModule: FakeModule, FileDropModule {
@@ -110,6 +109,18 @@ struct RegistryTests {
     }
 }
 
+struct HomeTests {
+    /// 켜진 카드만, 순서대로, 최대 다섯 개를 세 칸 이하로 나눈다.
+    @Test(arguments: [(0, []), (1, [1]), (2, [1, 1]), (3, [1, 1, 1]), (4, [1, 1, 2]), (5, [1, 2, 2]), (7, [1, 2, 2])])
+    func columnsKeepOrder(count: Int, heights: [Int]) {
+        let modules = (0..<count).map { FakeModule("\($0)") }
+        modules.forEach { $0.homeCard = AnyView(EmptyView()) }
+        let columns = HomeModule.columns([FakeModule("카드 없음")] + modules)
+        #expect(columns.map(\.count) == heights)
+        #expect(columns.joined().map(\.id) == modules.prefix(5).map(\.id))
+    }
+}
+
 struct SettingsTests {
     let storage = TemporaryDefaults()
 
@@ -152,7 +163,9 @@ struct SettingsTests {
     @Test(arguments: PanelSize.allCases, [32.0, 38, 60])
     func everySizeFitsTheModuleContent(size: PanelSize, notchHeight: CGFloat) {
         let expanded = size.expandedSize(notchHeight: notchHeight)
-        #expect(expanded.width >= NotchLayout.moduleContentSize.width)
-        #expect(expanded.height >= notchHeight + NotchView.tabBarHeight + NotchLayout.moduleContentSize.height)
+        let content = NotchLayout.content(in: expanded, notchHeight: notchHeight)
+        #expect(content.width >= NotchLayout.moduleContentSize.width)
+        #expect(content.height >= NotchLayout.moduleContentSize.height)
+        #expect(content.minY > notchHeight)
     }
 }

@@ -53,7 +53,10 @@ final class NoticeCenter {
         guard let next = active.map(\.expiresAt).min() else { return }
         expiry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(next.timeIntervalSince(time)))
-            if !Task.isCancelled { self?.update() }
+            guard !Task.isCancelled, let self else { return }
+            // 기다리는 동안 시계가 뒤로 가도 정한 시간이 지났으면 지운다.
+            active.removeAll { $0.expiresAt <= next }
+            update()
         }
     }
 }

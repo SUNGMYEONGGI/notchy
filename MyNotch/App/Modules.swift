@@ -2,6 +2,7 @@
 /// 이 순서가 처음 실행했을 때의 탭 순서다.
 func makeModules(notices: NoticeCenter) -> [any NotchModule] {
     [
+        HomeModule(),
         MediaModule(),
         ShelfModule.withTools(notices: notices),
         ClipboardModule(notices: notices),
