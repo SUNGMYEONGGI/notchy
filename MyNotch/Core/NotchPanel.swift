@@ -4,7 +4,6 @@ import SwiftUI
 /// 다른 앱을 비활성화하지 않는 테두리 없는 패널.
 final class NotchPanel: NSPanel {
     var acceptsKey = false
-    var onClick: () -> Void = {}
     var onDismiss: () -> Void = {}
 
     init(frame: CGRect) {
@@ -21,11 +20,6 @@ final class NotchPanel: NSPanel {
 
     override var canBecomeKey: Bool { acceptsKey }
 
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown { onClick() }
-        super.sendEvent(event)
-    }
-
     override func cancelOperation(_ sender: Any?) { onDismiss() }
 
     override func resignKey() {
@@ -34,27 +28,33 @@ final class NotchPanel: NSPanel {
     }
 }
 
+private final class NotchHostingView: NSHostingView<NotchView> {
+    // hover 상태의 패널은 key가 아니므로, 없으면 첫 클릭이 버튼에 전달되지 않는다.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 @Observable
 final class NotchController: NSResponder {
     private(set) var state = NotchState.idle
 
     @ObservationIgnored let panel: NotchPanel
+    @ObservationIgnored let player: SpotifyPlayer
     @ObservationIgnored var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
     @ObservationIgnored private let geometry: NotchGeometry
 
-    init(geometry: NotchGeometry) {
+    init(geometry: NotchGeometry, player: SpotifyPlayer) {
         self.geometry = geometry
+        self.player = player
         panel = NotchPanel(frame: geometry.idleFrame)
         super.init()
 
-        let content = NSHostingView(rootView: NotchView(controller: self, notchHeight: geometry.idleFrame.height))
+        let content = NotchHostingView(rootView: NotchView(controller: self, notchHeight: geometry.idleFrame.height))
         content.sizingOptions = []
         content.safeAreaRegions = []
         // SwiftUI onHover 대신 사용. 앱이 비활성 상태여도 항상 이벤트를 받는다.
         content.addTrackingArea(NSTrackingArea(
             rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         panel.contentView = content
-        panel.onClick = { [weak self] in self?.send(.click) }
         panel.onDismiss = { [weak self] in self?.dismiss() }
         panel.setFrame(geometry.idleFrame, display: true)
         panel.orderFrontRegardless()
@@ -74,6 +74,8 @@ final class NotchController: NSResponder {
         send(.pointerExited)
     }
 
+    func click() { send(.click) }
+
     func dismiss() { send(.dismiss(pointerOverNotch: isPointer(in: geometry.idleFrame))) }
 
     private func isPointer(in frame: CGRect) -> Bool {
@@ -84,6 +86,7 @@ final class NotchController: NSResponder {
     private func send(_ event: NotchEvent) {
         let next = state.next(event)
         guard next != state else { return }
+        if next.isExpanded, !state.isExpanded { player.refresh(askUser: true) }
         state = next
 
         panel.acceptsKey = next == .pinned

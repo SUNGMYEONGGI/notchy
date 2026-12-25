@@ -207,6 +207,7 @@
 			buildSettings = {
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Spotify에서 재생 중인 곡을 표시하고 재생을 제어하기 위해 사용합니다.";
 				MARKETING_VERSION = 0.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.sungmyeonggi.MyNotch;
 			};
@@ -217,6 +218,7 @@
 			buildSettings = {
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Spotify에서 재생 중인 곡을 표시하고 재생을 제어하기 위해 사용합니다.";
 				MARKETING_VERSION = 0.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.sungmyeonggi.MyNotch;
 			};

@@ -57,10 +57,11 @@ struct StateTests {
 struct PanelTests {
     let geometry: NotchGeometry
     let controller: NotchController
+    let spotify = FakeSpotify()
 
     init() throws {
         geometry = try #require(NSScreen.screens.lazy.compactMap(NotchGeometry.init(screen:)).first, "노치가 있는 Mac에서만 실행 가능")
-        controller = NotchController(geometry: geometry)
+        controller = NotchController(geometry: geometry, player: SpotifyPlayer(transport: spotify.transport))
     }
 
     @Test func idlePanelMatchesNotchAboveMenuBar() {
@@ -94,8 +95,8 @@ struct PanelTests {
         try #require(!isFrontmost)
 
         controller.pointerLocation = { .zero }
-        controller.panel.sendEvent(try mouseDown())
-        #expect(controller.state == .pinned)
+        try click(CGPoint(x: 5, y: 5))
+        try await waitUntil { controller.state == .pinned }
         #expect(controller.panel.isKeyWindow)
         // NSApp.isActive는 패널이 키 포커스만 받아도 true가 되므로 전면 앱 여부로 판단한다.
         try await Task.sleep(for: .milliseconds(300))
@@ -108,22 +109,66 @@ struct PanelTests {
         #expect(controller.panel.isVisible)
     }
 
-    @Test func losingKeyFocusCloses() throws {
+    @Test func losingKeyFocusCloses() async throws {
         defer { controller.panel.close() }
         controller.pointerLocation = { .zero }
-        controller.panel.sendEvent(try mouseDown())
+        try click(CGPoint(x: 5, y: 5))
+        try await waitUntil { controller.state == .pinned }
         controller.panel.resignKey()
         #expect(controller.state == .idle)
+    }
+
+    @Test func expansionAsksForPermissionOnce() async throws {
+        defer { controller.panel.close() }
+        #expect(spotify.asked.isEmpty, "펼치기 전에는 권한을 확인하지 않음")
+        controller.pointerEntered()
+        try await waitUntil { controller.player.status == .track(title: "곡", artist: "가수", isPlaying: true) }
+        controller.click()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(spotify.asked == [true], "hover에서 고정으로 바뀔 때는 다시 읽지 않음")
+    }
+
+    /// 버튼 위치를 고정하지 않으려고 가운데 세로선을 훑으며 누른다.
+    @Test func buttonClickWhileHoveringDoesNotPin() async throws {
+        defer { controller.panel.close() }
+        controller.pointerLocation = { .zero }
+        controller.pointerEntered()
+        try await waitUntil { controller.player.status == .track(title: "곡", artist: "가수", isPlaying: true) }
+        #expect(controller.panel.contentView?.acceptsFirstMouse(for: nil) == true)
+
+        var pinnedCount = 0
+        var buttonCount = 0
+        for y in stride(from: 4, to: geometry.expandedFrame.height, by: 8) {
+            controller.pointerEntered()
+            try await Task.sleep(for: .milliseconds(30))
+            try #require(controller.state == .hovering)
+            let before = spotify.count("PlPs")
+            try click(CGPoint(x: geometry.expandedFrame.width / 2, y: y))
+            try await waitUntil { controller.state == .pinned || spotify.count("PlPs") > before }
+            if spotify.count("PlPs") > before {
+                buttonCount += 1
+                #expect(controller.state == .hovering)
+                #expect(!controller.panel.isKeyWindow)
+            } else {
+                pinnedCount += 1
+                #expect(controller.panel.isKeyWindow)
+                controller.dismiss()
+            }
+        }
+        #expect(buttonCount >= 3)
+        #expect(pinnedCount >= 3)
     }
 
     private var isFrontmost: Bool {
         NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier
     }
 
-    private func mouseDown() throws -> NSEvent {
-        try #require(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: CGPoint(x: 5, y: 5), modifierFlags: [], timestamp: 0,
-            windowNumber: controller.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    private func click(_ location: CGPoint) throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            controller.panel.sendEvent(try #require(NSEvent.mouseEvent(
+                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: controller.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
     }
 
     private func escape() throws -> NSEvent {
