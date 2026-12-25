@@ -1,0 +1,126 @@
+import PDFKit
+
+/// 각 함수는 원본을 읽기만 하고 결과를 `folder` 안에 쓴다. 진행률은 0에서 1까지다.
+nonisolated enum PDFTools {
+    typealias Progress = @Sendable (Double) -> Void
+
+    static func merge(_ urls: [URL], in folder: URL, progress: @escaping Progress) throws -> ToolOutput {
+        let sources = try urls.map(open)
+        let pages = sources.flatMap { source in (0..<source.pageCount).map { (source, $0) } }
+        let file = folder.appending(path: UUID().uuidString)
+        try write(pages, to: file, progress: progress)
+        return ToolOutput(temporary: file, original: urls[0], suffix: " (병합)", ext: "pdf")
+    }
+
+    static func rotate(_ url: URL, by degrees: Int, in folder: URL, progress: @escaping Progress) throws -> ToolOutput {
+        let source = try open(url)
+        for index in 0..<source.pageCount {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let page = try page(index, of: source)
+                page.rotation = (page.rotation + degrees + 360) % 360
+            }
+        }
+        let file = folder.appending(path: UUID().uuidString)
+        try save(source, to: file, progress: progress)
+        return ToolOutput(temporary: file, original: url, suffix: " (회전)", ext: "pdf")
+    }
+
+    static func extract(_ url: URL, pages text: String, in folder: URL, progress: @escaping Progress) throws -> ToolOutput {
+        let source = try open(url)
+        let pages = try ranges(text, pageCount: source.pageCount).joined()
+        let file = folder.appending(path: UUID().uuidString)
+        try write(pages.map { (source, $0 - 1) }, to: file, progress: progress)
+        return ToolOutput(temporary: file, original: url, suffix: " (추출)", ext: "pdf")
+    }
+
+    /// 파일이 많을 수 있어 새 폴더 하나에 담는다. `text`가 `nil`이면 한 쪽씩 나눈다.
+    static func split(_ url: URL, ranges text: String?, in folder: URL, progress: @escaping Progress) throws -> ToolOutput {
+        let source = try open(url)
+        let parts = try text.map { try ranges($0, pageCount: source.pageCount) }
+            ?? (1...source.pageCount).map { $0...$0 }
+        let output = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
+        let digits = String(parts.count).count
+        for (index, part) in parts.enumerated() {
+            try autoreleasepool {
+                let number = String(repeating: "0", count: digits - String(index + 1).count) + String(index + 1)
+                let label = text == nil ? "" : part.count == 1 ? " (\(part.lowerBound)쪽)" : " (\(part.lowerBound)-\(part.upperBound)쪽)"
+                let file = folder.appending(path: UUID().uuidString)
+                try write(part.map { (source, $0 - 1) }, to: file, progress: { _ in })
+                // 긴 이름이 폴더와 파일에 겹치면 전체 경로가 시스템 한도(1024바이트)를 넘어 열 수 없게 된다.
+                _ = try ToolOutput(temporary: file, original: url, suffix: " \(number)\(label)", ext: "pdf")
+                    .place(in: output, limit: 30)
+            }
+            progress(Double(index + 1) / Double(parts.count))
+        }
+        return ToolOutput(temporary: output, original: url, suffix: " (분할)", ext: "")
+    }
+
+    /// "1-3, 5"를 읽는다. 쪽 번호는 1부터이고, 적은 순서를 지킨다.
+    static func ranges(_ text: String, pageCount: Int) throws -> [ClosedRange<Int>] {
+        guard !text.allSatisfy(\.isWhitespace) else { throw ToolError("쪽 범위를 입력해 주세요. 예: 1-3, 5") }
+        return try text.split(separator: ",", omittingEmptySubsequences: false).map { part in
+            let part = part.trimmingCharacters(in: .whitespaces)
+            let ends = part.split(omittingEmptySubsequences: false, whereSeparator: { "-–~".contains($0) })
+                .map { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard ends.count <= 2, let first = ends.first ?? nil, let last = ends.last ?? nil else {
+                throw ToolError(part.isEmpty ? "쉼표 사이에 쪽 번호가 없습니다. 예: 1-3, 5" : "‘\(part)’을(를) 읽을 수 없습니다. 예: 1-3, 5")
+            }
+            guard first <= last else { throw ToolError("‘\(part)’은(는) 앞 번호가 더 큽니다") }
+            guard first >= 1, last <= pageCount else { throw ToolError("‘\(part)’은(는) 범위를 벗어납니다. 이 PDF는 \(pageCount)쪽입니다") }
+            return first...last
+        }
+    }
+
+    private static func open(_ url: URL) throws -> PDFDocument {
+        let name = url.lastPathComponent
+        guard FileManager.default.isReadableFile(atPath: url.path) else {
+            throw ToolError("파일이 없거나 읽을 권한이 없습니다: \(name)")
+        }
+        guard let document = PDFDocument(url: url) else {
+            throw ToolError("손상됐거나 PDF가 아닌 파일입니다: \(name)")
+        }
+        guard !document.isLocked else { throw ToolError("암호가 걸린 PDF는 처리할 수 없습니다: \(name)") }
+        guard document.allowsDocumentAssembly else { throw ToolError("편집이 제한된 PDF입니다: \(name)") }
+        guard document.pageCount > 0 else { throw ToolError("쪽이 없는 PDF입니다: \(name)") }
+        return document
+    }
+
+    private static func page(_ index: Int, of document: PDFDocument) throws -> PDFPage {
+        guard let page = document.page(at: index) else { throw ToolError("\(index + 1)쪽이 손상되어 읽을 수 없습니다") }
+        return page
+    }
+
+    private static func write(_ pages: [(PDFDocument, Int)], to file: URL, progress: @escaping Progress) throws {
+        let output = PDFDocument()
+        for (source, index) in pages {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                // 같은 쪽을 두 번 넣을 수 있고, 원본 문서에서 쪽을 떼어 내지 않도록 복사본을 넣는다.
+                guard let copy = try page(index, of: source).copy() as? PDFPage else {
+                    throw ToolError("\(index + 1)쪽을 복사하지 못했습니다")
+                }
+                output.insert(copy, at: output.pageCount)
+            }
+        }
+        try save(output, to: file, progress: progress)
+    }
+
+    /// PDFKit의 저장은 중간에 멈출 수 없다. 취소하면 저장이 끝난 뒤 결과를 버린다.
+    private static func save(_ document: PDFDocument, to file: URL, progress: @escaping Progress) throws {
+        try Task.checkCancellation()
+        let count = document.pageCount
+        let observer = NotificationCenter.default.addObserver(
+            forName: .PDFDocumentDidEndPageWrite, object: document, queue: nil
+        ) { note in
+            if let index = note.userInfo?["PDFDocumentPageIndex"] as? Int { progress(Double(index + 1) / Double(count)) }
+        }
+        let saved = document.write(to: file)
+        NotificationCenter.default.removeObserver(observer)
+        try Task.checkCancellation()
+        guard saved, PDFDocument(url: file)?.pageCount == count else {
+            throw ToolError("결과 PDF를 만들지 못했습니다. 저장 공간을 확인해 주세요")
+        }
+    }
+}
