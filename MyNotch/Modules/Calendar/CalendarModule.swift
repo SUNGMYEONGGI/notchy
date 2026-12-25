@@ -1,0 +1,247 @@
+import AppKit
+import SwiftUI
+
+nonisolated struct CalendarInfo: Equatable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    var account = ""
+    var color = Color.gray
+}
+
+nonisolated struct CalendarEvent: Equatable, Identifiable, Sendable {
+    var id: String
+    var calendarID: String
+    var title: String
+    var start: Date
+    var end: Date
+    var isAllDay = false
+    var color = Color.gray
+    var meetingURL: URL?
+}
+
+nonisolated struct CalendarSnapshot: Sendable {
+    var calendars: [CalendarInfo] = []
+    var events: [CalendarEvent] = []
+}
+
+/// EventKit에서 읽는 부분. 일정을 만들거나 바꾸는 동작은 두지 않는다.
+nonisolated struct CalendarSource: Sendable {
+    let access: @Sendable () async -> EventAccess
+    let requestAccess: @Sendable () async throws -> Void
+    let fetch: @Sendable (DateInterval) async -> CalendarSnapshot
+
+    static let live = {
+        let store = EventKitStore(.event)
+        return CalendarSource(
+            access: { await store.access() },
+            requestAccess: { try await store.requestAccess() },
+            fetch: { await store.calendar(in: $0) })
+    }()
+}
+
+@Observable
+final class CalendarModule: NotchModule {
+    let id = "calendar"
+    let title = "일정"
+    let symbol = "calendar"
+
+    static let leadChoices = [5, 10, 15, 30, 60]
+    /// 오늘을 포함해 보여 줄 날 수.
+    static let visibleDays = 4
+
+    /// 아직 확인하지 않았으면 `nil`.
+    private(set) var access: EventAccess?
+    private(set) var calendars: [CalendarInfo] = []
+    private(set) var problem: String?
+    private(set) var isRunning = false
+    private(set) var hiddenCalendars: Set<String>
+    var leadMinutes: Int {
+        didSet {
+            defaults.set(leadMinutes, forKey: "calendar.leadMinutes")
+            update()
+        }
+    }
+
+    private var events: [CalendarEvent] = []
+    /// 화면은 이 시각을 기준으로 그린다. 다음 경계가 올 때만 바뀐다.
+    private(set) var now: Date
+
+    @ObservationIgnored let calendar: () -> Calendar
+    @ObservationIgnored private let source: CalendarSource
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let notices: NoticeCenter
+    @ObservationIgnored private let clock: () -> Date
+    @ObservationIgnored private let open: (URL) -> Bool
+    @ObservationIgnored private let changes: PlanChanges
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var boundaryTask: Task<Void, Never>?
+    @ObservationIgnored private var isRequesting = false
+
+    init(
+        notices: NoticeCenter,
+        source: CalendarSource = .live,
+        defaults: UserDefaults = .standard,
+        notificationCenters: [NotificationCenter] = PlanChanges.systemCenters,
+        now: @escaping () -> Date = Date.init,
+        calendar: @escaping () -> Calendar = { .current },
+        open: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    ) {
+        self.notices = notices
+        self.source = source
+        self.defaults = defaults
+        self.clock = now
+        self.calendar = calendar
+        self.open = open
+        self.now = now()
+        changes = PlanChanges(centers: notificationCenters)
+        let lead = defaults.integer(forKey: "calendar.leadMinutes")
+        leadMinutes = Self.leadChoices.contains(lead) ? lead : 10
+        hiddenCalendars = Set(defaults.stringArray(forKey: "calendar.hidden") ?? [])
+    }
+
+    var expandedView: AnyView { AnyView(CalendarView(module: self)) }
+    var settingsView: AnyView? { AnyView(CalendarSettings(module: self)) }
+
+    var compact: CompactContent? {
+        dueSoon.first.map { CompactContent(symbol: symbol, text: "\(timeText($0.start)) \($0.title)") }
+    }
+
+    // MARK: 생명주기
+
+    func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        changes.start { [weak self] in self?.refresh() }
+        refresh()
+    }
+
+    func stop() {
+        isRunning = false
+        changes.stop()
+        refreshTask?.cancel()
+        boundaryTask?.cancel()
+        notices.cancel(id: id)
+        access = nil
+        calendars = []
+        events = []
+        problem = nil
+    }
+
+    func didOpen() {
+        problem = nil
+        refresh(askIfNeeded: true)
+    }
+
+    // MARK: 읽기
+
+    /// `askIfNeeded`는 사용자가 노치를 열었을 때만 `true`로 한다.
+    private func refresh(askIfNeeded: Bool = false) {
+        guard isRunning else { return }
+        refreshTask?.cancel()
+        refreshTask = Task { [source] in
+            let access = await source.access()
+            guard !Task.isCancelled else { return }
+            let start = clock()
+            let today = calendar().startOfDay(for: start)
+            let end = calendar().date(byAdding: .day, value: Self.visibleDays, to: today)!
+            let snapshot = access == .granted ? await source.fetch(DateInterval(start: start, end: end)) : CalendarSnapshot()
+            guard !Task.isCancelled else { return }
+            self.access = access
+            calendars = snapshot.calendars
+            events = snapshot.events.sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+            if access == .granted { problem = nil }
+            update()
+            if askIfNeeded, access == .notDetermined { requestAccess() }
+        }
+    }
+
+    /// 버튼이나 `didOpen()`에서만 부른다.
+    func requestAccess() {
+        guard isRunning, !isRequesting else { return }
+        isRequesting = true
+        Task {
+            var failed = false
+            do { try await source.requestAccess() } catch { failed = true }
+            isRequesting = false
+            guard isRunning else { return }
+            problem = failed ? "권한을 요청하지 못했습니다" : nil
+            refresh()
+        }
+    }
+
+    // MARK: 시각에 따른 표시
+
+    /// 보이는 일정에서 끝난 것을 뺀다.
+    var upcoming: [CalendarEvent] {
+        events.filter { !hiddenCalendars.contains($0.calendarID) && ($0.end > now || $0.start >= now) }
+    }
+
+    /// 날짜별 일정. 어제부터 이어진 일정은 오늘에 넣고, 종일 일정은 그날의 맨 위에 둔다.
+    var days: [(day: Date, events: [CalendarEvent])] {
+        let calendar = calendar()
+        return Dictionary(grouping: upcoming) { calendar.startOfDay(for: max($0.start, now)) }
+            .sorted { $0.key < $1.key }
+            .map { ($0.key, $0.value.filter(\.isAllDay) + $0.value.filter { !$0.isAllDay }) }
+    }
+
+    private var dueSoon: [CalendarEvent] {
+        upcoming.filter { !$0.isAllDay && $0.start > now && $0.start <= now.addingTimeInterval(lead) }
+    }
+
+    private var lead: TimeInterval { TimeInterval(leadMinutes * 60) }
+
+    private func update() {
+        guard isRunning else { return }
+        now = clock()
+        notify()
+
+        boundaryTask?.cancel()
+        let next = upcoming.filter { !$0.isAllDay }
+            .flatMap { [$0.start.addingTimeInterval(-lead), $0.start, $0.end] }
+            .filter { $0 > now }.min()
+        guard let next else { return }
+        // 자정과 절전 복귀는 PlanChanges가 알려 준다.
+        boundaryTask = Task { [weak self, now] in
+            try? await Task.sleep(for: .seconds(next.timeIntervalSince(now)), tolerance: .seconds(1))
+            if !Task.isCancelled { self?.update() }
+        }
+    }
+
+    /// 앱을 다시 켜도 같은 일정을 두 번 알리지 않도록 알린 일정을 저장한다.
+    private func notify() {
+        let key = "calendar.notified"
+        var notified = defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        let new = dueSoon.filter { notified[$0.id] == nil }
+        guard let first = new.first else { return }
+
+        notified = notified.filter { $0.value > now.timeIntervalSince1970 - 86_400 }
+        for event in new { notified[event.id] = event.start.timeIntervalSince1970 }
+        defaults.set(notified, forKey: key)
+
+        let minutes = Int((first.start.timeIntervalSince(now) / 60).rounded(.up))
+        let others = new.count > 1 ? " 외 \(new.count - 1)건" : ""
+        notices.post(Notice(id: id, symbol: symbol, text: "\(minutes)분 후 \(first.title)\(others)", priority: .alert, duration: 8))
+    }
+
+    // MARK: 동작
+
+    func setCalendar(_ calendarID: String, visible: Bool) {
+        if visible { hiddenCalendars.remove(calendarID) } else { hiddenCalendars.insert(calendarID) }
+        defaults.set(hiddenCalendars.sorted(), forKey: "calendar.hidden")
+        update()
+    }
+
+    func join(_ event: CalendarEvent) {
+        guard let url = event.meetingURL else { return }
+        problem = open(url) ? nil : "회의 링크를 열지 못했습니다"
+    }
+
+    func openPrivacySettings() {
+        problem = open(PrivacyPane.calendars.url) ? nil : "시스템 설정을 열지 못했습니다"
+    }
+
+    func timeText(_ date: Date) -> String {
+        let parts = calendar().dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+}

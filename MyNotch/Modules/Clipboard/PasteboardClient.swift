@@ -2,6 +2,7 @@ import AppKit
 
 nonisolated enum PasteboardContent: Equatable, Sendable {
     case text(String)
+    case image(PasteboardImage)
     /// 비밀 표식이 있거나, 직접 복사한 것이거나, 기록할 형식이 아니거나, 읽는 사이에 내용이 바뀐 경우.
     case ignored
     case tooLarge
@@ -10,6 +11,8 @@ nonisolated enum PasteboardContent: Equatable, Sendable {
 
 nonisolated struct PasteboardLimits: Sendable {
     var textBytes: Int
+    /// `nil`이면 이미지를 읽지 않는다.
+    var imageBytes: Int?
     var skipsSecrets: Bool
 }
 
@@ -53,9 +56,9 @@ actor PasteboardClient {
         }
     }
 
-    func write(_ text: String) -> Bool {
+    func write(_ data: Data, as type: NSPasteboard.PasteboardType) -> Bool {
         ownCount = pasteboard.clearContents()
-        return pasteboard.setString(text, forType: .string)
+        return pasteboard.setData(data, forType: type)
     }
 
     private func isCurrentAndPublic(_ count: Int) -> Bool {
@@ -64,12 +67,27 @@ actor PasteboardClient {
 
     private func readContent(_ limits: PasteboardLimits) -> PasteboardContent {
         // Finder에서 복사한 파일의 텍스트는 파일 이름일 뿐이라 기록하지 않는다.
-        guard pasteboard.types?.contains(.fileURL) != true, var text = pasteboard.string(forType: .string),
-              text.contains(where: { !$0.isWhitespace }) else { return .ignored }
+        guard pasteboard.types?.contains(.fileURL) != true else { return .ignored }
+        guard var text = pasteboard.string(forType: .string), text.contains(where: { !$0.isWhitespace }) else {
+            return limits.imageBytes.map(readImage) ?? .ignored
+        }
         text.makeContiguousUTF8()
         if text.utf8.count > limits.textBytes { return .tooLarge }
         if limits.skipsSecrets, SecretDetector.matches(text) { return .secret }
         return .text(text)
+    }
+
+    private func readImage(maxBytes: Int) -> PasteboardContent {
+        let png = pasteboard.data(forType: .png)
+        guard let data = png ?? pasteboard.data(forType: .tiff), let size = PasteboardImage.size(of: data) else {
+            return .ignored
+        }
+        // 변환하기 전에 확인해서 큰 TIFF를 풀지 않는다.
+        guard size.width * size.height <= PasteboardImage.maxPixels else { return .tooLarge }
+        guard let png = png ?? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else {
+            return .ignored
+        }
+        return png.count > maxBytes ? .tooLarge : .image(PasteboardImage(png: png, width: size.width, height: size.height))
     }
 }
 
