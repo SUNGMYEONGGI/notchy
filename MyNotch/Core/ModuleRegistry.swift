@@ -7,6 +7,8 @@ final class ModuleRegistry {
     private(set) var modules: [any NotchModule]
     private(set) var disabledIDs: Set<String>
     private var selectedID: String?
+    /// 활성 앱 규칙이나 탭 고정이 잠시 고른 탭. 사용자가 고른 탭은 `selectedID`에 그대로 남는다.
+    private var overrideID: String?
 
     @ObservationIgnored private var startedIDs: Set<String> = []
     @ObservationIgnored private var isRunning = false
@@ -30,7 +32,9 @@ final class ModuleRegistry {
     }
 
     var enabled: [any NotchModule] { modules.filter { isEnabled($0.id) } }
-    var selected: (any NotchModule)? { enabled.first { $0.id == selectedID } ?? enabled.first }
+    var selected: (any NotchModule)? {
+        enabled.first { $0.id == overrideID } ?? enabled.first { $0.id == selectedID } ?? enabled.first
+    }
     var fileDropModule: (any FileDropModule)? { enabled.lazy.compactMap { $0 as? any FileDropModule }.first }
 
     func isEnabled(_ id: String) -> Bool { !disabledIDs.contains(id) }
@@ -60,8 +64,14 @@ final class ModuleRegistry {
     }
 
     func select(_ id: String) {
+        overrideID = nil
         selectedID = id
         defaults.set(id, forKey: Key.selected)
+    }
+
+    /// 저장하지 않고 탭만 바꾼다. `nil`이면 사용자가 고른 탭으로 돌아간다.
+    func override(_ id: String?) {
+        if overrideID != id { overrideID = id }
     }
 
     /// 켜고 끄기, 앱 시작과 종료가 모두 여기를 거치므로 start와 stop이 항상 짝을 이룬다.
