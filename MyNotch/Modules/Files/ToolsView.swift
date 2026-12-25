@@ -10,13 +10,14 @@ struct ToolsView: View {
         HStack(spacing: 10) {
             source.frame(width: 164)
             Group {
-                switch tools.phase {
+                switch tools.phase(for: urls) {
                 case .idle: menu(error: nil)
                 case .failed(let message): menu(error: message)
                 case .running(let progress): running(progress)
                 case .cancelling: running(nil)
-                case .finished(let urls, let skipped): finished(urls, skipped: skipped)
-                case .recognized(let text): recognized(text)
+                case .finished(let urls, let skipped, let firstFrameOnly):
+                    finished(urls, skipped: skipped, firstFrameOnly: firstFrameOnly)
+                case .recognized(let text, let firstFrameOnly): recognized(text, firstFrameOnly: firstFrameOnly)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -201,7 +202,7 @@ struct ToolsView: View {
         .card()
     }
 
-    private func finished(_ urls: [URL], skipped: Int) -> some View {
+    private func finished(_ urls: [URL], skipped: Int, firstFrameOnly: Int) -> some View {
         VStack(spacing: 4) {
             if let first = urls.first {
                 FileIcon(url: first, size: CGSize(width: 160, height: 84)).padding(.bottom, 4)
@@ -215,8 +216,11 @@ struct ToolsView: View {
                     .foregroundStyle(Theme.secondary)
                     .truncationMode(.middle)
             }
-            let notes = [skipped > 0 ? "이미 작은 이미지 \(skipped)개는 건너뜀" : nil, shelf.message.map { "보관함: \($0)" }]
-                .compactMap(\.self).joined(separator: " · ")
+            let notes = [
+                skipped > 0 ? "이미 작은 이미지 \(skipped)개는 건너뜀" : nil,
+                firstFrameOnly > 0 ? "장면이 여럿인 이미지 \(firstFrameOnly)개는 첫 장면만 사용" : nil,
+                shelf.message.map { "보관함: \($0)" },
+            ].compactMap(\.self).joined(separator: " · ")
             if !notes.isEmpty {
                 Text(verbatim: notes).font(.notchLabel).foregroundStyle(Theme.secondary).help(notes)
             }
@@ -233,7 +237,7 @@ struct ToolsView: View {
         .card()
     }
 
-    private func recognized(_ text: String) -> some View {
+    private func recognized(_ text: String, firstFrameOnly: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView {
                 Text(verbatim: text)
@@ -245,6 +249,9 @@ struct ToolsView: View {
             HStack(spacing: 8) {
                 Button("모두 복사") { tools.copy(text) }.buttonStyle(PillButtonStyle(prominent: true))
                 Button("다른 작업") { tools.reset() }
+                if firstFrameOnly {
+                    Text("첫 장면의 글자만 읽었습니다").font(.notchLabel).foregroundStyle(Theme.secondary).lineLimit(1)
+                }
             }
         }
         .padding(12)
