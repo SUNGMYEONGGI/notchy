@@ -92,18 +92,67 @@ nonisolated enum PDFTools {
         return page
     }
 
+    /// 문서 안의 링크와 목차는 새 쪽을 가리키게 고치고, 결과에 없는 쪽을 가리키면 뺀다.
     private static func write(_ pages: [(PDFDocument, Int)], to file: URL, progress: @escaping Progress) throws {
         let output = PDFDocument()
+        /// 원본의 쪽마다 결과에 들어간 쪽. 여러 번 넣었으면 처음 것. 키가 유효하도록 원본도 붙잡아 둔다.
+        var placed: [ObjectIdentifier: (original: PDFPage, copy: PDFPage)] = [:]
+        var links: [(PDFAnnotation, PDFDestination)] = []
         for (source, index) in pages {
             try Task.checkCancellation()
             try autoreleasepool {
                 // 같은 쪽을 두 번 넣을 수 있고, 원본 문서에서 쪽을 떼어 내지 않도록 복사본을 넣는다.
-                guard let copy = try page(index, of: source).copy() as? PDFPage else {
+                let original = try page(index, of: source)
+                guard let copy = original.copy() as? PDFPage else {
                     throw ToolError("\(index + 1)쪽을 복사하지 못했습니다")
                 }
+                // PDFKit은 링크의 목적지를 처음 읽을 때 찾는다. 결과에 넣은 뒤에는 원본의 쪽을 찾지 못하므로 먼저 읽는다.
+                links += copy.annotations.compactMap { link in link.destination.map { (link, $0) } }
                 output.insert(copy, at: output.pageCount)
+                if placed[ObjectIdentifier(original)] == nil { placed[ObjectIdentifier(original)] = (original, copy) }
             }
         }
+
+        func moved(_ old: PDFDestination?) -> PDFDestination? {
+            guard let old, let target = old.page.flatMap({ placed[ObjectIdentifier($0)] }) else { return nil }
+            let new = PDFDestination(page: target.copy, at: old.point)
+            new.zoom = old.zoom
+            return new
+        }
+        /// 가리키던 쪽이 빠진 항목은 하위 항목이 남아 있을 때만 제목으로 둔다.
+        func moved(_ old: PDFOutline) -> PDFOutline? {
+            let new = PDFOutline()
+            new.label = old.label
+            for index in 0..<old.numberOfChildren {
+                if let child = old.child(at: index).flatMap(moved) { new.insertChild(child, at: new.numberOfChildren) }
+            }
+            new.isOpen = old.isOpen
+            if let destination = moved(old.destination) {
+                new.destination = destination
+            } else if new.numberOfChildren == 0 {
+                return nil
+            }
+            return new
+        }
+
+        for (link, destination) in links {
+            if let destination = moved(destination) {
+                link.action = PDFActionGoTo(destination: destination)
+            } else {
+                link.page?.removeAnnotation(link)
+            }
+        }
+        let outline = PDFOutline()
+        var sources: [PDFDocument] = []
+        for (source, _) in pages where !sources.contains(where: { $0 === source }) {
+            try Task.checkCancellation()
+            sources.append(source)
+            guard let root = source.outlineRoot else { continue }
+            for index in 0..<root.numberOfChildren {
+                if let child = root.child(at: index).flatMap(moved) { outline.insertChild(child, at: outline.numberOfChildren) }
+            }
+        }
+        if outline.numberOfChildren > 0 { output.outlineRoot = outline }
         try save(output, to: file, progress: progress)
     }
 

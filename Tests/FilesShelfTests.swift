@@ -148,11 +148,48 @@ struct FilesShelfTests {
         #expect(try Data(contentsOf: a) == Data("내용".utf8))
     }
 
+    @Test func unreadableListIsNeverOverwritten() async throws {
+        let a = try folder.file("a.txt"), b = try folder.file("b.txt")
+        try await add([a])
+        let list = data.url.appending(path: "shelf.json"), saved = try Data(contentsOf: list)
+        for locked in [list, data.url] {
+            let mode = try #require(FileManager.default.attributesOfItem(atPath: locked.path)[.posixPermissions])
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: locked.path) }
+            let next = relaunched()
+            #expect(next.isUnreadable)
+            next.receive([b])
+            #expect(next.message == "저장된 목록을 읽을 수 없어 1개를 추가하지 않았습니다")
+            // 읽을 수 있게 되면 앱을 다시 켜지 않아도 이전 목록에 이어서 추가한다.
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: locked.path)
+            #expect(data.names == ["shelf.json"])
+            #expect(try Data(contentsOf: list) == saved)
+            next.didOpen()
+            #expect(!next.isUnreadable && next.message == nil)
+            #expect(next.items.map(\.name) == ["a.txt"])
+        }
+        let next = relaunched()
+        try await add([b], to: next)
+        #expect(relaunched().items.map(\.name) == ["a.txt", "b.txt"])
+    }
+
     @Test func openFailureIsReported() async throws {
         let shelf = ShelfModule(directory: data.url, open: { _ in throw CocoaError(.fileNoSuchFile) }, reveal: { _ in })
         try await add([try folder.file("a.txt")], to: shelf)
         shelf.open(shelf.selectedURLs)
         try await waitUntil { shelf.message == "열지 못했습니다: a.txt" }
+    }
+
+    @Test func copyPassesTheSelectedFiles() async throws {
+        var copied: [URL] = [], works = true
+        let shelf = ShelfModule(directory: data.url, open: { _ in }, reveal: { _ in }, copy: { copied = $0; return works })
+        try await add([try folder.file("a.txt"), try folder.file("b.txt")], to: shelf)
+        shelf.click(shelf.items[1].id)
+        shelf.copy(shelf.selectedURLs)
+        #expect(copied.map(\.lastPathComponent) == ["b.txt"] && shelf.message == "1개를 복사했습니다")
+        works = false
+        shelf.copy(shelf.selectedURLs)
+        #expect(shelf.message == "복사하지 못했습니다")
     }
 
     @Test func selectionDragAndOrder() async throws {

@@ -1,115 +1,174 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 선택한 파일의 종류에 맞는 작업을 보여 준다.
+/// 선택한 파일의 종류에 맞는 작업을 보여 준다. 왼쪽은 대상, 오른쪽은 작업이나 결과다.
 struct ToolsView: View {
     let shelf: ShelfModule
     @Bindable var tools: FileTools
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Button("목록", systemImage: "chevron.left") { shelf.isShowingTools = false }
-                Text(verbatim: title)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+        HStack(spacing: 10) {
+            source.frame(width: 164)
+            Group {
+                switch tools.phase {
+                case .idle: menu(error: nil)
+                case .failed(let message): menu(error: message)
+                case .running(let progress): running(progress)
+                case .cancelling: running(nil)
+                case .finished(let urls, let skipped): finished(urls, skipped: skipped)
+                case .recognized(let text): recognized(text)
+                }
             }
-            switch tools.phase {
-            case .idle: menu(error: nil)
-            case .failed(let message): menu(error: message)
-            case .running(let progress): running(progress)
-            case .cancelling: running(nil)
-            case .finished(let urls): finished(urls)
-            case .recognized(let text): recognized(text)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .controlSize(.small)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .buttonStyle(PillButtonStyle())
     }
 
     private var urls: [URL] { shelf.selectedURLs }
 
-    private var title: String {
-        guard let first = urls.first else { return "선택한 파일이 없습니다" }
-        return first.lastPathComponent + (urls.count > 1 ? " 외 \(urls.count - 1)개" : "")
+    // MARK: 대상
+
+    private var source: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { shelf.isShowingTools = false } label: {
+                Label("목록", systemImage: "chevron.left")
+            }
+            let items = shelf.selectedItems.filter { !$0.isMissing }
+            if items.count == 1 {
+                VStack(spacing: 6) {
+                    FileIcon(url: items[0].url, size: CGSize(width: 140, height: 84))
+                    Text(verbatim: items[0].name)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .multilineTextAlignment(.center)
+                    Text(verbatim: items[0].detail).font(.notchLabel).foregroundStyle(Theme.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // 합칠 때 이 순서를 따르므로 번호를 함께 보여 준다.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            HStack(spacing: 6) {
+                                Text(verbatim: "\(index + 1)").font(.notchNumber).foregroundStyle(Theme.secondary)
+                                FileIcon(url: item.url, size: CGSize(width: 22, height: 22)).frame(width: 22, height: 22)
+                                Text(verbatim: item.name).font(.system(size: 11.5)).lineLimit(1).truncationMode(.middle)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollIndicators(.never)
+            }
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .card()
     }
 
     // MARK: 작업 선택
 
     @ViewBuilder
     private func menu(error: String?) -> some View {
-        if !urls.isEmpty, urls.allSatisfy({ $0.conforms(to: .pdf) }) {
-            pdfMenu
-        } else if !urls.isEmpty, urls.allSatisfy({ $0.conforms(to: .image) }) {
-            imageMenu
-        } else {
-            ModuleMessage(title: "이 선택에 쓸 수 있는 도구가 없습니다", detail: "PDF끼리 또는 이미지끼리 선택해 주세요")
-        }
-        if let error {
-            Text(verbatim: error).font(.caption).foregroundStyle(.orange).lineLimit(2)
+        VStack(spacing: 8) {
+            if !urls.isEmpty, urls.allSatisfy({ $0.conforms(to: .pdf) }) {
+                pdfMenu
+            } else if !urls.isEmpty, urls.allSatisfy({ $0.conforms(to: .image) }) {
+                imageMenu
+            } else {
+                ModuleMessage(
+                    symbol: "wrench.and.screwdriver.fill",
+                    title: urls.isEmpty ? "선택한 파일이 없습니다" : "이 선택에 쓸 수 있는 도구가 없습니다",
+                    detail: "PDF끼리 또는 이미지끼리 선택해 주세요")
+                    .card()
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.notchLabel)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .card(.orange.opacity(0.12), radius: 12)
+                    .help(error)
+            }
         }
     }
 
+    @ViewBuilder
     private var pdfMenu: some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-            if urls.count > 1 {
-                row("합치기") {
-                    Button("\(urls.count)개를 목록 순서대로 합치기") { run(.mergePDF) }
-                }
+        if urls.count > 1 {
+            row("합치기", "왼쪽에 적힌 순서대로", symbol: "doc.on.doc.fill") {
+                Button("\(urls.count)개 합치기") { run(.mergePDF) }.buttonStyle(PillButtonStyle(prominent: true))
             }
-            row("회전") {
-                Button("왼쪽 90°") { run(.rotatePDF(-90)) }
-                Button("오른쪽 90°") { run(.rotatePDF(90)) }
-                Button("180°") { run(.rotatePDF(180)) }
+        } else {
+            row("쪽 범위", nil, symbol: "scissors") {
+                TextField("예: 1-3, 5", text: $tools.pageRanges)
+                    .notchField()
+                    .frame(maxWidth: 160)
+                    .accessibilityLabel("쪽 범위")
+                    .onSubmit { run(.extractPDF(tools.pageRanges)) }
+                Button("추출") { run(.extractPDF(tools.pageRanges)) }
+                    .buttonStyle(PillButtonStyle(prominent: true))
+                    .help("적은 쪽을 새 파일 하나로 만듭니다")
+                Button("범위마다 나누기") { run(.splitPDF(tools.pageRanges)) }
+                    .help("범위 하나를 파일 하나로 만들어 새 폴더에 담습니다")
             }
-            if urls.count == 1 {
-                row("쪽 범위") {
-                    TextField("예: 1-3, 5", text: $tools.pageRanges)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 140)
-                        .accessibilityLabel("쪽 범위")
-                        .onSubmit { run(.extractPDF(tools.pageRanges)) }
-                    Button("한 파일로 추출") { run(.extractPDF(tools.pageRanges)) }
-                    Button("범위마다 나누기") { run(.splitPDF(tools.pageRanges)) }
-                }
-                row("나누기") {
-                    Button("한 쪽씩 새 폴더에 나누기") { run(.splitPDF(nil)) }
-                }
+            row("한 쪽씩 나누기", "새 폴더에 담습니다", symbol: "square.split.2x1.fill") {
+                Button("나누기") { run(.splitPDF(nil)) }
             }
+        }
+        row("회전", "모든 쪽을 돌립니다", symbol: "rotate.right.fill") {
+            Button("왼쪽 90°") { run(.rotatePDF(-90)) }
+            Button("오른쪽 90°") { run(.rotatePDF(90)) }
+            Button("180°") { run(.rotatePDF(180)) }
         }
     }
 
+    @ViewBuilder
     private var imageMenu: some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-            row("변환") {
-                Button("PNG로") { run(.convertImage(.png)) }
-                Button("JPEG로") { run(.convertImage(.jpeg)) }
-            }
-            row("크기") {
-                Text("긴 변")
-                TextField("1600", text: $tools.longestEdge)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 64)
-                    .accessibilityLabel("긴 변의 픽셀 수")
-                    .onSubmit(resize)
-                Text("px")
-                Button("줄이기", action: resize).disabled(edge == nil)
-            }
-            if urls.count == 1 {
-                row("글자") {
-                    Button("이미지에서 글자 읽기") { tools.recognizeText(in: urls[0]) }
-                }
+        row("크기 줄이기", "긴 변 기준", symbol: "arrow.down.right.and.arrow.up.left") {
+            TextField("1600", text: $tools.longestEdge)
+                .notchField()
+                .frame(width: 68)
+                .accessibilityLabel("긴 변의 픽셀 수")
+                .onSubmit(resize)
+            Text("px").font(.notchBody).foregroundStyle(Theme.secondary)
+            Button("줄이기", action: resize).buttonStyle(PillButtonStyle(prominent: true)).disabled(edge == nil)
+        }
+        row("형식 바꾸기", "새 파일로 저장합니다", symbol: "photo.fill") {
+            Button("PNG") { run(.convertImage(.png)) }.accessibilityLabel("PNG로 바꾸기")
+            Button("JPEG") { run(.convertImage(.jpeg)) }.accessibilityLabel("JPEG로 바꾸기")
+        }
+        if urls.count == 1 {
+            row("글자 읽기", "이미지 속 한글과 영어", symbol: "text.viewfinder") {
+                Button("읽기") { tools.recognizeText(in: urls[0]) }.accessibilityLabel("이미지에서 글자 읽기")
             }
         }
     }
 
-    private func row(_ label: String, @ViewBuilder content: () -> some View) -> some View {
-        GridRow {
-            Text(verbatim: label).foregroundStyle(.secondary)
-            HStack(spacing: 8, content: content)
+    private func row(_ title: String, _ detail: String?, symbol: String, @ViewBuilder content: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 30, height: 30)
+                .background(Theme.raised, in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: title).font(.system(size: 12.5, weight: .semibold))
+                if let detail { Text(verbatim: detail).font(.notchLabel).foregroundStyle(Theme.secondary) }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.leading, 2)
+            Spacer(minLength: 0)
+            content()
         }
+        .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .card()
     }
 
     private var edge: Int? { Int(tools.longestEdge).flatMap { $0 > 0 ? $0 : nil } }
@@ -125,56 +184,71 @@ struct ToolsView: View {
     // MARK: 진행과 결과
 
     private func running(_ progress: Double?) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             if let progress, progress > 0 {
-                ProgressView(value: min(progress, 1)).frame(width: 240)
+                Ring(progress: progress, lineWidth: 7)
+                    .frame(width: 104, height: 104)
+                    .overlay {
+                        Text(verbatim: "\(Int(min(progress, 1) * 100))%").font(.hero(24))
+                    }
             } else {
-                ProgressView()
+                ProgressView().frame(height: 60)
             }
-            Text(progress == nil ? "취소하는 중" : "작업 중").font(.subheadline)
+            Text(progress == nil ? "취소하는 중" : "작업 중").font(.notchBody).foregroundStyle(Theme.secondary)
             Button("취소") { tools.cancel() }.disabled(progress == nil)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .card()
     }
 
-    private func finished(_ urls: [URL]) -> some View {
-        VStack(spacing: 8) {
+    private func finished(_ urls: [URL], skipped: Int) -> some View {
+        VStack(spacing: 4) {
             if let first = urls.first {
-                FileIcon(url: first, size: 80)
-                Text(verbatim: first.lastPathComponent + (urls.count > 1 ? " 외 \(urls.count - 1)개" : ""))
-                    .font(.headline)
-                    .lineLimit(1)
+                FileIcon(url: first, size: CGSize(width: 160, height: 84)).padding(.bottom, 4)
+                Label(
+                    first.lastPathComponent + (urls.count > 1 ? " 외 \(urls.count - 1)개" : ""),
+                    systemImage: "checkmark.circle.fill")
+                    .font(.notchTitle)
                     .truncationMode(.middle)
                 Text(verbatim: "저장 위치: \((first.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .font(.notchLabel)
+                    .foregroundStyle(Theme.secondary)
                     .truncationMode(.middle)
             }
+            let notes = [skipped > 0 ? "이미 작은 이미지 \(skipped)개는 건너뜀" : nil, shelf.message.map { "보관함: \($0)" }]
+                .compactMap(\.self).joined(separator: " · ")
+            if !notes.isEmpty {
+                Text(verbatim: notes).font(.notchLabel).foregroundStyle(Theme.secondary).help(notes)
+            }
             HStack(spacing: 8) {
-                Button("열기") { shelf.open(urls) }
+                Button("열기") { shelf.open(urls) }.buttonStyle(PillButtonStyle(prominent: true))
                 Button("Finder에서 보기") { shelf.reveal(urls) }
                 Button("다른 작업") { tools.reset() }
             }
-            if let message = shelf.message {
-                Text(verbatim: "보관함: \(message)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            .padding(.top, 8)
         }
+        .lineLimit(1)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .card()
     }
 
     private func recognized(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             ScrollView {
                 Text(verbatim: text)
+                    .font(.system(size: 13))
+                    .lineSpacing(3)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 8) {
-                Button("모두 복사") { tools.copy(text) }
+                Button("모두 복사") { tools.copy(text) }.buttonStyle(PillButtonStyle(prominent: true))
                 Button("다른 작업") { tools.reset() }
             }
         }
+        .padding(12)
+        .card()
     }
 }
 
