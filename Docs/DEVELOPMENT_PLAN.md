@@ -129,7 +129,8 @@ Core와 Storage가 안정되기 전에는 대규모 기능 확장을 시작하�
 
 ## 6. 저장소 및 개발 운영
 
-- main: 항상 실행 가능한 버전. feature/<module>-<task> 단위 작업 후 병합.
+- main: 실사용까지 확인한 버전. develop에서만 병합.
+- develop: 다음 버전을 모으는 브랜치. feature/<module>-<task> 단위 작업 후 PR로 병합.
 - 커밋 예시: feat(core): implement notch state machine.
 - 태그: v0.1.0, v0.2.0, v0.3.0-mvp, v1.0.0.
 - DerivedData, 빌드 산출물, 사용자 DB, 클립보드 기록, 토큰 및 개인 경로 설정은 Git 제외.
