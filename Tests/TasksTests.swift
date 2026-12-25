@@ -160,6 +160,26 @@ struct TasksModuleTests {
         #expect(saved() == TaskData())
     }
 
+    /// 편집하는 동안 홈 카드에서 완료한 경우.
+    @Test func savingAnOldDraftKeepsTheCompletion() throws {
+        defer { cleanUp() }
+        let module = makeModule()
+        module.start()
+        var draft = TaskEntry(title: "논문 읽기")
+        module.commit(draft, in: .checklist)
+        module.setCompleted(draft, true, in: .checklist)
+        draft.title = "논문 쓰기"
+        module.commit(draft, in: .checklist)
+        #expect(module.completed(in: .checklist).map(\.title) == ["논문 쓰기"])
+        #expect(saved()?.checklist.first?.completedAt == clock.now)
+
+        // 반대로 편집을 시작한 뒤 완료를 취소했으면 취소된 채로 둔다.
+        draft = try #require(module.completed(in: .checklist).first)
+        module.setCompleted(draft, false, in: .checklist)
+        module.commit(draft, in: .checklist)
+        #expect(module.active(in: .checklist).map(\.id) == [draft.id])
+    }
+
     @Test func deadlinesSortByDateAndReopen() throws {
         defer { cleanUp() }
         let module = makeModule()

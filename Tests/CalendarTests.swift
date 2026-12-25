@@ -59,6 +59,36 @@ nonisolated final class FakeCalendar: Sendable {
     }
 }
 
+/// 실제 알림 센터 대신 응답한다.
+final class FakeNotifications {
+    var allowed: Bool? = true
+    /// 권한을 물었을 때 사용자의 답.
+    var answer = true
+    var asked = 0
+    var sent: [String] = []
+
+    var client: SystemNotifications {
+        SystemNotifications(
+            isAllowed: { self.allowed },
+            authorize: {
+                self.asked += 1
+                self.allowed = self.allowed ?? self.answer
+                return self.allowed!
+            },
+            notify: { id, title, body in
+                guard self.allowed == true else { throw CancellationError() }
+                self.sent.append("\(id)|\(title)|\(body)")
+            })
+    }
+}
+
+/// 시스템 알림에 담겨 오는 앱.
+private nonisolated final class FakeApp: NSRunningApplication, @unchecked Sendable {
+    private let id: String
+    init(_ id: String) { self.id = id }
+    override var bundleIdentifier: String? { id }
+}
+
 struct MeetingLinkTests {
     @Test(arguments: [
         "https://us02web.zoom.us/j/123?pwd=a.1", "https://ZOOM.us/my/me", "https://meet.google.com/abc-defg-hij",
@@ -118,6 +148,7 @@ struct CalendarModuleTests {
     let fake = FakeCalendar()
     let clock = TestClock()
     let notices = NoticeCenter()
+    let notifications = FakeNotifications()
     let system = NotificationCenter()
     let defaults = MemoryDefaults()
     let zone = TimeZone(identifier: "Asia/Seoul")!
@@ -130,7 +161,7 @@ struct CalendarModuleTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         return CalendarModule(
-            notices: notices, source: fake.source, defaults: defaults, notificationCenters: [system],
+            notices: notices, notifications: notifications.client, source: fake.source, defaults: defaults, notificationCenters: [system],
             now: { [clock] in clock.now }, calendar: { calendar }, open: open)
     }
 
@@ -254,12 +285,130 @@ struct CalendarModuleTests {
         #expect(notices.current?.text == "7분 후 회의|2")
     }
 
+    // MARK: 시스템 알림
+
+    /// 노치가 보이지 않아도 닿도록 함께 보낸다. 일정이 겹쳐도 하나로 묶어 한 번만 보낸다.
+    @Test func systemNotificationGoesOutOnceWithTheNotice() async throws {
+        setEvents(event("회의", at: 8), event("면담", at: 8))
+        let module = makeModule()
+        module.start()
+        try await waitUntil { !notifications.sent.isEmpty }
+        let text = try #require(notices.current?.text)
+        #expect(notifications.sent == ["calendar|\(text)|09:08 시작"])
+
+        try await advance(minutes: 1, .EKEventStoreChanged)
+        module.stop()
+        let restarted = makeModule()
+        defer { restarted.stop() }
+        restarted.start()
+        try await waitUntil { restarted.compact != nil }
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(notifications.sent.count == 1)
+        #expect(notifications.asked == 0, "켜거나 알리는 것만으로는 묻지 않음")
+    }
+
+    @Test func asksForNotificationsOnlyAfterTheUserOpensTheTab() async throws {
+        fake.state.withLock { $0.access = .notDetermined }
+        notifications.allowed = nil
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        module.willShowHomeCard()
+        try await waitUntil { module.access == .notDetermined }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(notifications.asked == 0)
+
+        module.didOpen()
+        try await waitUntil { module.access == .granted && module.notificationsAllowed == true }
+        #expect(notifications.asked == 1)
+        // 캘린더를 이미 허용한 사용자에게는 탭을 열 때 바로 묻는다.
+        module.didOpen()
+        try await waitUntil { notifications.asked == 2 }
+    }
+
+    @Test func doesNotAskForNotificationsWithoutCalendarAccess() async throws {
+        fake.state.withLock { ($0.access, $0.answer) = (.notDetermined, .denied) }
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        module.didOpen()
+        try await waitUntil { module.access == .denied }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(notifications.asked == 0)
+    }
+
+    @Test func changingTheLeadTimeAsksForNotifications() async throws {
+        (notifications.allowed, notifications.answer) = (nil, false)
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.access == .granted }
+        #expect(notifications.asked == 0)
+        module.leadMinutes = 30
+        try await waitUntil { module.notificationsAllowed == false }
+        #expect(notifications.asked == 1)
+    }
+
+    @Test func deniedNotificationsStillShowInTheNotchAndAreReported() async throws {
+        notifications.allowed = false
+        setEvents(event("회의", at: 5))
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.notificationsAllowed == false }
+        #expect(notices.current?.text == "5분 후 회의")
+        #expect(notifications.asked == 0)
+
+        notifications.allowed = true
+        system.post(name: .EKEventStoreChanged, object: nil)
+        try await waitUntil { module.notificationsAllowed == true }
+    }
+
+    // MARK: 권한 변경
+
+    /// 시스템 설정에서 권한을 바꾸고 돌아오면 EventKit은 아무 알림도 보내지 않는다.
+    @Test(arguments: [
+        (NSApplication.didBecomeActiveNotification, nil),
+        (NSWorkspace.didDeactivateApplicationNotification, "com.apple.systempreferences"),
+        (NSWorkspace.didTerminateApplicationNotification, "com.apple.systempreferences"),
+    ])
+    func rereadsAccessAfterSystemSettings(name: Notification.Name, app: String?) async throws {
+        fake.state.withLock { $0.access = .denied }
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.access == .denied }
+        fake.state.withLock { $0.access = .granted }
+        // 다른 앱을 오가는 것만으로는 다시 읽지 않는다.
+        system.post(
+            name: NSWorkspace.didDeactivateApplicationNotification, object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: FakeApp("com.example.editor")])
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(module.access == .denied)
+
+        system.post(name: name, object: nil, userInfo: app.map { [NSWorkspace.applicationUserInfoKey: FakeApp($0)] })
+        try await waitUntil { module.access == .granted }
+        #expect(fake.requests == 0)
+    }
+
+    /// 노치를 눌러 열면 앱 활성화 알림이 바로 뒤따라와 읽기가 다시 시작된다.
+    @Test func openingStillAsksWhenAnotherRefreshInterrupts() async throws {
+        fake.state.withLock { $0.access = .notDetermined }
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        module.didOpen()
+        system.post(name: .EKEventStoreChanged, object: nil)
+        try await waitUntil { module.access == .granted }
+        #expect(fake.requests == 1)
+    }
+
     @Test func boundaryTimerFiresWithoutNotifications() async throws {
         // 시작 10분 전이 되기 0.1초 전.
         setEvents(event("회의", at: 10 + 0.1 / 60))
         let started = Date()
         let module = CalendarModule(
-            notices: notices, source: fake.source, defaults: defaults, notificationCenters: [system],
+            notices: notices, notifications: notifications.client, source: fake.source, defaults: defaults, notificationCenters: [system],
             now: { [morning] in morning.addingTimeInterval(Date().timeIntervalSince(started)) })
         defer { module.stop() }
         module.start()

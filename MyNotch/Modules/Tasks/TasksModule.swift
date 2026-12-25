@@ -170,6 +170,8 @@ final class TasksModule: NotchModule {
         entry.project = entry.project.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !entry.title.isEmpty, section == .checklist || entry.due != nil else { return false }
         if let index = data[section].firstIndex(where: { $0.id == entry.id }) {
+            // 편집하는 동안 홈 카드에서 완료했을 수 있다. 완료 표시는 `setCompleted`만 바꾼다.
+            entry.completedAt = data[section][index].completedAt
             change("수정", in: section) { $0[index] = entry }
         } else {
             change("추가", in: section) { $0.insert(entry, at: 0) }
