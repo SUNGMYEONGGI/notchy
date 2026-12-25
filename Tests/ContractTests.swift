@@ -72,4 +72,59 @@ struct JSONStoreTests {
             .first { $0.lastPathComponent.contains("corrupt") }
         #expect(try Data(contentsOf: #require(kept)) == Data("깨진 파일".utf8))
     }
+
+    @Test func filesCorruptedInTheSameSecondAreAllKept() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = JSONStore<[String]>("notes", directory: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for index in 1...3 {
+            try Data("깨진 파일 \(index)".utf8).write(to: store.url)
+            #expect(store.load() == nil)
+            try store.save([])
+        }
+        let kept = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.wholeMatch(of: /notes\.corrupt-\d+\.json/) != nil }
+            .map { try String(contentsOf: $0, encoding: .utf8) }
+        #expect(Set(kept) == ["깨진 파일 1", "깨진 파일 2", "깨진 파일 3"])
+    }
+
+    /// 파일을 열 수 없거나, 깨졌는데 옮길 수 없거나, 폴더를 볼 수 없는 경우.
+    @Test(arguments: [("notes.json", 0, #"["예전"]"#), ("", 0o500, "깨짐"), ("", 0, #"["예전"]"#)])
+    func fileThatCannotBeOpenedIsNeverOverwritten(locked: String, mode: Int, text: String) throws {
+        let files = FileManager.default
+        let target = directory.appending(path: locked).path
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: target)
+            try? files.removeItem(at: directory)
+        }
+        let store = JSONStore<[String]>("notes", directory: directory)
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: store.url)
+        try files.setAttributes([.posixPermissions: mode], ofItemAtPath: target)
+        #expect(store.load() == nil)
+        #expect(throws: (any Error).self) { try store.save(["새것"]) }
+        // 한 번도 읽지 않고 저장부터 하는 경우.
+        let unloaded = JSONStore<[String]>("notes", directory: directory)
+        #expect(throws: (any Error).self) { try unloaded.save(["새것"]) }
+
+        // 다시 열 수 있게 되어도, 새로 읽어 합칠 기회를 주기 전에는 덮어쓰지 않는다.
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: target)
+        #expect(throws: (any Error).self) { try store.save(["새것"]) }
+        #expect(try String(contentsOf: store.url, encoding: .utf8) == text)
+        let old = store.load() ?? []
+        #expect(old == (text == "깨짐" ? [] : ["예전"]))
+        try store.save(old + ["새것"])
+        #expect(store.load() == old + ["새것"])
+    }
+
+    @Test func savingWorksAfterTheUnreadableFileIsRemoved() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = JSONStore<[String]>("notes", directory: directory)
+        try FileManager.default.createDirectory(at: store.url, withIntermediateDirectories: true)
+        #expect(store.load() == nil)
+        #expect(throws: (any Error).self) { try store.save(["새것"]) }
+        try FileManager.default.removeItem(at: store.url)
+        try store.save(["새것"])
+        #expect(store.load() == ["새것"])
+    }
 }

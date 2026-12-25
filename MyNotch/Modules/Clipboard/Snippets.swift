@@ -17,15 +17,20 @@ struct Snippet: Codable, Equatable, Identifiable {
 final class SnippetStore {
     /// 그룹, 이름 순서. 그룹 없는 것이 먼저 온다.
     private(set) var snippets: [Snippet] = []
-    /// 편집 중인 내용. 노치가 닫혀도 잃지 않도록 화면이 아니라 여기에 둔다.
-    var draft: Snippet?
+    /// 편집 중인 내용. 노치가 닫혀도 잃지 않도록 화면이 아니라 여기에 둔다. 저장하거나 취소하면 파일에서도 바로 지운다.
+    var draft: Snippet? {
+        didSet { if draft == nil, oldValue != nil { writeDraft() } }
+    }
 
     @ObservationIgnored private let store: JSONStore<[Snippet]>
-    @ObservationIgnored private let fail: (String) -> Void
+    @ObservationIgnored private let draftStore: JSONStore<Snippet?>
+    /// 화면에 보여 줄 문제. `nil`이면 해결됐다.
+    @ObservationIgnored private let report: (String?) -> Void
 
-    init(directory: URL, fail: @escaping (String) -> Void) {
+    init(directory: URL, report: @escaping (String?) -> Void) {
         store = JSONStore("clipboard-snippets", directory: directory)
-        self.fail = fail
+        draftStore = JSONStore("clipboard-snippet-draft", directory: directory)
+        self.report = report
     }
 
     var groups: [(name: String, snippets: [Snippet])] {
@@ -33,15 +38,39 @@ final class SnippetStore {
     }
 
     func load() {
-        let hadFile = FileManager.default.fileExists(atPath: store.url.path)
-        let saved = store.load()
-        if hadFile, saved == nil { fail("스니펫 파일을 읽지 못해 따로 보관했습니다") }
-        snippets = saved ?? []
+        if draft == nil { draft = draftStore.load() ?? nil }
+        if draftStore.problem != nil { report("쓰던 스니펫을 불러오지 못했습니다") }
+        let wasUnreadable = store.problem == .unreadable
+        snippets = store.load() ?? []
+        switch store.problem {
+        case .unreadable: report("스니펫 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
+        case .corrupt: report("스니펫 파일을 읽지 못해 따로 보관했습니다")
+        case nil: if wasUnreadable { report(nil) }
+        }
+    }
+
+    /// 열 수 없던 파일을 다시 읽는다.
+    func retryLoading() {
+        if store.problem == .unreadable { load() }
+    }
+
+    /// 노치가 닫히거나 앱이 끝날 때 부른다.
+    func keepDraft() {
+        if draft != nil { writeDraft() }
+    }
+
+    private func writeDraft() {
+        do {
+            try draftStore.save(draft)
+        } catch {
+            report(draft == nil ? "쓰던 스니펫을 파일에서 지우지 못했습니다" : "쓰던 스니펫을 저장하지 못했습니다. 앱을 끄면 사라집니다")
+        }
     }
 
     /// 같은 id가 있으면 바꾸고 없으면 추가한다. 저장하지 못하면 편집 내용을 그대로 둔다.
     func saveDraft() {
         guard var snippet = draft, snippet.text.contains(where: { !$0.isWhitespace }) else { return }
+        retryLoading()
         snippet.group = snippet.group.trimmingCharacters(in: .whitespacesAndNewlines)
         snippet.name = snippet.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if snippet.name.isEmpty { snippet.name = String(snippet.text.oneLine.prefix(30)) }
@@ -59,7 +88,8 @@ final class SnippetStore {
             snippets = changed
             return true
         } catch {
-            fail("스니펫을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
+            report(store.problem == .unreadable
+                ? "스니펫 파일을 열 수 없어 저장하지 못했습니다" : "스니펫을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
             return false
         }
     }
@@ -90,29 +120,20 @@ struct SnippetEditor: View {
                     .accessibilityLabel("그룹 선택")
                 }
                 Button("취소") { store.draft = nil }.buttonStyle(PillButtonStyle())
-                Button("저장") { store.saveDraft() }
+                Button("저장") {
+                    // 버튼을 눌러도 입력 칸의 포커스는 남는다. 조합 중인 한글을 먼저 확정한다.
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    store.saveDraft()
+                }
                     .buttonStyle(PillButtonStyle(prominent: true))
                     .disabled(!draft.text.contains { !$0.isWhitespace })
             }
-            TextEditor(text: $draft.text)
-                .font(.system(size: 13.5))
-                .lineSpacing(3)
-                .scrollContentBackground(.hidden)
-                .padding(10)
-                .overlay(alignment: .topLeading) {
-                    if draft.text.isEmpty {
-                        Text("자주 쓰는 문구를 입력하세요")
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(Theme.tertiary)
-                            .padding(.horizontal, 15)
-                            .padding(.vertical, 10)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
+            NoteEditor(text: draft.text, label: "스니펫 내용", prompt: "자주 쓰는 문구를 입력하세요") { draft.text = $0 }
+                .id(draft.id)
+                .padding(.vertical, 4)
                 .card()
-                .accessibilityLabel("스니펫 내용")
         }
+        .onDisappear { store.keepDraft() }
     }
 
     private func prompt(_ text: String) -> Text { Text(verbatim: text).foregroundStyle(Theme.secondary) }

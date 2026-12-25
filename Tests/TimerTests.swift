@@ -253,6 +253,43 @@ final class TimerTests {
         #expect(module.storageProblem == nil)
     }
 
+    /// 파일을 열 수 없는 동안에도 타이머는 돌고, 열 수 있게 되면 지금 타이머와 이전 설정이 모두 남는다.
+    @Test func unreadableFileIsNeverOverwritten() throws {
+        let old = launch()
+        old.pomodoro.focusMinutes = 50
+        old.startCountdown(minutes: 30)
+        let file = directory.appending(path: "timer.json"), original = try Data(contentsOf: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+
+        let module = launch()
+        #expect(module.storageProblem != nil)
+        module.startCountdown(minutes: 5)
+        #expect(module.isRunning)
+        #expect(module.storageProblem != nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try Data(contentsOf: file) == original)
+
+        module.pause()
+        #expect(module.storageProblem == nil)
+        let next = launch()
+        #expect(next.session?.duration == 300)
+        #expect(next.pomodoro.focusMinutes == 50)
+    }
+
+    @Test func timerInAnUnreadableFileComesBack() throws {
+        launch().startCountdown(minutes: 30)
+        let file = directory.appending(path: "timer.json")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let module = launch()
+        #expect(module.session == nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        module.pomodoro.focusMinutes = 50
+        #expect(module.session?.duration == 1800)
+        #expect(module.remaining == 1800)
+        #expect(launch().session?.duration == 1800)
+        #expect(launch().pomodoro.focusMinutes == 50)
+    }
+
     /// 실제 시계로 화면 값이 매초 바뀌고, 멈추면 바뀌지 않는다.
     @Test func displayTicksOnlyWhileRunning() async throws {
         let module = TimerModule(notices: notices, directory: directory, alerts: fake.alerts)
