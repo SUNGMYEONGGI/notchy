@@ -101,7 +101,10 @@ final class ResourceMonitor {
             wait = interval
             guard runs.first == run else { continue }
             let next = read()
-            rates = ResourceRates(from: last, to: next)
+            var current = ResourceRates(from: last, to: next)
+            // macOS가 같은 CPU 카운터를 다시 돌려주면 계산할 수 없으므로 앞의 값을 유지한다.
+            if current.cpu == nil, next.cpu != nil { current.cpu = rates.cpu }
+            rates = current
             usedMemory = next.usedMemory
             hasRates = true
             last = next

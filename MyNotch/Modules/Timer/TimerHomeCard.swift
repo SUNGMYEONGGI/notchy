@@ -62,7 +62,8 @@ struct TimerHomeCard: View {
             if let problem = module.storageProblem {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(problem).accessibilityLabel(problem)
             }
-            Text(verbatim: session.phase.title + (module.isRunning ? "" : " · 멈춤"))
+            // "타이머"는 카드 제목에 이미 있다.
+            Text(verbatim: [session.phase == .countdown ? nil : session.phase.title, module.isRunning ? nil : "멈춤"].compactMap(\.self).joined(separator: " · "))
         }
         .font(.notchLabel)
         .foregroundStyle(Theme.secondary)
@@ -72,7 +73,7 @@ struct TimerHomeCard: View {
         Button { module.isRunning ? module.pause() : module.resume() } label: {
             Image(systemName: module.isRunning ? "pause.fill" : "play.fill")
         }
-        .buttonStyle(IconButtonStyle(size: size, prominent: true))
+        .buttonStyle(IconButtonStyle(size: size))
         .accessibilityLabel(module.isRunning ? "타이머 일시정지" : "타이머 계속")
     }
 

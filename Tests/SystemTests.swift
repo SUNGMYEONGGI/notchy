@@ -237,6 +237,24 @@ struct ResourceTests {
         #expect(ResourceMonitor(defaults: suite.defaults, read: { ResourceSnapshot(time: 0) }).interval == 5)
     }
 
+    /// macOS가 같은 CPU 카운터를 다시 돌려줘도 읽지 못한 것으로 보이지 않는다.
+    @Test func repeatedCPUCounterKeepsTheLastRate() async throws {
+        var reads = 0
+        let monitor = ResourceMonitor(
+            defaults: SystemTestDefaults().defaults,
+            read: {
+                reads += 1
+                let ticks = UInt32(min(reads, 2))
+                return ResourceSnapshot(time: Double(reads), cpu: .init(busy: ticks * 25, idle: ticks * 75))
+            },
+            sleep: { _ in try await Task.sleep(for: .milliseconds(5)) })
+        let task = Task { await monitor.run() }
+        try await waitUntil { reads >= 4 }
+        #expect(monitor.rates.cpu == 0.25)
+        task.cancel()
+        await task.value
+    }
+
     @Test func twoViewsShareOneSamplerAndHandOver() async throws {
         var reads = 0, ticks = 0
         let monitor = ResourceMonitor(
@@ -272,8 +290,12 @@ struct ResourceTests {
 
     @Test func liveValuesAreSane() async throws {
         let old = ResourceSnapshot.live()
-        try await Task.sleep(for: .milliseconds(300))
-        let new = ResourceSnapshot.live()
+        var new = old
+        // macOS는 짧은 간격으로 읽으면 같은 CPU 카운터를 다시 돌려줄 때가 있다.
+        try await waitUntil {
+            new = .live()
+            return ResourceRates(from: old, to: new).cpu != nil
+        }
         let rates = ResourceRates(from: old, to: new)
         let memory = try #require(new.usedMemory)
         #expect((500_000_000..<ProcessInfo.processInfo.physicalMemory).contains(memory))

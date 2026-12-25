@@ -24,12 +24,17 @@ func snapshot(
     let screen = CGRect(x: -9000, y: -9000, width: 1512, height: 982)
     let side = CGRect(x: 0, y: 0, width: 663, height: 32)
     controller.findGeometry = { NotchGeometry(screenFrame: screen, safeAreaTop: 32, leftArea: side, rightArea: side) }
-    controller.pointerLocation = { CGPoint(x: -9000 + 756, y: -9000 + 970) }
+    // 포인터가 밖에서 들어와야 펼쳐진다.
+    var pointer = CGPoint(x: -9000, y: -9000)
+    controller.pointerLocation = { pointer }
     controller.reducesMotion = { true }
+    // 클릭으로 열면 키보드 포커스를 받아, 촬영 중 사용자가 누른 키로 닫힐 수 있다.
+    settings.openDelay = 0
     controller.windowsOnScreen = { [] }
     controller.start()
     defer { controller.stop() }
-    if drop { _ = controller.dragEntered() } else { controller.click() }
+    pointer = CGPoint(x: -9000 + 756, y: -9000 + 970)
+    if drop { _ = controller.dragEntered() } else { controller.pointerEntered() }
     try await waitUntil { controller.state.isExpanded }
     try await Task.sleep(for: wait)
 

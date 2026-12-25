@@ -10,7 +10,7 @@ struct MediaHomeCard: View {
         case .track(let title, let artist, let isPlaying):
             GeometryReader { geometry in
                 Group {
-                    if geometry.size.height >= 170 {
+                    if geometry.size.height >= 140 {
                         tall(title, artist, isPlaying)
                     } else {
                         short(title, artist, isPlaying, height: geometry.size.height)
@@ -29,7 +29,7 @@ struct MediaHomeCard: View {
     private func short(_ title: String, _ artist: String, _ isPlaying: Bool, height: CGFloat) -> some View {
         let isCompact = height < 76
         return HStack(spacing: 10) {
-            AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 10).frame(maxHeight: isCompact ? 48 : 76)
+            AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 10).frame(maxHeight: isCompact ? 48 : 64)
             VStack(alignment: .leading, spacing: 8) {
                 names(title, artist)
                 if !isCompact { PlaybackControls(player: player, isPlaying: isPlaying, size: 24, spacing: 6) }

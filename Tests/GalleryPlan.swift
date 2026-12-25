@@ -10,7 +10,7 @@ struct PlanGallery {
     // MARK: 타이머
 
     /// 시계를 앞당길 수 있는 타이머. 소리와 시스템 알림은 쓰지 않는다.
-    private func timer(allowed: Bool = true) -> (TimerModule, (TimeInterval) -> Void) {
+    func timer(allowed: Bool = true) -> (TimerModule, (TimeInterval) -> Void) {
         var shift: TimeInterval = 0
         let module = TimerModule(
             notices: NoticeCenter(), directory: directory.appending(path: UUID().uuidString),
@@ -74,7 +74,7 @@ struct PlanGallery {
 
     // MARK: 일정
 
-    private func calendar(_ state: FakeCalendar.State, opens: Bool = true) -> CalendarModule {
+    func calendar(_ state: FakeCalendar.State, opens: Bool = true) -> CalendarModule {
         let fake = FakeCalendar()
         fake.state.withLock { $0 = state }
         var gregorian = Calendar(identifier: .gregorian)
@@ -87,7 +87,7 @@ struct PlanGallery {
         return module
     }
 
-    private func event(
+    func event(
         _ title: String, _ hour: Double, _ length: Double = 1, color: Color = .blue, place: String? = nil,
         link: Bool = false, allDay: Bool = false
     ) -> CalendarEvent {
@@ -103,7 +103,7 @@ struct PlanGallery {
         busy.events = [
             event("학회 출장", 0, 48, color: .orange, allDay: true),
             event("디자인 검토 주간 회의", 10, color: .blue, place: "본관 3층 대회의실", link: true),
-            event("지도교수님 면담 및 2학기 연구 계획 발표 자료 점검", 11.5, 0.5, color: .green, place: "미래관 412호", link: true),
+            event("지도교수님 면담 및 2학기 연구 계획 발표 자료 점검", 11.5, 0.5, color: .green, place: "별관 412호", link: true),
             event("점심 약속", 12.5, color: .pink),
             event("보고서 마감", 18, 0, color: .blue),
             event("팀 스프린트 계획", 34, color: .purple, link: true),
@@ -136,7 +136,7 @@ struct PlanGallery {
 
     // MARK: 할 일
 
-    private func tasks(_ fake: FakeReminders? = nil) -> TasksModule {
+    func tasks(_ fake: FakeReminders? = nil) -> TasksModule {
         let defaults = MemoryDefaults()
         if fake != nil {
             defaults.set(true, forKey: "tasks.reminders")
@@ -148,7 +148,7 @@ struct PlanGallery {
             timeZone: { TimeZone(identifier: "Asia/Seoul")! }, open: { _ in true })
     }
 
-    private func fill(_ module: TasksModule) {
+    func fill(_ module: TasksModule) {
         module.start()
         func day(_ day: Int, _ month: Int = 1) -> CalendarDay { CalendarDay(year: 2027, month: month, day: day) }
         for entry in [
@@ -158,7 +158,7 @@ struct PlanGallery {
         for entry in [
             TaskEntry(title: "CHI 논문 카메라레디 제출", project: "연구", due: day(4)),
             TaskEntry(title: "장학금 신청서", project: "학교 행정", due: day(2)),
-            TaskEntry(title: "졸업 논문 1차 심사본과 발표 자료 제출", project: "인간 컴퓨터 상호작용 연구실", due: day(12)),
+            TaskEntry(title: "졸업 논문 1차 심사본과 발표 자료 제출", project: "하반기 연구 과제 최종 정리", due: day(12)),
             TaskEntry(title: "여권 갱신", due: day(3, 3)),
         ] { module.commit(entry, in: .deadlines) }
     }
@@ -232,7 +232,7 @@ struct PlanGallery {
             event("설 준비", 14, color: .pink), event("팀 스프린트 계획", 34, color: .purple), event("설 연휴", 72, 24, color: .red, allDay: true),
         ]
         var next = current
-        next.events = [event("지도교수님 면담 및 연구 계획 점검", 11.5, color: .green, place: "미래관 412호", link: true), event("팀 스프린트 계획", 34)]
+        next.events = [event("지도교수님 면담 및 연구 계획 점검", 11.5, color: .green, place: "별관 412호", link: true), event("팀 스프린트 계획", 34)]
         var done = current
         done.events = Array(current.events.suffix(2))
         var undecided = current

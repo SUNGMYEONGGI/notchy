@@ -300,10 +300,13 @@ struct TasksModuleTests {
         panel.orderFrontRegardless()
         panel.makeKey()
         defer { panel.close() }
-        try await Task.sleep(for: .milliseconds(100))
         // 왼쪽 체크리스트 카드의 입력 칸. 위가 추가, 아래가 수정이다.
-        let fields = panel.contentView!.textFields.filter { $0.convert($0.bounds, to: nil).minX < 300 }
-            .sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
+        var fields: [NSTextField] {
+            panel.contentView!.textFields.filter { $0.convert($0.bounds, to: nil).minX < 300 }
+                .sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
+        }
+        // 다른 테스트와 함께 돌면 화면이 늦게 그려질 수 있다.
+        try await waitUntil { fields.count == (edits ? 2 : 1) }
         let field = try #require(edits ? fields.last : fields.first)
         #expect(fields.count == (edits ? 2 : 1))
         #expect(panel.makeFirstResponder(field))

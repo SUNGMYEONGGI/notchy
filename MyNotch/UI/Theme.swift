@@ -20,12 +20,12 @@ enum Theme {
 
     /// 패널 바탕의 가장 아래쪽 색. 위쪽은 노치와 같은 검은색이다.
     static let floor = Color(red: 0.155, green: 0.15, blue: 0.165)
-    static let surface = Color.white.opacity(0.07)
-    static let raised = Color.white.opacity(0.13)
-    static let selected = Color.white.opacity(0.22)
+    static let surface = Color.white.opacity(0.11)
+    static let raised = Color.white.opacity(0.15)
+    static let selected = Color.white.opacity(0.16)
     static let hairline = Color.white.opacity(0.10)
     /// 보조 글자. 가장 밝은 카드 위에서도 대비 4.5:1을 넘는다.
-    static let secondary = Color.white.opacity(0.68)
+    static let secondary = Color.white.opacity(0.77)
     /// 자리 표시처럼 읽지 않아도 되는 글자와 장식에만 쓴다.
     static let tertiary = Color.white.opacity(0.45)
 

@@ -120,7 +120,7 @@ struct PlayButton: View {
     var body: some View {
         let label = isPlaying ? "일시정지" : "재생"
         Button(action: player.playPause) { Image(systemName: isPlaying ? "pause.fill" : "play.fill") }
-            .buttonStyle(IconButtonStyle(size: size, prominent: true))
+            .buttonStyle(IconButtonStyle(size: size))
             .help(label)
             .accessibilityLabel(label)
     }

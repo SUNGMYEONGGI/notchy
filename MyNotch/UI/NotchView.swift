@@ -41,7 +41,7 @@ struct NotchView: View {
     private var background: some View {
         LinearGradient(
             stops: state.isExpanded
-                ? [.init(color: .black, location: 0.12), .init(color: Theme.floor, location: 1)]
+                ? [.init(color: .black, location: 0.08), .init(color: Theme.floor.mix(with: .black, by: 0.3), location: 0.45), .init(color: Theme.floor, location: 1)]
                 : [.init(color: .black, location: 0)],
             startPoint: .top, endPoint: .bottom)
     }

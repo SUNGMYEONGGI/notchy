@@ -253,7 +253,7 @@ struct TimerView: View {
 
     private func control(_ label: String, _ symbol: String, isMain: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol) }
-            .buttonStyle(IconButtonStyle(size: isMain ? 56 : 42, prominent: isMain))
+            .buttonStyle(IconButtonStyle(size: isMain ? 56 : 42))
             .help(label)
             .accessibilityLabel(label)
     }
