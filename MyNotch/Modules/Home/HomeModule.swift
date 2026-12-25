@@ -33,7 +33,7 @@ private struct HomeView: View {
         if columns.isEmpty {
             ModuleMessage(
                 symbol: "house.fill", title: "홈에 보여 줄 모듈이 없습니다",
-                detail: "설정 > 모듈에서 음악, 타이머, 캘린더, 할 일, 시스템 중 하나를 켜 주세요")
+                detail: "설정 > 모듈에서 음악, 타이머, 일정, 할 일, 시스템 중 하나를 켜 주세요")
         } else {
             HStack(spacing: 10) {
                 ForEach(columns, id: \.first!.id) { column in
