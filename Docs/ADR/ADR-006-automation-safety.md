@@ -1,35 +1,35 @@
-# ADR-006: 자동화 안전장치와 외부 스크립트 실행 정책
+# ADR-006: Automation Safeguards and External Script Policy
 
-- 상태: 채택
-- 날짜: 2026-12-25
-- 관련 항목: WORK-03, DEV-01~04, RES-03, AUTO-01~03
+- Status: Accepted
+- Date: 2026-12-25
+- Related items: WORK-03, DEV-01 to 04, RES-03, AUTO-01 to 03
 
-## 결정
+## Decision
 
-외부 프로그램과 사용자 스크립트를 실행할 수 있는 모듈(`Workspace`, `Developer`, `Research`, `Automation`)은 모두 공통 실행기와 사전 검증 규칙을 거친다.
+Every module that can run external programs and user scripts (`Workspace`, `Developer`, `Research`, `Automation`) goes through the shared runner and the same checks before running.
 
-| 계층 | 장치 | 목적 |
+| Layer | Safeguards | Purpose |
 |---|---|---|
-| `ProcessRunner` | 절대 경로 허용 목록, 인자 배열(셸 미사용), 기본 환경 변수만 전달, 시간 제한, 취소 시 프로세스 그룹 종료(`SIGTERM` → `SIGKILL`), 출력 크기 제한 | 셸 인젝션, 토큰 환경 변수 유출, 좀비 프로세스, 메모리 폭주 방지 |
-| `Redactor` | 홈 경로 치환, 키·토큰·비밀번호 패턴 가림, 끝부분 4,000자 유지 | 로그와 화면에 비밀 값이 그대로 남지 않도록 보조 |
-| `ScriptLibrary` | 소유자(본인 또는 root) 검사, 그룹·기타 쓰기 금지(`go-w`), 실행 권한 검사, 최대 50건 기록 | 변조 가능한 파일 실행 방지, 실행기와 자동화 간 중복 실행 방지 |
-| `AutomationModule` | 전체 킬 스위치, 중복 실행 방지, 단조 시계 쿨다운, 부작용 없는 테스트(dry-run), 확인 게이트(`requiresConfirmation` 또는 `script.confirms`), 연속 3회 실패 시 자동 중지 | 무한 반복, 오작동, 위험 작업 무확인 실행 방지 |
-| `FolderTidy` | 폴더 바로 아래의 일반 파일만 대상, 같은 폴더 안에서 `renamex_np(RENAME_EXCL)`로만 이동, 삭제와 덮어쓰기 없음, 옮기기 전에 되돌리기 기록 저장 | 파일 유실과 다른 볼륨으로의 이동 방지 |
-| `OpenTarget` | `file:`, `javascript:`, `data:` 차단 | 등록 주소로 로컬 파일이나 스크립트가 실행되지 않도록 방지 |
+| `ProcessRunner` | Allowlist of absolute paths, argument array (no shell), only basic environment variables passed, time limit, process group termination on cancel (`SIGTERM` → `SIGKILL`), output size limit | Prevents shell injection, leaking tokens in environment variables, zombie processes, and runaway memory use |
+| `Redactor` | Replaces the home path, redacts key, token, and password patterns, keeps the last 4,000 characters | Helps keep secrets from appearing as is in logs and on screen |
+| `ScriptLibrary` | Owner check (the user or root), no group/other write permission (`go-w`), execute permission check, up to 50 log entries | Prevents running files that could have been tampered with, and duplicate runs between the launcher and automation |
+| `AutomationModule` | Global kill switch, duplicate-run prevention, monotonic-clock cooldown, test without side effects (dry-run), confirmation gate (`requiresConfirmation` or `script.confirms`), automatic stop after 3 failures in a row | Prevents infinite loops, malfunctions, and running risky actions without confirmation |
+| `FolderTidy` | Only regular files directly inside the folder, moves only within the same folder with `renamex_np(RENAME_EXCL)`, no deleting or overwriting, undo record saved before moving | Prevents losing files and moving them to another volume |
+| `OpenTarget` | Blocks `file:`, `javascript:`, and `data:` | Prevents registered addresses from running local files or scripts |
 
-## 동작 방식
+## How It Works
 
-- **규칙 모델**: 일정(요일·시각), 앱 전환, 폴더 변경(확장자 필터), 기기 이벤트(전원 연결·해제, 절전 복귀, 잠금 해제, 볼륨 연결)를 타입 안전한 enum으로 정의하고, 알림·열기·등록 스크립트 실행·폴더 정리 중 하나로 연결한다.
-- **감지 방식**: `NSWorkspace` 알림, `DistributedNotificationCenter`(`com.apple.screenIsUnlocked`), `IOPowerSources` 알림, `O_EVTONLY` 폴더 `DispatchSource`, wall-deadline 타이머를 사용해 유휴 폴링이 없다.
-- **확인 대기**: 확인이 필요한 규칙이나 `confirms`가 켜진 스크립트는 자동 트리거 시 바로 실행하지 않고 알림과 대기 배너를 띄운다. 사용자가 `실행`을 누를 때만 실행한다.
-- **폴더 정리**: 규칙 편집기에서 이 동작을 고르면 "실행 전 확인"이 켜진다. 폴더 변경 조건에서는 마지막 변경 5분 뒤에 실행하고, 분류 폴더의 변화는 무시해 정리가 정리를 부르지 않는다. 사용자가 되돌린 파일은 자동으로 다시 옮기지 않는다. 테스트(dry-run)는 옮길 목록만 기록한다.
-- **자동 중지**: `.failed`, `.timedOut`, `.exited`가 연속 3회 발생하면 해당 규칙을 끄고 알림을 보낸다. 사용자가 다시 켜면 실패 횟수가 초기화된다.
-- **전체 중지**: 노치 또는 설정의 전체 토글을 끄면 모든 감시와 일정 타이머를 해제하고, 실행 중인 작업과 자동화 스크립트를 즉시 취소하며 대기 요청도 비운다.
+- **Rule model**: schedules (weekday and time), app switches, folder changes (extension filter), and device events (power connected or disconnected, wake from sleep, unlock, volume mounted) are defined as type-safe enums, and each connects to one action: send a notice, open an item, run a registered script, or tidy a folder.
+- **Detection**: uses `NSWorkspace` notifications, `DistributedNotificationCenter` (`com.apple.screenIsUnlocked`), `IOPowerSources` notifications, a `DispatchSource` on the folder opened with `O_EVTONLY`, and wall-deadline timers, so there is no idle polling.
+- **Pending confirmation**: rules that need confirmation and scripts with `confirms` on do not run right away when triggered automatically. They show a notice and a pending banner, and run only when the user presses `Run`.
+- **Folder tidy**: choosing this action in the rule editor turns on "Confirm before running". With a folder change condition, it runs 5 minutes after the last change and ignores changes in the category folders, so tidying does not trigger more tidying. Files the user has moved back are not moved again automatically. A test (dry-run) only records the list of files to move.
+- **Automatic stop**: when `.failed`, `.timedOut`, or `.exited` occurs 3 times in a row, the rule is turned off and a notice is sent. Turning it back on resets the failure count.
+- **Stop everything**: turning off the global toggle in the notch or Settings removes all watchers and schedule timers, immediately cancels running actions and automation scripts, and clears pending requests.
 
-## 제약 및 알려진 한계
+## Limitations and Known Issues
 
-- `Redactor`는 정규식 기반 보조 수단이므로 모든 형식의 비밀 값을 완벽하게 가리지 못한다.
-- 앱이 꺼져 있는 동안 지나간 일정 트리거는 소급 실행하지 않는다.
-- 스크립트 내부에서 직접 수행하는 파일 삭제나 네트워크 요청은 앱이 대신 막지 못한다. 위험한 스크립트는 반드시 "실행 전 확인"을 켜 두어야 한다.
-- `folderChanged` 감시는 디렉터리 파일 목록·크기·수정 시각 변화를 디바운스해 보며, 하위 폴더 내부의 깊은 변경은 감시하지 않는다.
-- `GitClient`는 저장소 설정의 `filter`, `fsmonitor`, `hooksPath`, `showSignature`와 부분 클론 원격 fetch를 차단하며, `DockerClient`는 `unix://` 로컬 소켓 컨텍스트만 조회한다.
+- `Redactor` is a regex-based aid, so it cannot perfectly redact secrets in every format.
+- Schedule triggers that passed while the app was closed are not run retroactively.
+- The app cannot block file deletion or network requests that a script performs itself. Always keep "Confirm before running" on for risky scripts.
+- `folderChanged` watches for changes in the directory's file list, sizes, and modification times with a debounce, and does not watch deep changes inside subfolders.
+- `GitClient` blocks `filter`, `fsmonitor`, `hooksPath`, and `showSignature` from repository config and remote fetches in partial clones, and `DockerClient` queries only `unix://` local socket contexts.

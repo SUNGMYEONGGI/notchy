@@ -1,39 +1,39 @@
-# ADR-004: 모듈 계약과 로컬 JSON 저장
+# ADR-004: Module Contract and Local JSON Storage
 
-- 상태: 채택
-- 날짜: 2026-12-25
-- 관련 항목: CORE-03, CORE-05, FILE-01, CLIP-01~03, PROD-01~05, SYS-01~03, MED-03
+- Status: Accepted
+- Date: 2026-12-25
+- Related items: CORE-03, CORE-05, FILE-01, CLIP-01 to 03, PROD-01 to 05, SYS-01 to 03, MED-03
 
-## 결정
+## Decision
 
-기능 하나를 `NotchModule` 하나로 만들고, 앱에 넣을 모듈은 `App/Modules.swift`의 목록에 한 줄로 등록한다.
+Each feature is one `NotchModule`, and modules included in the app are registered with one line each in the list in `App/Modules.swift`.
 
-- `init`에서는 아무 일도 하지 않는다. 관찰과 타이머는 `start()`에서 시작하고 `stop()`에서 모두 멈춘다. 끈 모듈은 CPU를 쓰지 않는다.
-- 모듈끼리는 서로 참조하지 않는다. 알릴 일은 `NoticeCenter`에 보내고, 우선순위와 만료는 여기서 정한다.
-- 알림은 노치를 자동으로 펼치지 않는다. 접힌 노치 옆에 짧게 표시한다.
+- `init` does nothing. Observation and timers start in `start()` and all stop in `stop()`. A module that is turned off uses no CPU.
+- Modules do not reference each other. Anything worth announcing goes to `NoticeCenter`, which decides priority and expiry.
+- Notices do not expand the notch automatically. They appear briefly beside the collapsed notch.
 
-데이터는 모듈마다 JSON 파일 하나로 저장한다.
+Data is stored in one JSON file per module.
 
-| 방식 | 판단 |
+| Approach | Assessment |
 |---|---|
-| JSON 파일(`JSONStore`) | 채택. 항목이 수백 개라 전체를 다시 써도 충분하고, 사용자가 직접 열어 볼 수 있음 |
-| SQLite, SwiftData | 보류. 항목이 수천 개로 늘어 저장이 느려지면 바꿈 |
+| JSON file (`JSONStore`) | Accepted. With a few hundred items, rewriting everything is fast enough, and the user can open the file directly |
+| SQLite, SwiftData | On hold. Switch if items grow into the thousands and saving becomes slow |
 
-## 데이터 보호
+## Data Protection
 
-- 폴더는 0700, 파일은 0600 권한으로 저장하고 한 번에 교체해 쓴다. 암호화는 하지 않는다.
-- 해석할 수 없는 파일은 지우지 않고 이름을 바꿔 보관한다. 열 수 없는 파일은 그 위에 덮어쓰지 않는다. `JSONStore`가 다시 읽을 수 있을 때까지 저장을 거부하므로 모듈마다 따로 확인하지 않는다.
-- 파일 보관함은 북마크만 저장한다. PDF와 이미지 작업 결과는 항상 새 파일로 만들고, 이름이 겹치면 번호를 붙인다.
+- Folders are saved with 0700 permissions and files with 0600, and files are replaced in one step. Nothing is encrypted.
+- Files that cannot be parsed are renamed and kept, not deleted. Files that cannot be opened are never overwritten. `JSONStore` refuses to save until it can read the file again, so modules do not need their own checks.
+- The file shelf stores only bookmarks. PDF and image results are always new files, with a number added when names conflict.
 
-## 클립보드 개인정보 보호
+## Clipboard Privacy
 
-- "기록 시작"을 눌러 동의하기 전에는 클립보드를 읽지 않는다.
-- 비밀 또는 임시로 표시된 내용과 제외 앱에서 복사한 내용은 저장하지 않는다.
-- 보존 기간과 최대 개수를 넘긴 항목은 지운다. 고정한 항목은 남긴다.
-- macOS에는 클립보드 변경 알림이 없어 변경 횟수를 주기적으로 확인한다. 내용은 횟수가 바뀌었을 때만 읽는다.
+- The clipboard is not read until the user consents by pressing "Start Recording".
+- Content marked as confidential or transient, and content copied from excluded apps, is not stored.
+- Items past the retention period or maximum count are deleted. Pinned items stay.
+- macOS has no clipboard change notification, so the change count is checked periodically. The content is read only when the count changes.
 
-## 제약
+## Limitations
 
-- 클립보드의 제외 앱은 복사한 순간의 맨 앞 앱으로 판단하므로, 백그라운드 앱이 복사한 내용은 구분하지 못할 수 있다.
-- 잠자기 방지는 덮개를 닫거나 사용자가 직접 잠자기를 고르면 막지 못한다.
-- 회의 링크는 알려진 회의 서비스의 https 주소만 연다.
+- Clipboard exclusion is based on the frontmost app at the moment of copying, so content copied by a background app may not be told apart.
+- Keep awake cannot prevent sleep when the lid is closed or the user chooses Sleep.
+- Meeting links open only https addresses of known meeting services.

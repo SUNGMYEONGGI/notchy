@@ -1,38 +1,38 @@
-# MyNotch 7일 실사용 기록 (S3-06)
+# MyNotch 7-Day Real-Use Log (S3-06)
 
-- 설치 버전: `/Applications/MyNotch.app` (Release 빌드, Apple Development 로컬 서명)
-- 기록 기간: 시작일 ~ 종료일 (7일)
-- 목표: 앱 전환 감소 여부 체감, 데이터 유실 0건, 비정상 종료 0건, 유휴 CPU 평균 1% 이하·RSS 150MB 이하
+- Installed version: `/Applications/MyNotch.app` (Release build, local Apple Development signature)
+- Period: start date to end date (7 days)
+- Goals: whether app switching feels reduced, 0 cases of data loss, 0 crashes, average idle CPU of 1% or less, and RSS of 150MB or less
 
-| 일차 | 날짜 | 주로 쓴 모듈 | 앱 전환 체감 | 오류·불편 사항 | 데이터 유실·비정상 종료 |
+| Day | Date | Modules Used Most | How App Switching Felt | Errors and Annoyances | Data Loss and Crashes |
 |---|---|---|---|---|---|
-| 1일차 |  |  |  |  |  |
-| 2일차 |  |  |  |  |  |
-| 3일차 |  |  |  |  |  |
-| 4일차 |  |  |  |  |  |
-| 5일차 |  |  |  |  |  |
-| 6일차 |  |  |  |  |  |
-| 7일차 |  |  |  |  |  |
+| Day 1 |  |  |  |  |  |
+| Day 2 |  |  |  |  |  |
+| Day 3 |  |  |  |  |  |
+| Day 4 |  |  |  |  |  |
+| Day 5 |  |  |  |  |  |
+| Day 6 |  |  |  |  |  |
+| Day 7 |  |  |  |  |  |
 
-## 장기 실행 측정
+## Long-Run Measurement
 
-8시간 연속 실행 측정 명령(앱을 켠 상태에서 실행):
+Command for the 8-hour continuous run (run it while the app is open):
 
 ```bash
 Scripts/soak.sh 480 60
 ```
 
-- 로그 위치: `~/Library/Logs/MyNotch/soak-*.csv`
-- 확인 항목: 종료 여부, 평균 CPU%, 최대 RSS MB, 절전 복귀 횟수, `~/Library/Logs/DiagnosticReports/MyNotch-*` 충돌 건수
+- Log location: `~/Library/Logs/MyNotch/soak-*.csv`
+- What to check: whether the app exited, average CPU%, maximum RSS MB, number of wakes from sleep, and number of `~/Library/Logs/DiagnosticReports/MyNotch-*` crash reports
 
-## 실사용 후 확인 체크리스트
+## Checklist After Real Use
 
-- [ ] 로그인 시 실행 켜기 → 로그아웃/재로그인 자동 실행 확인
-- [ ] 시스템 설정에서 로그인 항목 끄기 → 메뉴에 "시스템 설정에서 허용 필요…" 표시 확인
-- [ ] 다시 빌드·설치 후 Spotify 자동화 권한 재요청 여부 확인
-- [ ] 노치를 숨긴 상태에서 일정 알림 수신 확인
-- [ ] 시스템 설정에서 캘린더 권한 변경 후 일정 탭 반영 확인
-- [ ] 스니펫·메모·할 일 한글 조합 중 저장해도 마지막 글자 유지 확인
-- [ ] 여러 쪽 TIFF 변환 확인
-- [ ] 작업 공간 창 배치(손쉬운 사용 권한 허용 시) 및 권한 거부 시 앱 실행만 동작 확인
-- [ ] 자동화 킬 스위치, Dry-run, 확인 대기 배너 동작 확인
+- [ ] Turn on Launch at Login, then log out and back in to confirm the app launches automatically
+- [ ] Turn off the login item in System Settings and confirm the menu shows "Approval Needed in System Settings…"
+- [ ] Check whether the Spotify automation permission is requested again after rebuilding and reinstalling
+- [ ] Confirm calendar notices arrive while the notch is hidden
+- [ ] Confirm the Calendar tab reflects a Calendar permission change made in System Settings
+- [ ] Confirm the last character is kept when saving snippets, notes, and tasks while composing Korean text
+- [ ] Confirm multi-page TIFF conversion
+- [ ] Confirm workspace window layout (with the Accessibility permission allowed), and that only app launching works when it is denied
+- [ ] Confirm the automation kill switch, dry-run, and pending confirmation banner work
