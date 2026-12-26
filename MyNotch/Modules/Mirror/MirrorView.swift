@@ -9,6 +9,7 @@ struct MirrorView: View {
         HStack(spacing: 10) {
             mirror
             VStack(spacing: 10) {
+                MicCard(mic: module.mic)
                 if let cameras = camera.cameras, cameras.count > 1 { picker(cameras) }
             }
             .frame(width: 212)
@@ -120,6 +121,56 @@ struct MirrorView: View {
     }
 }
 
+private struct MicCard: View {
+    let mic: MicController
+
+    var body: some View {
+        TitledCard(title: L10n.tr("마이크", en: "Microphone"), symbol: "mic") {
+            if mic.device?.isRunning == true {
+                Text(L10n.tr("사용 중", en: "In use")).font(.notchLabel).foregroundStyle(.tint)
+            }
+        } content: {
+            VStack(spacing: 8) {
+                button
+                VStack(spacing: 2) {
+                    Text(verbatim: title).font(.notchTitle)
+                    Text(verbatim: detail).font(.notchLabel).foregroundStyle(Theme.secondary).truncationMode(.middle)
+                }
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var title: String {
+        guard let device = mic.device else {
+            return mic.isLoaded ? L10n.tr("마이크가 없습니다", en: "No microphone") : L10n.tr("마이크 확인 중", en: "Checking microphone")
+        }
+        return device.isMuted ? L10n.tr("꺼짐", en: "Off") : L10n.tr("켜짐", en: "On")
+    }
+
+    private var detail: String {
+        guard let device = mic.device else { return mic.isLoaded ? L10n.tr("연결하면 여기에 나타납니다", en: "Connect one to see it here") : " " }
+        // 볼륨 0은 장치에 따라 완전한 무음이 아닐 수 있어 방법을 밝힌다.
+        return switch device.control {
+        case nil: L10n.tr("끌 수 없는 장치 · %@", en: "Can't be muted · %@", device.name)
+        case .volume? where device.isMuted: L10n.tr("입력 볼륨 0 · %@", en: "Input volume 0 · %@", device.name)
+        default: device.name
+        }
+    }
+
+    private var button: some View {
+        let isMuted = mic.device?.isMuted == true
+        let label = isMuted ? L10n.tr("마이크 켜기", en: "Unmute Microphone") : L10n.tr("마이크 끄기", en: "Mute Microphone")
+        return Button { mic.toggle() } label: { Image(systemName: isMuted ? "mic.slash.fill" : "mic.fill") }
+            .buttonStyle(IconButtonStyle(size: 58, prominent: isMuted))
+            .disabled(mic.device?.control == nil)
+            .help(label)
+            .accessibilityLabel(label)
+    }
+}
+
 /// 카메라 레이어를 붙인다. 창이 숨겨지거나 화면이 잠기면 SwiftUI가 화면을 그대로 둘 수 있어 창의 상태를 직접 본다.
 struct CameraPreview: NSViewRepresentable {
     let content: CALayer
@@ -168,6 +219,7 @@ struct MirrorSettings: View {
     let module: MirrorModule
 
     var body: some View {
+        @Bindable var module = module
         @Bindable var camera = module.camera
         Form {
             Section {
@@ -178,6 +230,16 @@ struct MirrorSettings: View {
                 Text(L10n.tr(
                     "끄면 미러 탭의 버튼을 눌러야 켜집니다. 노치를 닫거나 다른 탭으로 가면 항상 꺼집니다.",
                     en: "When off, the camera starts only from the button in the Mirror tab. It always stops when you close the notch or switch tabs."))
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle(L10n.tr("접힌 노치에 마이크 상태 표시", en: "Show microphone status in the closed notch"), isOn: $module.showsMic)
+            } header: {
+                Text(L10n.tr("마이크", en: "Microphone"))
+            } footer: {
+                Text(L10n.tr(
+                    "이 앱으로 마이크를 끄면 계속 보이고, 켜져 있을 때는 어떤 앱이 마이크를 쓰는 동안에만 보입니다. 모듈을 끄거나 앱을 종료하면 원래대로 되돌립니다. 끄고 켜는 단축키는 단축키 화면에서 정합니다.",
+                    en: "Always shown while muted from MyNotch; otherwise shown only while an app uses the microphone. Quitting the app or turning off this module restores the microphone. Set a toggle shortcut in Shortcuts."))
                     .foregroundStyle(.secondary)
             }
         }

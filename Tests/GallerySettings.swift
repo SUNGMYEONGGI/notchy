@@ -5,7 +5,7 @@ import Testing
 /// 설정 창의 새 화면을 PNG로 저장한다.
 @Suite(.enabled(if: galleryFolder != nil), .serialized)
 struct SettingsGallery {
-    @Test(arguments: ["context", "shortcuts", "data"]) func pane(_ name: String) async throws {
+    @Test(arguments: ["context", "shortcuts", "data", "mirror"]) func pane(_ name: String) async throws {
         let folder = try #require(galleryFolder)
         let defaults = MemoryDefaults()
         let registry = ModuleRegistry(modules: [HomeModule(), FakeModule("workspace")], defaults: defaults)
@@ -19,6 +19,7 @@ struct SettingsGallery {
         let view = switch name {
         case "context": AnyView(ContextSettings(context: context, registry: registry))
         case "shortcuts": AnyView(ShortcutSettings(hotKeys: keys, registry: registry))
+        case "mirror": MirrorModule(notices: NoticeCenter(), camera: FakeCamera().client, mic: FakeMic().system, defaults: defaults).settingsView!
         default: AnyView(DataSettings())
         }
         let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: 500, height: 420), styleMask: [.titled], backing: .buffered, defer: false)

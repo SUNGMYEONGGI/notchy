@@ -264,7 +264,7 @@ struct MirrorCameraTests {
 
     @Test(arguments: Leaving.allCases)
     func leavingTheTabTurnsTheCameraOff(_ leaving: Leaving) async throws {
-        let module = MirrorModule(camera: fake.client, defaults: defaults, open: { _ in true })
+        let module = MirrorModule(notices: NoticeCenter(), camera: fake.client, mic: FakeMic().system, defaults: defaults, open: { _ in true })
         let controller = try await expandedNotch(module)
         defer { controller.stop() }
         switch leaving {
