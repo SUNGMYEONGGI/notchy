@@ -219,8 +219,9 @@ struct NotchView: View {
         return Button { controller.select(module.id) } label: {
             HStack(spacing: 5) {
                 Image(systemName: module.symbol)
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
+                    .foregroundStyle(isSelected ? controller.settings.accent.color(for: module.id) : Theme.secondary)
+                    // 여러 겹으로 된 기호도 한 가지 색으로 그린다.
+                    .drawingGroup()
                 if isSelected, showsTitle { Text(verbatim: module.title).fixedSize() }
             }
             .font(.system(size: 12, weight: .semibold))

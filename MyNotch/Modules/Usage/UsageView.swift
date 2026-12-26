@@ -194,12 +194,17 @@ struct AppRow: View {
 private struct WeekChart: View {
     let module: UsageModule
     let days: [CalendarDay]
+    /// 포인터를 올린 날. 오른쪽 위에 그날 시간을 보여 준다.
+    @State private var hovered: CalendarDay?
 
     var body: some View {
         let times = days.map { module.log.summary([$0]).appTime }
         let longest = max(times.max() ?? 0, 1)
         TitledCard(title: L10n.tr("하루 사용"), symbol: "calendar") {
-            Text(verbatim: UsageText.duration(times.reduce(0, +))).font(.notchNumber).foregroundStyle(Theme.secondary)
+            let shown = hovered.flatMap(days.firstIndex)
+            Text(verbatim: shown.map { "\(UsageText.weekday(days[$0])) \(UsageText.duration(times[$0]))" } ?? UsageText.duration(times.reduce(0, +)))
+                .font(.notchNumber)
+                .foregroundStyle(shown == nil ? Theme.secondary : .white)
         } content: {
             HStack(spacing: 4) {
                 ForEach(Array(zip(days, times)), id: \.0) { day, time in
@@ -215,8 +220,8 @@ private struct WeekChart: View {
             VStack(spacing: 5) {
                 GeometryReader { geometry in
                     UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .continuous)
-                        .fill(.tint)
-                        .frame(width: 14, height: time > 0 ? max(2, geometry.size.height * share) : 0)
+                        .fill(.tint.opacity(hovered == nil || hovered == day ? 1 : 0.45))
+                        .frame(width: 18, height: time > 0 ? max(2, geometry.size.height * share) : 0)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
                 .overlay(alignment: .bottom) { Rectangle().fill(Theme.raised).frame(height: 1).offset(y: 1) }
@@ -229,6 +234,7 @@ private struct WeekChart: View {
         }
         .buttonStyle(.plain)
         .disabled(day > module.today)
+        .onHover { if $0 { hovered = day } else if hovered == day { hovered = nil } }
         .help("\(UsageText.date(day)) · \(UsageText.duration(time))")
         .accessibilityLabel(UsageText.date(day) + (isToday ? L10n.tr(", 오늘") : ""))
         .accessibilityValue(UsageText.duration(time))

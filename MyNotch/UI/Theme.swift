@@ -221,3 +221,35 @@ struct Meter: View {
         .accessibilityHidden(true)
     }
 }
+
+/// 최근 값의 흐름을 보여 주는 가는 선. 가장 새로운 값이 오른쪽 끝이다.
+struct Sparkline: View {
+    /// 0에서 1 사이.
+    let values: [Double]
+    /// 가로를 채우는 데 필요한 개수. 모자라면 왼쪽을 비워 둔다.
+    let capacity: Int
+
+    var body: some View {
+        GeometryReader { geometry in
+            let points = Self.points(values, capacity: capacity, in: geometry.size)
+            if let first = points.first, let last = points.last, points.count > 1 {
+                let line = Path { $0.addLines(points) }
+                Path {
+                    $0.addLines(points + [CGPoint(x: last.x, y: geometry.size.height), CGPoint(x: first.x, y: geometry.size.height)])
+                    $0.closeSubpath()
+                }
+                .fill(.tint.opacity(0.16))
+                line.stroke(.tint, style: .init(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                Circle().fill(.tint).frame(width: 5, height: 5).position(last)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    static func points(_ values: [Double], capacity: Int, in size: CGSize) -> [CGPoint] {
+        let shown = values.suffix(capacity), step = size.width / CGFloat(max(capacity - 1, 1))
+        return shown.enumerated().map { index, value in
+            CGPoint(x: size.width - CGFloat(shown.count - 1 - index) * step, y: size.height * (1 - min(max(value, 0), 1)))
+        }
+    }
+}
