@@ -18,6 +18,7 @@ final class AutomationModule: NotchModule {
 
     let notices: NoticeCenter
     let scripts: ScriptLibrary
+    let tidy: FolderTidy
 
     /// 전체 자동화 실행 허용(킬 스위치). 꺼지면 즉시 모든 감시·실행·확인 대기를 정리한다.
     var isAutomationEnabled: Bool {
@@ -71,6 +72,7 @@ final class AutomationModule: NotchModule {
     init(
         notices: NoticeCenter,
         scripts: ScriptLibrary,
+        tidy: FolderTidy? = nil,
         directory: URL = .myNotchData,
         defaults: UserDefaults = .standard,
         sources: AutomationSources = .live,
@@ -81,6 +83,7 @@ final class AutomationModule: NotchModule {
     ) {
         self.notices = notices
         self.scripts = scripts
+        self.tidy = tidy ?? FolderTidy(directory: directory)
         self.defaults = defaults
         self.sources = sources
         self.open = open
@@ -351,6 +354,13 @@ final class AutomationModule: NotchModule {
             if script.confirms {
                 warnings.append(L10n.tr("스크립트 실행 전 확인이 필요합니다"))
             }
+        case .tidyFolder(let path):
+            if !Self.isFolder(path) {
+                isReady = false
+                warnings.append(L10n.tr("정리할 폴더를 찾지 못했습니다", en: "The folder to tidy was not found"))
+            } else {
+                warnings.append(L10n.tr("옮길 목록은 기록에 남깁니다", en: "The files that would move are listed in the logs"))
+            }
         }
 
         if rule.requiresConfirmation {
@@ -363,16 +373,41 @@ final class AutomationModule: NotchModule {
         let detail = warnings.isEmpty ? summary : "\(summary) (\(warnings.joined(separator: ", ")))"
         let result = DryRunResult(isReady: isReady, summary: summary, warnings: warnings)
 
-        appendLog(AutomationLog(
-            ruleID: rule.id,
-            ruleName: rule.name,
-            triggerSummary: L10n.tr("테스트"),
-            startedAt: now(),
-            endedAt: now(),
-            status: .dryRun,
-            detail: detail
-        ))
+        func log(_ detail: String) {
+            appendLog(AutomationLog(
+                ruleID: rule.id,
+                ruleName: rule.name,
+                triggerSummary: L10n.tr("테스트"),
+                startedAt: now(),
+                endedAt: now(),
+                status: .dryRun,
+                detail: detail
+            ))
+        }
+        if case .tidyFolder(let path) = rule.action, isReady {
+            // 폴더를 읽는 동안 화면이 멈추지 않도록 목록은 다 읽은 뒤에 적는다.
+            Task { log("\(detail)\n\(await tidyPreview(path))") }
+        } else {
+            log(detail)
+        }
         return result
+    }
+
+    private func tidyPreview(_ path: String) async -> String {
+        do {
+            let files = try await tidy.plan(path).files
+            // 기록은 끝의 4,000자만 남으므로 앞부분이 잘리지 않을 만큼만 적는다.
+            let shown = files.prefix(30).map { "\($0.name) → \($0.category.title)" }
+            let rest = files.count > shown.count ? [L10n.tr("그 외 %lld개", en: "%lld more", files.count - shown.count)] : []
+            return ([L10n.tr("옮길 파일 %lld개", en: "%lld files to move", files.count)] + shown + rest).joined(separator: "\n")
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    private static func isFolder(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     // MARK: 스크립트 탭 직접 실행
@@ -532,13 +567,34 @@ final class AutomationModule: NotchModule {
         for rule in rules where rule.isEnabled {
             guard case .folderChanged(let rulePath, let extensions) = rule.trigger, rulePath == path else { continue }
             let filter = Set(AutomationTrigger.normalizedExtensions(extensions))
-            let matched = filter.isEmpty
+            var matched = filter.isEmpty
                 ? files
                 : files.filter { filter.contains(URL(filePath: $0).pathExtension.lowercased()) }
+            // 정리하면 분류 폴더가 바뀐다. 그 변화로 같은 규칙이 다시 실행되지 않게 한다.
+            let isTidy = if case .tidyFolder = rule.action { true } else { false }
+            if isTidy { matched.removeAll(where: TidyCategory.folderNames.contains) }
             guard !matched.isEmpty else { continue }
             let sample = matched.prefix(3).joined(separator: ", ")
             let summary = matched.count > 3 ? L10n.tr("%@ 외 %lld개", sample, matched.count - 3) : sample
-            trigger(rule, reason: L10n.tr("변경 · %@", summary))
+            let reason = L10n.tr("변경 · %@", summary)
+            if isTidy { scheduleTidy(rule.id, reason: reason) } else { trigger(rule, reason: reason) }
+        }
+    }
+
+    /// 방금 바뀐 파일은 정리에서 빠지므로, 마지막 변경에서 그 시간이 지난 뒤 실행한다. 옮길 것이 없으면 확인도 묻지 않는다.
+    /// ponytail: 규칙을 저장하거나 앱을 끄면 기다리던 실행은 사라지고 다음 변경 때 함께 정리한다.
+    private func scheduleTidy(_ ruleID: UUID, reason: String) {
+        scheduleCancels.removeValue(forKey: ruleID)?()
+        scheduleCancels[ruleID] = sources.scheduleTimer(now().addingTimeInterval(FolderTidy.settleTime + 1)) { [weak self] in
+            self?.scheduleCancels[ruleID] = nil
+            Task { [weak self] in
+                guard let self, case .tidyFolder(let path) = rules.first(where: { $0.id == ruleID })?.action else { return }
+                let plan = try? await tidy.plan(path)
+                guard isStarted, isAutomationEnabled, let rule = rules.first(where: { $0.id == ruleID && $0.isEnabled }) else { return }
+                // 아직 쓰는 중인 파일은 폴더에 새 변경을 일으키지 않으므로 다시 기다린다. 그 사이 새 변경이 있었으면 이미 기다리고 있다.
+                if plan?.recent.isEmpty == false, scheduleCancels[ruleID] == nil { scheduleTidy(ruleID, reason: reason) }
+                if plan?.files.isEmpty != true { trigger(rule, reason: reason) }
+            }
         }
     }
 
@@ -689,6 +745,18 @@ final class AutomationModule: NotchModule {
                 return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다"))
             } catch {
                 if Task.isCancelled { return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다")) }
+                return ExecutionOutcome(status: .failed, detail: error.localizedDescription)
+            }
+
+        case .tidyFolder(let path):
+            do {
+                let report = try await tidy.tidy(path)
+                let status: AutomationLog.Status = report.isCancelled ? .cancelled
+                    : report.moved.isEmpty && !report.failed.isEmpty ? .failed : .success
+                return ExecutionOutcome(status: status, detail: report.text)
+            } catch TidyError.busy {
+                return ExecutionOutcome(status: .skippedDuplicate, detail: TidyError.busy.localizedDescription)
+            } catch {
                 return ExecutionOutcome(status: .failed, detail: error.localizedDescription)
             }
         }

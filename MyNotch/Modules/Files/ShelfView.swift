@@ -15,6 +15,7 @@ struct ShelfView: View {
                 switch shelf.part {
                 case .files: files
                 case .screenshots: ScreenshotsView(shelf: shelf, screenshots: shelf.screenshots)
+                case .tidy: FolderTidyView(tidy: shelf.tidy)
                 }
             }
         }
@@ -30,6 +31,8 @@ struct ShelfView: View {
                 if shelf.items.isEmpty || shelf.isUnreadable { Spacer(minLength: 0) } else { bar }
             case .screenshots:
                 ShelfMessage(text: shelf.message).frame(maxWidth: .infinity, alignment: .trailing)
+            case .tidy:
+                FolderTidyControls(tidy: shelf.tidy)
             }
         }
         .frame(height: 28)

@@ -22,6 +22,8 @@ struct FilesGallery {
         shelf = ShelfModule(
             directory: data.url, open: { _ in }, reveal: { _ in }, copy: { _ in true },
             screenshots: Screenshots(folder: { [url = shots.url] in url }),
+            // 방금 만든 파일도 목록에 나오도록 한 시간 뒤로 본다.
+            tidy: FolderTidy(directory: data.url, downloads: folder.url, now: { Date().addingTimeInterval(3_600) }),
             tools: (view: { AnyView(ToolsView(shelf: $0, tools: tools)) }, stop: {}))
     }
 
@@ -170,6 +172,32 @@ struct FilesGallery {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shots.url.path)
         try FileManager.default.removeItem(at: shots.url)
         try await shoot("screenshots-missing", sizes: [.small])
+    }
+
+    // MARK: 정리
+
+    @Test func folderTidy() async throws {
+        shelf.start()
+        shelf.part = .tidy
+        try await shoot("tidy-empty", sizes: [.small])
+        _ = try mixedFiles()
+        for name in ["설치.dmg", "MyNotch-1.1.pkg", "main.swift", "build.sh"] { _ = try file(name, size: 900) }
+        try await shoot("tidy")
+        shelf.tidy.toggle(.videos)
+        shelf.tidy.toggle(.code)
+        shelf.tidy.refresh()
+        try await waitUntil { shelf.tidy.plan != nil }
+        try FileManager.default.removeItem(at: folder.url.appending(path: "계약서.pdf"))
+        try FileManager.default.removeItem(at: folder.url.appending(path: "데이터.csv"))
+        await shelf.tidy.move()
+        // 화면을 다시 열면 결과 문구가 지워지므로 이미 연 화면에서 옮긴 모습은 한 번만 찍는다.
+        try await snapshot("tidy-undo", [shelf], size: .small, wait: .milliseconds(700))
+        await shelf.tidy.undo()
+        try await snapshot("tidy-en", [shelf], size: .small, wait: .milliseconds(700), language: .en)
+        L10n.language = .system
+        await shelf.tidy.setFolder(shots.url)
+        try FileManager.default.removeItem(at: shots.url)
+        try await shoot("tidy-missing", sizes: [.small])
     }
 
     // MARK: 도구

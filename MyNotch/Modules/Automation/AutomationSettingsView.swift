@@ -244,7 +244,7 @@ struct AutomationSettings: View {
 
 private struct RuleDraft: Identifiable {
     enum TriggerKind: String, CaseIterable { case schedule, app, folder, device }
-    enum ActionKind: String, CaseIterable { case notice, open, script }
+    enum ActionKind: String, CaseIterable { case notice, open, script, tidy }
 
     let id: UUID
     let isExisting: Bool
@@ -269,6 +269,7 @@ private struct RuleDraft: Identifiable {
     var openPath = ""
     var openURLText = ""
     var selectedScriptID: UUID?
+    var tidyPath = URL.downloadsDirectory.path
 
     static func blank(defaultScriptID: UUID?) -> RuleDraft {
         var draft = RuleDraft(id: UUID(), isExisting: false)
@@ -323,6 +324,9 @@ private struct RuleDraft: Identifiable {
         case .runScript(let scriptID):
             actionKind = .script
             selectedScriptID = scriptID
+        case .tidyFolder(let path):
+            actionKind = .tidy
+            tidyPath = path
         }
     }
 
@@ -375,6 +379,8 @@ private struct RuleDraft: Identifiable {
                 return .failure(DraftError(L10n.tr("실행할 스크립트를 선택해 주세요")))
             }
             action = .runScript(scriptID: scriptID)
+        case .tidy:
+            action = .tidyFolder(path: tidyPath)
         }
 
         return .success(AutomationRule(
@@ -438,7 +444,10 @@ private struct RuleEditorSheet: View {
                         Text(L10n.tr("알림 표시")).tag(RuleDraft.ActionKind.notice)
                         Text(L10n.tr("대상 열기")).tag(RuleDraft.ActionKind.open)
                         Text(L10n.tr("스크립트 실행")).tag(RuleDraft.ActionKind.script)
+                        Text(L10n.tr("폴더 정리", en: "Tidy Folder")).tag(RuleDraft.ActionKind.tidy)
                     }
+                    // 파일을 옮기는 동작이므로 확인을 기본으로 켠다. 끄는 것은 사용자가 정한다.
+                    .onChange(of: draft.actionKind) { _, kind in if kind == .tidy { draft.requiresConfirmation = true } }
                     actionFields
                 }
 
@@ -590,6 +599,17 @@ private struct RuleEditorSheet: View {
                     }
                 }
             }
+
+        case .tidy:
+            LabeledContent(L10n.tr("경로")) {
+                Text(verbatim: Redactor.redact(draft.tidyPath)).lineLimit(1).truncationMode(.middle)
+            }
+            Button(L10n.tr("폴더 선택…")) { chooseFolder { draft.tidyPath = $0 } }
+            Text(L10n.tr(
+                "폴더 바로 아래의 파일을 분류 폴더로 옮깁니다. 분류와 기간은 파일 보관함의 정리 화면을 따르고, 그 화면에서 마지막 실행을 되돌릴 수 있습니다. 폴더 변경 조건에서는 마지막 변경 5분 뒤에 실행합니다.",
+                en: "Moves files directly inside the folder into category folders. Categories and file age follow the Tidy screen in Files, where you can undo the last run. With a folder change trigger, it runs 5 minutes after the last change."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
