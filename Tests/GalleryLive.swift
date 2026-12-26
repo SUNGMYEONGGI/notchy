@@ -68,7 +68,7 @@ struct LiveGallery {
                 return ResourceSnapshot(
                     time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
                     traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-            }, assertions: assertions.assertions)
+            }, assertions: assertions.assertions, bluetooth: FakeBluetooth().system)
         module.keepAwake.keepsDisplayOn = name == "system-small"
         module.start()
         defer { module.stop() }
@@ -189,7 +189,7 @@ struct LiveGallery {
                     return ResourceSnapshot(
                         time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
                         traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-                }, assertions: FakeAssertions().assertions)
+                }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
             module.start()
             try await home(name, id: "system", wait: .milliseconds(wait), module.homeCard)
             module.stop()
