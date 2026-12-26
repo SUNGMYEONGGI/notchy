@@ -600,7 +600,6 @@
 "선택…" = "Choose…";
 "선택되지 않음" = "Not Selected";
 "선택된 앱" = "Selected App";
-"선택된 출력 장치 없음" = "No output selected";
 "선택한 경로가 폴더가 아닙니다" = "Selected path is not a folder";
 "선택한 파일이 없습니다" = "No Files Selected";
 "설정 > 모듈에서 음악, 타이머, 일정, 할 일, 시스템, 사용 기록, 생활 중 하나를 켜 주세요" = "Enable Media, Timer, Calendar, Tasks, System, Activity, or Life in Settings > Modules";
@@ -722,7 +721,8 @@
 "쓰던 스니펫을 저장하지 못했습니다. 앱을 끄면 사라집니다" = "Couldn't save snippet draft; changes will be lost on quit.";
 "쓰던 스니펫을 파일에서 지우지 못했습니다" = "Couldn't clear the snippet draft file.";
 "아래로" = "Move Down";
-"오른쪽에서 출력 장치를 골라 주세요" = "Select an output device on the right";
+"출력 장치를 골라 주세요" = "Choose an output device";
+"이 장치의 볼륨은 여기서 조절할 수 없습니다. 장치에 있는 버튼으로 조절해 주세요" = "This device's volume can't be changed here. Use the buttons on the device";
 "아이디어 메모" = "Idea Notes";
 "아이디어 메모를 적어 두세요" = "Jot down your ideas";
 "아직 기록이 없습니다" = "No History Yet";
@@ -896,7 +896,6 @@
 "이 백업으로 되돌릴까요?" = "Restore from this backup?";
 "이 선택에 쓸 수 있는 도구가 없습니다" = "No Tools for Selection";
 "이 앱의 식별자를 읽지 못했습니다" = "Couldn't read this app's bundle ID";
-"이 장치의 볼륨은 여기서 조절할 수 없습니다" = "Volume can't be adjusted here";
 "이날 기록 지우기" = "Delete this day";
 "이름" = "Name";
 "이름 (비우면 내용 앞부분)" = "Name (optional)";
@@ -995,7 +994,6 @@
 "잠자기 방지 끄기" = "Turn off Keep Awake";
 "잠자기 해제됨" = "Woke from Sleep";
 "장면이 여럿인 이미지 %lld개는 첫 장면만 사용" = "First frame only for %lld multi-frame";
-"장치에 있는 버튼으로 조절해 주세요" = "Use the controls on the device";
 "재생" = "Play";
 "재생 위치" = "Playback position";
 "재생 중인 곡 없음" = "Nothing playing";

@@ -39,8 +39,9 @@ The default is artwork drawn by the app, because the PRD requires external trans
 
 Added on 2026-12-26 after the user found the volume bar needlessly thick.
 
-- A control is as heavy as its job. The volume track is 5 pt with a round thumb and grows to 8 pt under the pointer; the number beside it is the largest element, not the bar.
-- Do not enlarge a control to fill empty space. Use the space for a second kind of information, such as the device list next to the volume.
+- A control is as heavy as its job. The volume track is 5 pt with a round thumb and grows to 8 pt under the pointer; the number above it is the largest element, not the bar.
+- Do not enlarge a control to fill empty space.
+- Put a control inside the thing it changes. Sound lists the output devices in one column, and only the device in use is open, with its volume inside. Choosing another device moves the sound and the open row together.
 - A value that changes over time gets a line of its recent history (`Sparkline`). MyNotch measures only while the panel is open, so the line starts again each time.
 - A chart shows its exact values under the pointer, not only in a tooltip.
 
