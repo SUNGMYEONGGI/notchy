@@ -14,8 +14,12 @@ nonisolated final class FakeSpotify: Sendable {
         var thrownError: Int?
         /// 속성 코드별 값.
         var texts = ["pnam": "곡", "pArt": "가수", "pAlb": "앨범", "aUrl": "https://i.scdn.co/image/a"]
-        var numbers = ["pDur": 200_000.0, "pPos": 10]
+        var numbers = ["pDur": 200_000.0, "pPos": 10, "pVol": 60]
         var artwork: Data?
+        /// 켜고 끄는 값과 열거형 값. Apple Music의 셔플은 `pShE`, 반복은 `pRpt`다.
+        var bools = ["pShu": false, "pRep": false]
+        var enums: [String: String] = [:]
+        var volumes: [Int] = []
         var asked: [Bool] = []
         var events: [String] = []
         /// 앱 고유 명령의 suite.
@@ -32,7 +36,9 @@ nonisolated final class FakeSpotify: Sendable {
         if app == .appleMusic {
             state.pid = 2
             state.texts = ["pnam": "사과", "pArt": "밴드", "pAlb": "나무", "pPIS": "A1B2"]
-            state.numbers = ["pDur": 200, "pPos": 10]
+            state.numbers = ["pDur": 200, "pPos": 10, "pVol": 60]
+            state.bools = ["pShE": false]
+            state.enums = ["pRpt": "kRpO"]
         }
         self.state = Mutex(state)
     }
@@ -90,9 +96,13 @@ nonisolated final class FakeSpotify: Sendable {
         // 곡 정보는 반드시 `current track`을 거쳐, 재생 위치 같은 앱의 속성은 앱에서 바로 읽어야 한다.
         let parent = object?.forKeyword(AEKeyword(keyAEContainer))
         let container = parent?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue
-        if event.eventID == kAESetData, name == "pPos",
-           let value = event.paramDescriptor(forKeyword: keyAEData)?.doubleValue {
-            state.withLock { $0.numbers["pPos"] = value }
+        if event.eventID == kAESetData, let value = event.paramDescriptor(forKeyword: keyAEData) {
+            state.withLock {
+                if $0.bools[name] != nil { $0.bools[name] = value.booleanValue }
+                if $0.enums[name] != nil { $0.enums[name] = string(value.enumCodeValue) }
+                if $0.numbers[name] != nil { $0.numbers[name] = value.doubleValue }
+                if name == "pVol" { $0.volumes.append(Int(value.int32Value)) }
+            }
             return reply
         }
         switch name {
@@ -106,9 +116,12 @@ nonisolated final class FakeSpotify: Sendable {
             if let data = state.withLock({ $0.artwork }) {
                 reply.setParam(NSAppleEventDescriptor(descriptorType: fourCharCode("tdta"), data: data)!, forKeyword: keyDirectObject)
             }
-        case _ where ["pPos", "pStT"].contains(name) == (container == fourCharCode("pTrk")): break
+        case _ where ["pPos", "pStT", "pShu", "pRep", "pShE", "pRpt", "pVol"].contains(name) == (container == fourCharCode("pTrk")): break
         default:
             if let text { reply.setParam(.init(string: text), forKeyword: keyDirectObject) }
+            let (bool, code) = state.withLock { ($0.bools[name], $0.enums[name]) }
+            if let bool { reply.setParam(.init(boolean: bool), forKeyword: keyDirectObject) }
+            if let code { reply.setParam(.init(enumCode: fourCharCode(code)), forKeyword: keyDirectObject) }
             if let number { reply.setParam(.init(double: number), forKeyword: keyDirectObject) }
         }
         return reply
@@ -232,8 +245,8 @@ struct SpotifyTests {
         for (command, code) in [(player.playPause, "PlPs"), (player.next, "Next"), (player.previous, "Prev")] {
             spotify.state.withLock { $0.events = [] }
             command()
-            try await waitUntil { spotify.events.count == 8 }
-            #expect(spotify.events == [code, "pPlS", "pnam", "pArt", "pAlb", "aUrl", "pDur", "pPos"])
+            try await waitUntil { spotify.events.count == 11 }
+            #expect(spotify.events == [code, "pPlS", "pnam", "pArt", "pAlb", "aUrl", "pDur", "pPos", "pShu", "pRep", "pVol"])
         }
         try await waitUntil { player.status == playing }
         #expect(spotify.asked == [true, true, true])
@@ -246,7 +259,7 @@ struct SpotifyTests {
         module.start()
         try await waitUntil { module.player.status == playing }
         #expect(spotify.asked == [false], "시작할 때는 권한을 묻지 않음")
-        #expect(module.compact == CompactContent(symbol: "music.note", text: "곡"))
+        #expect(module.compact == CompactContent(symbol: "music.note", text: "곡", isPlaying: true))
 
         spotify.state.withLock { $0.playerState = "kPSp" }
         module.didOpen()

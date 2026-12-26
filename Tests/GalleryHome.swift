@@ -11,7 +11,7 @@ struct HomeGallery {
         let spotify = FakeSpotify()
         spotify.state.withLock {
             $0.texts = ["pnam": "밤편지", "pArt": "아이유", "pAlb": "Palette"]
-            $0.numbers = ["pDur": 253_000, "pPos": 97]
+            $0.numbers = ["pDur": 253_000, "pPos": 97, "pVol": 60]
             setUp(&$0)
         }
         return MediaModule(transport: spotify.transport, defaults: MemoryDefaults())

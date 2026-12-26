@@ -160,4 +160,148 @@ struct MusicAppTests {
             #expect(module.artwork.image(for: next) == nil)
         }
     }
+
+    // MARK: 셔플, 반복, 볼륨
+
+    @Test func spotifyRepeatsOnlyOnAndOff() async throws {
+        player.refresh(askUser: false)
+        try await waitUntil { player.details?.repeatMode == .off }
+        player.toggleShuffle()
+        try await waitUntil { player.details?.isShuffled == true }
+        player.cycleRepeat()
+        try await waitUntil { player.details?.repeatMode == .all }
+        #expect(spotify.state.withLock { $0.bools } == ["pShu": true, "pRep": true])
+        player.cycleRepeat()
+        try await waitUntil { player.details?.repeatMode == .off }
+    }
+
+    @Test func appleMusicRepeatsAllThenOne() async throws {
+        player.preferred = .appleMusic
+        player.refresh(askUser: false)
+        try await waitUntil { player.details?.repeatMode == .off }
+        for (mode, code) in [(MusicPlayer.RepeatMode.all, "kAll"), (.one, "kRp1"), (.off, "kRpO")] {
+            player.cycleRepeat()
+            try await waitUntil { player.details?.repeatMode == mode }
+            #expect(music.state.withLock { $0.enums["pRpt"] } == code)
+        }
+        player.toggleShuffle()
+        try await waitUntil { player.details?.isShuffled == true }
+        #expect(music.state.withLock { $0.bools } == ["pShE": true])
+    }
+
+    @Test func unreadableOptionsAreHiddenAndDoNothing() async throws {
+        spotify.state.withLock { $0.replyErrors = ["pShu": -1728, "pRep": -1728, "pVol": -1728] }
+        player.refresh(askUser: false)
+        try await waitUntil { player.details != nil }
+        #expect(player.details?.isShuffled == nil && player.details?.repeatMode == nil && player.volume == nil)
+        player.toggleShuffle()
+        player.cycleRepeat()
+        player.setVolume(10)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(spotify.count("pVol") == 1, "읽기만 함")
+    }
+
+    @Test func draggingVolumeSendsOnlyTheLastValue() async throws {
+        player.refresh(askUser: false)
+        try await waitUntil { player.volume == 60 }
+        let gate = DispatchSemaphore(value: 0)
+        spotify.gate.withLock { $0 = gate }
+        for value in [50, 40, 30, 20] { player.setVolume(value) }
+        #expect(player.volume == 20, "보내는 동안에도 고른 값을 보여 줌")
+        spotify.gate.withLock { $0 = nil }
+        gate.signal()
+        try await waitUntil { spotify.state.withLock { $0.volumes } == [50, 20] }
+        try await waitUntil { player.details?.volume == 20 }
+        player.setVolume(500)
+        try await waitUntil { player.details?.volume == 100 }
+        #expect(spotify.asked == [false, false, false, false], "볼륨을 바꿀 때는 권한을 묻지 않음")
+    }
+
+    @Test func volumeForOneAppIsNotSentToTheOther() async throws {
+        player.refresh(askUser: false)
+        try await waitUntil { player.volume == 60 }
+        let gate = DispatchSemaphore(value: 0)
+        spotify.gate.withLock { $0 = gate }
+        player.setVolume(50)
+        player.setVolume(10)
+        player.preferred = .appleMusic
+        player.refresh(askUser: false)
+        spotify.gate.withLock { $0 = nil }
+        gate.signal()
+        try await waitUntil { isShowing(.appleMusic, playing: true) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(music.state.withLock { $0.volumes }.isEmpty)
+        #expect(player.volume == 60)
+    }
+
+    // MARK: 접힌 노치
+
+    @Test func compactCoverIsFetchedOncePerTrackAndFollowsSettings() async throws {
+        let fetched = Mutex<[String]>([])
+        let module = MediaModule(transport: spotify.transport, defaults: defaults, fetchArtwork: { url in
+            fetched.withLock { $0.append(url.lastPathComponent) }
+            return FakeImageServer.image(side: 8)
+        })
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.compact?.image != nil }
+        #expect(module.compact?.isPlaying == true)
+        for _ in 0..<3 { module.willShowHomeCard() }
+        await module.artwork.load(URL(string: "https://i.scdn.co/image/a"))
+        #expect(fetched.withLock { $0 } == ["a"])
+
+        spotify.state.withLock { $0.texts["aUrl"] = "https://i.scdn.co/image/b" }
+        module.willShowHomeCard()
+        try await waitUntil { fetched.withLock { $0 } == ["a", "b"] }
+
+        // 표시를 끄거나 커버 설정을 끄면 곡이 바뀌어도 받지 않는다.
+        module.artwork.showsInCompact = false
+        #expect(module.compact == CompactContent(symbol: "music.note", text: "곡"))
+        #expect(!ArtworkStore(defaults: defaults, fetch: { _ in throw URLError(.unknown) }).showsInCompact)
+        for change in [{ }, { module.artwork.showsInCompact = true; module.artwork.isEnabled = false }] {
+            change()
+            spotify.state.withLock { $0.texts["aUrl"] = "https://i.scdn.co/image/c"; $0.texts["pAlb"] = UUID().uuidString }
+            let album = spotify.state.withLock { $0.texts["pAlb"] }
+            module.willShowHomeCard()
+            try await waitUntil { module.player.details?.album == album }
+        }
+        #expect(fetched.withLock { $0 } == ["a", "b"])
+        #expect(module.compact == CompactContent(symbol: "music.note", text: "곡", isPlaying: true), "커버가 없으면 기호")
+    }
+
+    @Test func hiddenCompactInfoDownloadsNothing() async throws {
+        defaults.set(false, forKey: "showsCompact")
+        let module = MediaModule(transport: spotify.transport, defaults: defaults, fetchArtwork: { _ in
+            Issue.record("보이지 않는 커버를 받음")
+            throw URLError(.unknown)
+        })
+        module.willShowHomeCard()
+        try await waitUntil { module.player.details != nil }
+        #expect(module.artwork.compactURL == nil)
+    }
+
+    @Test func wingMakesRoomForCoverAndEqualizer() {
+        let plain = CompactContent(symbol: "music.note", text: "곡")
+        let full = CompactContent(symbol: "music.note", text: "곡", image: FakeImageServer.image(side: 1), isPlaying: true)
+        #expect(Wing(full, maxWidth: 200).width == Wing(plain, maxWidth: 200).width + 2 + Wing.spacing + Equalizer.size.width)
+        let long = CompactContent(symbol: "music.note", text: String(repeating: "긴 제목 ", count: 20), isPlaying: true)
+        #expect(Wing.choose(notice: nil, modules: [long]).first?.width == 125)
+    }
+
+    @Test func equalizerMovesOnlyWhenAllowed() {
+        let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: 20, height: 20), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = EqualizerView()
+        window.contentView = view
+        #expect(!view.isAnimating)
+        view.isMoving = true
+        #expect(view.isAnimating)
+        window.contentView = nil
+        #expect(!view.isAnimating)
+        window.contentView = view
+        #expect(view.isAnimating)
+        view.isMoving = false
+        #expect(!view.isAnimating)
+    }
 }

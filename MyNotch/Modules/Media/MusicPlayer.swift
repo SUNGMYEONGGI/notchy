@@ -15,6 +15,10 @@ nonisolated enum MusicApp: String, CaseIterable {
     var artworkProperty: String { self == .spotify ? "aUrl" : "pPIS" }
     /// 1초에 해당하는 곡 길이. Spotify는 사전에 초라고 적혀 있지만 실제로는 밀리초를 돌려준다.
     var durationUnit: Double { self == .spotify ? 1000 : 1 }
+    var shuffleProperty: String { self == .spotify ? "pShu" : "pShE" }
+    /// Spotify는 켜짐과 꺼짐, Apple Music은 `MusicPlayer.RepeatMode`의 세 값이다.
+    var repeatProperty: String { self == .spotify ? "pRep" : "pRpt" }
+    var repeatModes: [MusicPlayer.RepeatMode] { self == .spotify ? [.off, .all] : [.off, .all, .one] }
     /// 두 앱 모두 문서화하지 않은 알림이라 내용은 쓰지 않고 다시 읽는 신호로만 쓴다.
     var changeNotification: Notification.Name {
         .init(self == .spotify ? "com.spotify.client.PlaybackStateChanged" : "com.apple.Music.playerInfo")
@@ -100,6 +104,16 @@ nonisolated private struct MusicConnection {
             .map { $0.doubleValue / unit }.flatMap { (0..<360_000).contains($0) ? $0 : nil }
     }
 
+    private func bool(_ property: String) -> Bool? {
+        (try? get(property))?.coerce(toDescriptorType: typeBoolean)?.booleanValue
+    }
+
+    private var repeatMode: MusicPlayer.RepeatMode? {
+        if app == .spotify { return bool(app.repeatProperty).map { $0 ? .all : .off } }
+        let code = (try? get(app.repeatProperty))?.enumCodeValue
+        return app.repeatModes.first { fourCharCode($0.rawValue) == code }
+    }
+
     func read() -> (MusicPlayer.Status, MusicPlayer.Details?) {
         do {
             let state = try get("pPlS").enumCodeValue
@@ -124,6 +138,10 @@ nonisolated private struct MusicConnection {
             details.duration = seconds("pDur", of: track, unit: app.durationUnit).flatMap { $0 > 0 ? $0 : nil }
             details.position = seconds("pPos")
             details.readAt = .now
+            details.isShuffled = bool(app.shuffleProperty)
+            details.repeatMode = repeatMode
+            details.volume = (try? get("pVol"))?.coerce(toDescriptorType: typeSInt32).map { Int($0.int32Value) }
+                .flatMap { (0...100).contains($0) ? $0 : nil }
             // 라디오의 `current track`은 방송국이고, 지금 나오는 곡은 따로 읽는다.
             if app == .appleMusic, details.duration == nil, let stream = try? text("pStT"), !stream.isEmpty {
                 if artist.isEmpty { artist = title }
@@ -194,6 +212,10 @@ final class MusicPlayer: NSObject {
         /// 초.
         var position: TimeInterval?
         var duration: TimeInterval?
+        var isShuffled: Bool?
+        var repeatMode: RepeatMode?
+        /// 음악 앱 자체의 볼륨. 0에서 100 사이.
+        var volume: Int?
         /// `position`을 읽은 시각.
         var readAt = Date.distantPast
 
@@ -204,9 +226,16 @@ final class MusicPlayer: NSObject {
         }
     }
 
+    /// 값은 Apple Music의 `song repeat` 코드.
+    nonisolated enum RepeatMode: String {
+        case off = "kRpO", all = "kAll", one = "kRp1"
+    }
+
     private nonisolated enum Action {
         case command(String)
         case seek(TimeInterval)
+        case shuffle(Bool)
+        case repeating(RepeatMode)
     }
 
     /// 사용자가 고른 앱. `nil`이면 자동.
@@ -225,6 +254,13 @@ final class MusicPlayer: NSObject {
     private(set) var status = Status.unknown
     /// 곡이 있을 때만 있다. 읽을 때마다 바뀌므로, 접힌 노치가 다시 그려지지 않게 `status`와 나눠 둔다.
     private(set) var details: Details?
+
+    /// 조절하는 동안에는 앱에서 읽은 값 대신 사용자가 고른 값을 보여 준다.
+    var volume: Int? { details?.volume.map { requestedVolume ?? $0 } }
+    private var requestedVolume: Int?
+    @ObservationIgnored private var isSendingVolume = false
+    /// 상태를 새로 반영할 때마다 불린다.
+    @ObservationIgnored var onUpdate: (() -> Void)?
 
     /// 제목을 알 수 없는 스트리밍은 앱 이름으로 보여 준다.
     var title: String {
@@ -275,6 +311,8 @@ final class MusicPlayer: NSObject {
         app = preferred ?? .spotify
         status = .unknown
         details = nil
+        requestedVolume = nil
+        onUpdate?()
     }
 
     @objc func playerChanged(_ notification: Notification) {
@@ -298,6 +336,40 @@ final class MusicPlayer: NSObject {
             details?.readAt = .now
         }
         request(askUser: true, .seek(clamped))
+    }
+
+    func toggleShuffle() {
+        if let isShuffled = details?.isShuffled { request(askUser: true, .shuffle(!isShuffled)) }
+    }
+
+    func cycleRepeat() {
+        guard let mode = details?.repeatMode, let index = app.repeatModes.firstIndex(of: mode) else { return }
+        request(askUser: true, .repeating(app.repeatModes[(index + 1) % app.repeatModes.count]))
+    }
+
+    func setVolume(_ volume: Int) {
+        guard details?.volume != nil else { return }
+        requestedVolume = min(max(volume, 0), 100)
+        if !isSendingVolume { sendVolume() }
+    }
+
+    /// 한 번에 하나만 보내고, 그동안 바뀐 값은 마지막 것만 이어서 보낸다.
+    private func sendVolume() {
+        guard let sent = requestedVolume, let pid = transport.processID(app) else { return requestedVolume = nil }
+        isSendingVolume = true
+        let connection = MusicConnection(app: app, pid: pid, transport: transport)
+        queue.async {
+            let isSent = connection.transport.permission(pid, false) == noErr
+                && (try? connection.set("pVol", .init(int32: Int32(sent)))) != nil
+            Task { @MainActor in
+                self.isSendingVolume = false
+                // 보내는 사이 앱이 바뀌었으면 지금 값은 새 앱에 대한 것이다.
+                if let next = self.requestedVolume, next != sent || self.app != connection.app { return self.sendVolume() }
+                self.requestedVolume = nil
+                guard self.app == connection.app, self.details?.volume != nil else { return }
+                if isSent { self.details?.volume = sent } else { self.refresh(askUser: false) }
+            }
+        }
     }
 
     func openApp() {
@@ -326,6 +398,8 @@ final class MusicPlayer: NSObject {
             app = preferred ?? .spotify
             status = .notRunning
             details = nil
+            requestedVolume = nil
+            onUpdate?()
             return
         }
         let current = app
@@ -345,9 +419,13 @@ final class MusicPlayer: NSObject {
             let result = Self.choose(found, current: current)
             Task { @MainActor in
                 guard request == self.latestRequest else { return }
-                if self.app != result.app { self.app = result.app }
+                if self.app != result.app {
+                    self.app = result.app
+                    self.requestedVolume = nil
+                }
                 if self.status != result.status { self.status = result.status }
                 if self.details != result.details { self.details = result.details }
+                self.onUpdate?()
             }
         }
     }
@@ -369,6 +447,11 @@ final class MusicPlayer: NSObject {
             switch action {
             case .command(let code): try connection.command(code)
             case .seek(let seconds): try connection.set("pPos", .init(double: seconds))
+            case .shuffle(let isOn): try connection.set(connection.app.shuffleProperty, .init(boolean: isOn))
+            case .repeating(let mode):
+                try connection.set(
+                    connection.app.repeatProperty,
+                    connection.app == .spotify ? .init(boolean: mode != .off) : .init(enumCode: fourCharCode(mode.rawValue)))
             case nil: break
             }
         } catch {

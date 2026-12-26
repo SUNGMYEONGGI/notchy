@@ -269,7 +269,7 @@ struct MediaView: View {
                 .shadow(color: palette.glow.opacity(0.32), radius: 16, y: 6)
                 .overlay(alignment: .bottomTrailing) {
                     if isPlaying {
-                        Equalizer(isPlaying: true)
+                        Equalizer(color: player.app.accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 5)
                             .background(.black.opacity(0.62), in: .capsule)
@@ -283,60 +283,59 @@ struct MediaView: View {
         .accessibilityLabel(openTitle)
     }
 
+    /// 넓을 때는 볼륨, 셔플·재생·반복, 열기·가사를 세 덩어리로 나눈다. 좁은 가사 화면에는 재생 버튼만 둔다.
+    @ViewBuilder
     private func transportBar(isPlaying: Bool, compact: Bool) -> some View {
-        HStack(spacing: compact ? 8 : 0) {
-            if !compact {
-                Button { player.openApp() } label: {
-                    Image(systemName: "arrow.up.right.square")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .frame(width: 30, height: 30)
-                        .contentShape(.circle)
+        if compact {
+            HStack(spacing: 8) {
+                PlaybackControls(player: player, isPlaying: isPlaying, size: 24, spacing: 10)
+                if lyrics.isEnabled { lyricsToggleButton }
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            HStack(spacing: 8) {
+                Group {
+                    if let volume = player.volume { PlayerVolume(player: player, volume: volume) } else { Color.clear.frame(height: 1) }
                 }
-                .buttonStyle(HoverBrightnessButtonStyle())
-                .help(openTitle)
-                .accessibilityLabel(openTitle)
-                Spacer(minLength: 8)
-            }
-
-            PlaybackControls(
-                player: player, isPlaying: isPlaying,
-                size: compact ? 24 : 28,
-                spacing: compact ? 10 : 18
-            )
-
-            if !compact {
-                Spacer(minLength: 8)
-            }
-
-            if lyrics.isEnabled {
-                lyricsToggleButton
-            } else if !compact {
-                Color.clear.frame(width: 30, height: 30).accessibilityHidden(true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 12) {
+                    if let isShuffled = player.details?.isShuffled {
+                        PlaybackOption(
+                            symbol: "shuffle", label: L10n.tr("셔플", en: "Shuffle"),
+                            value: isShuffled ? L10n.tr("켜짐", en: "On") : L10n.tr("꺼짐", en: "Off"), isOn: isShuffled, action: player.toggleShuffle)
+                    }
+                    PlaybackControls(player: player, isPlaying: isPlaying, size: 28, spacing: 12)
+                    if let mode = player.details?.repeatMode {
+                        PlaybackOption(
+                            symbol: mode == .one ? "repeat.1" : "repeat", label: L10n.tr("반복", en: "Repeat"),
+                            value: mode == .off ? L10n.tr("꺼짐", en: "Off") : mode == .one ? L10n.tr("한 곡", en: "One") : L10n.tr("전체", en: "All"),
+                            isOn: mode != .off, action: player.cycleRepeat)
+                    }
+                }
+                .fixedSize()
+                HStack(spacing: 2) {
+                    Button { player.openApp() } label: {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.68))
+                            .frame(width: 30, height: 30)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(HoverBrightnessButtonStyle())
+                    .help(openTitle)
+                    .accessibilityLabel(openTitle)
+                    if lyrics.isEnabled { lyricsToggleButton }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var lyricsToggleButton: some View {
-        let label = showsFullLyrics ? L10n.tr("가사 닫기") : L10n.tr("가사 펼치기")
-        return Button { showsFullLyrics.toggle() } label: {
-            VStack(spacing: 2) {
-                Image(systemName: showsFullLyrics ? "quote.bubble.fill" : "quote.bubble")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(showsFullLyrics ? AnyShapeStyle(.tint) : AnyShapeStyle(.white.opacity(0.72)))
-                Circle()
-                    .fill(.tint)
-                    .frame(width: 4, height: 4)
-                    .opacity(showsFullLyrics ? 1 : 0)
-            }
-            .frame(width: 30, height: 30)
-            .contentShape(.circle)
-        }
-        .buttonStyle(HoverBrightnessButtonStyle())
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(showsFullLyrics ? .isSelected : [])
+        PlaybackOption(
+            symbol: showsFullLyrics ? "quote.bubble.fill" : "quote.bubble",
+            label: showsFullLyrics ? L10n.tr("가사 닫기") : L10n.tr("가사 펼치기"), isOn: showsFullLyrics
+        ) { showsFullLyrics.toggle() }
     }
 
     private func shouldShowPreview(for lyrics: TrackLyrics?) -> Bool {
@@ -666,57 +665,19 @@ struct PlaybackScrubber: View {
     let duration: TimeInterval
     var isCompact = false
     var showsTime = true
-    var onSeek: ((TimeInterval) -> Void)?
+    let onSeek: (TimeInterval) -> Void
 
-    @State private var isHovering = false
     @State private var dragProgress: Double?
 
     var body: some View {
-        let baseProgress = duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
-        let displayedProgress = dragProgress ?? baseProgress
+        let progress = dragProgress ?? (duration > 0 ? min(max(elapsed / duration, 0), 1) : 0)
         let displayedTime = dragProgress.map { $0 * duration } ?? elapsed
-        let isInteractive = onSeek != nil && duration > 0
-        let isActive = isHovering || dragProgress != nil
 
         VStack(spacing: isCompact ? 4 : 5) {
-            GeometryReader { geometry in
-                let width = max(geometry.size.width, 1)
-                let fillWidth = max(4, width * displayedProgress)
-                let knobSize: CGFloat = isActive ? 10 : 0
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.white.opacity(0.18))
-                        .frame(height: 4)
-                    Capsule()
-                        .fill(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
-                        .frame(width: fillWidth, height: 4)
-                    if isInteractive && isActive {
-                        Circle()
-                            .fill(.white)
-                            .frame(width: knobSize, height: knobSize)
-                            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                            .offset(x: min(max(width * displayedProgress - knobSize / 2, 0), max(0, width - knobSize)))
-                    }
-                }
-                .frame(maxHeight: .infinity)
-                .contentShape(.rect)
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard isInteractive else { return }
-                            dragProgress = min(max(value.location.x / width, 0), 1)
-                        }
-                        .onEnded { value in
-                            guard isInteractive, let onSeek else { return }
-                            let target = min(max(value.location.x / width, 0), 1) * duration
-                            dragProgress = nil
-                            onSeek(target)
-                        }
-                )
+            DragBar(progress: progress) { dragProgress = $0 } onEnd: {
+                dragProgress = nil
+                onSeek($0 * duration)
             }
-            .frame(height: 12)
-            .onHover { isHovering = $0 }
-
             if showsTime {
                 HStack {
                     Text(verbatim: displayedTime.playbackTime)
@@ -733,39 +694,99 @@ struct PlaybackScrubber: View {
     }
 }
 
-struct Equalizer: View {
-    let isPlaying: Bool
-    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+/// 누르거나 끌어 0에서 1 사이의 값을 고르는 가는 막대. 포인터를 올리면 손잡이가 보인다.
+private struct DragBar: View {
+    let progress: Double
+    let onDrag: (Double) -> Void
+    var onEnd: (Double) -> Void = { _ in }
+
+    @State private var isHovering = false
+    @GestureState private var isPressed = false
 
     var body: some View {
-        Group {
-            if isPlaying && !reducesMotion {
-                TimelineView(.animation(minimumInterval: 0.12)) { context in
-                    bars(phase: context.date.timeIntervalSinceReferenceDate)
-                }
-            } else {
-                bars(phase: 0)
-            }
-        }
-        .frame(width: 11, height: 10, alignment: .bottom)
-        .accessibilityHidden(true)
-    }
-
-    private func bars(phase: TimeInterval) -> some View {
-        let heights: [CGFloat] = isPlaying && !reducesMotion
-            ? [
-                CGFloat(4.0 + 5.5 * abs(sin(phase * 4.2 + 0.1))),
-                CGFloat(4.0 + 6.0 * abs(sin(phase * 5.1 + 1.4))),
-                CGFloat(4.0 + 5.0 * abs(sin(phase * 3.8 + 2.6))),
-            ]
-            : [4, 7, 5]
-        return HStack(alignment: .bottom, spacing: 2) {
-            ForEach(0..<3, id: \.self) { index in
+        let isActive = isHovering || isPressed
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1)
+            let value = { (drag: DragGesture.Value) in min(max(drag.location.x / width, 0), 1) }
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.18)).frame(height: 4)
                 Capsule()
-                    .fill(.tint)
-                    .frame(width: 2.3, height: heights[index])
+                    .fill(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                    .frame(width: progress > 0 ? max(4, width * progress) : 0, height: 4)
+                if isActive {
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 10, height: 10)
+                        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                        .offset(x: min(max(width * progress - 5, 0), max(0, width - 10)))
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($isPressed) { _, isPressed, _ in isPressed = true }
+                    .onChanged { onDrag(value($0)) }
+                    .onEnded { onEnd(value($0)) })
+        }
+        .frame(height: 12)
+        .onHover { isHovering = $0 }
+    }
+}
+
+/// 음악 앱 자체의 볼륨. 시스템 볼륨은 그대로다.
+private struct PlayerVolume: View {
+    let player: MusicPlayer
+    let volume: Int
+
+    var body: some View {
+        let label = L10n.tr("%@ 볼륨", en: "%@ volume", player.app.name)
+        HStack(spacing: 6) {
+            Image(systemName: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.68))
+                .frame(width: 16)
+            DragBar(progress: Double(volume) / 100) { player.setVolume(Int(($0 * 100).rounded())) }
+                .frame(maxWidth: 64)
+        }
+        .help(label)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue("\(volume)%")
+        .accessibilityAdjustableAction {
+            switch $0 {
+            case .increment: player.setVolume(volume + 5)
+            case .decrement: player.setVolume(volume - 5)
+            @unknown default: break
             }
         }
+    }
+}
+
+/// 켜고 끄는 아이콘 버튼. 켜지면 색과 함께 아래에 점을 찍는다.
+private struct PlaybackOption: View {
+    let symbol: String
+    let label: String
+    var value = ""
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.white.opacity(0.72)))
+                .frame(width: 28, height: 30)
+                .overlay(alignment: .bottom) {
+                    if isOn { Circle().fill(.tint).frame(width: 4, height: 4) }
+                }
+                .contentShape(.circle)
+        }
+        .buttonStyle(HoverBrightnessButtonStyle())
+        .help(value.isEmpty ? label : "\(label): \(value)")
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -961,10 +982,11 @@ struct MediaSettings: View {
             }
             Section {
                 Toggle(L10n.tr("앨범 커버 표시"), isOn: $artwork.isEnabled)
+                Toggle(L10n.tr("접힌 노치에 커버와 이퀄라이저 표시", en: "Show cover and equalizer in the closed notch"), isOn: $artwork.showsInCompact)
             } footer: {
                 Text(L10n.tr(
-                    "Spotify 커버는 공식 Spotify 이미지 서버에서 내려받고, Apple Music 커버는 앱에서 바로 읽습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다.",
-                    en: "Spotify covers are downloaded from official Spotify image servers. Apple Music covers are read directly from the app. Covers stay in memory only and aren't saved to disk. Shows a vinyl record when off or unavailable."))
+                    "Spotify 커버는 공식 Spotify 이미지 서버에서 내려받고, Apple Music 커버는 앱에서 바로 읽습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다. 접힌 노치에 표시하면 곡이 바뀔 때마다 커버를 한 번 읽습니다.",
+                    en: "Spotify covers are downloaded from official Spotify image servers. Apple Music covers are read directly from the app. Covers stay in memory only and aren't saved to disk. Shows a vinyl record when off or unavailable. When shown in the closed notch, one cover is fetched each time the track changes."))
                     .foregroundStyle(.secondary)
             }
             Section {

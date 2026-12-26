@@ -20,11 +20,20 @@ final class MediaModule: NotchModule {
             $0.scheme == MusicApp.artworkScheme ? try await player.artwork(for: $0) : try await fetchArtwork($0)
         }
         lyrics = LyricsStore(defaults: defaults, fetch: fetchLyrics)
+        player.onUpdate = { [artwork, weak player] in
+            guard let player else { return }
+            // 접힌 노치의 정보 표시를 껐으면(`AppSettings.showsCompact`) 보이지 않을 커버를 받지 않는다.
+            var isShown = defaults.object(forKey: "showsCompact") as? Bool ?? true
+            if case .track(_, _, isPlaying: true) = player.status {} else { isShown = false }
+            artwork.showInCompact(isShown ? player.details?.artworkURL : nil)
+        }
     }
 
     var compact: CompactContent? {
         guard case .track(_, _, isPlaying: true) = player.status else { return nil }
-        return CompactContent(symbol: symbol, text: player.title)
+        guard artwork.showsInCompact else { return CompactContent(symbol: symbol, text: player.title) }
+        return CompactContent(
+            symbol: symbol, text: player.title, image: artwork.image(for: artwork.compactURL), isPlaying: true)
     }
 
     var expandedView: AnyView { AnyView(MediaView(player: player, artwork: artwork, lyrics: lyrics)) }

@@ -14,7 +14,7 @@ struct LiveGallery {
         let spotify = FakeSpotify(app)
         spotify.state.withLock {
             $0.texts.merge(["pnam": "밤편지", "pArt": "아이유", "pAlb": "Palette"]) { $1 }
-            $0.numbers.merge(["pDur": 253 * app.durationUnit, "pPos": 97]) { $1 }
+            $0.numbers.merge(["pDur": 253 * app.durationUnit, "pPos": 97, "pVol": 60]) { $1 }
             setUp(&$0)
         }
         let sampleLyrics: TrackLyrics = .synced([
@@ -38,7 +38,7 @@ struct LiveGallery {
             $0.texts["pnam"] = "Symphony No. 9 in D Minor, Op. 125 \"Choral\": IV. Finale. Presto – Allegro assai"
             $0.texts["pArt"] = "Ludwig van Beethoven, Herbert von Karajan, Berliner Philharmoniker"
             $0.texts["pAlb"] = "Beethoven: 9 Symphonies (1963 Recording, Remastered Deluxe Edition)"
-            $0.numbers = ["pDur": 4_453_000, "pPos": 3725]
+            $0.numbers = ["pDur": 4_453_000, "pPos": 3725, "pVol": 60]
         }
         try await media("media-playing") { _ in }
         try await media("media-large", size: .large) { _ in }
@@ -53,6 +53,9 @@ struct LiveGallery {
         try await media("media-checking") { $0.permission = -1744 }
         try await media("media-failed") { $0.thrownError = -1712 }
         try await media("media-apple", .appleMusic) { _ in }
+        try await media("media-apple-options-small", .appleMusic, size: .small, cover: true) {
+            $0.bools["pShE"] = true; $0.enums["pRpt"] = "kRp1"; $0.numbers["pVol"] = 0
+        }
         try await media("media-apple-radio-small", .appleMusic, size: .small) {
             $0.texts = ["pnam": "새벽 라디오", "pArt": "", "pStT": "가수 - 신곡"]; $0.numbers["pDur"] = nil
         }
@@ -178,7 +181,7 @@ struct LiveGallery {
         ]
         for (name, setUp) in setUps {
             let spotify = FakeSpotify()
-            spotify.state.withLock { $0.texts["pnam"] = "밤편지"; $0.texts["pArt"] = "아이유"; $0.numbers = ["pDur": 253_000, "pPos": 97]; setUp(&$0) }
+            spotify.state.withLock { $0.texts["pnam"] = "밤편지"; $0.texts["pArt"] = "아이유"; $0.numbers = ["pDur": 253_000, "pPos": 97, "pVol": 60]; setUp(&$0) }
             let module = MediaModule(
                 transport: spotify.transport, defaults: MemoryDefaults(),
                 fetchLyrics: { _ in .unavailable }, fetchArtwork: { _ in try await fakeCover() })
@@ -236,7 +239,7 @@ private final class ProxyModule: NotchModule {
 }
 
 /// 커버 자리를 확인하기 위한 무늬.
-private nonisolated func fakeCover() async throws -> CGImage {
+nonisolated func fakeCover() async throws -> CGImage {
     let context = CGContext(
         data: nil, width: 640, height: 640, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
