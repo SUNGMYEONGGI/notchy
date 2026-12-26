@@ -45,7 +45,7 @@ nonisolated struct ToolOutput {
             try Task.checkCancellation()
             return published
         } catch {
-            for url in published { try? FileManager.default.removeItem(at: url) }
+            for url in published { remove(url) }
             throw error
         }
     }
@@ -101,7 +101,7 @@ nonisolated struct ToolOutput {
         let temporary = destination.deletingLastPathComponent().appending(path: leftoverPrefix + UUID().uuidString)
         var code = copy(source, to: temporary)
         if code == 0 { code = rename(temporary, toUnused: destination) }
-        if code != 0 { try? FileManager.default.removeItem(at: temporary) }
+        if code != 0 { remove(temporary) }
         return code
     }
 
@@ -126,15 +126,47 @@ nonisolated struct ToolOutput {
         return code
     }
 
+    /// 이 앱이 만든 결과를 지운다. 압축한 파일에는 쓰기가 막힌 폴더나 잠긴 파일이 있을 수 있어, 안 되면 풀고 다시 지운다.
+    static func remove(_ url: URL) {
+        let files = FileManager.default
+        guard (try? files.removeItem(at: url)) == nil, files.fileExists(atPath: url.path) else { return }
+        func unlock(_ path: String) {
+            lchflags(path, 0)
+            lchmod(path, 0o700)
+        }
+        unlock(url.path)
+        // 폴더의 내용은 그 폴더를 풀어 준 뒤에 읽는다.
+        let items = files.enumerator(atPath: url.path)
+        while let path = items?.nextObject() as? String { unlock(url.appending(path: path).path) }
+        try? files.removeItem(at: url)
+    }
+
     private static func copy(_ source: URL, to destination: URL) -> Int32 {
-        if let children = try? FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil) {
+        guard !Task.isCancelled else { return ECANCELED }
+        var info = stat()
+        guard lstat(source.path, &info) == 0 else { return errno }
+        switch info.st_mode & S_IFMT {
+        case S_IFLNK:
+            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: source.path) else { return EIO }
+            return symlink(target, destination.path) == 0 ? 0 : errno
+        case S_IFDIR:
+            guard let children = try? FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil) else { return EACCES }
             guard mkdir(destination.path, 0o755) == 0 else { return errno }
             for child in children {
                 let code = copy(child, to: destination.appending(path: child.lastPathComponent))
                 guard code == 0 else { return code }
             }
-            return 0
+        default:
+            let code = copyContents(source, to: destination)
+            guard code == 0 else { return code }
         }
+        // 압축을 푼 앱이 실행되고 격리 표시(quarantine)도 이어지도록 한다. 지원하지 않는 볼륨에서는 내용만 옮긴다.
+        copyfile(source.path, destination.path, nil, copyfile_flags_t(COPYFILE_XATTR | COPYFILE_NOFOLLOW))
+        chmod(destination.path, info.st_mode & 0o777)
+        return 0
+    }
+
+    private static func copyContents(_ source: URL, to destination: URL) -> Int32 {
         let input = open(source.path, O_RDONLY)
         guard input >= 0 else { return errno }
         defer { close(input) }

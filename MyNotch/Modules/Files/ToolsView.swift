@@ -73,16 +73,30 @@ struct ToolsView: View {
     @ViewBuilder
     private func menu(error: String?) -> some View {
         VStack(spacing: 8) {
-            if !urls.isEmpty, urls.allSatisfy({ $0.conforms(to: .pdf) }) {
-                pdfMenu
-            } else if !urls.isEmpty, urls.allSatisfy({ $0.conforms(to: .image) }) {
-                imageMenu
+            if urls.isEmpty {
+                ModuleMessage(
+                    symbol: "wrench.and.screwdriver.fill", title: L10n.tr("선택한 파일이 없습니다"),
+                    detail: L10n.tr("목록에서 파일을 골라 주세요", en: "Select files in the list"))
+                    .card()
+            } else if let kind = [UTType.pdf, .image, .movie, .audio, .zip].first(where: { kind in urls.allSatisfy { $0.conforms(to: kind) } }) {
+                switch kind {
+                case .pdf: pdfMenu
+                case .image: imageMenu
+                case .movie: videoMenu
+                case .audio: audioMenu
+                default: archiveMenu
+                }
+                row(L10n.tr("압축", en: "Compress"), L10n.tr("ZIP 파일 하나로", en: "Into one ZIP file"), symbol: "archivebox.fill") {
+                    Button("ZIP") { run(.zip) }.accessibilityLabel(L10n.tr("ZIP으로 압축하기", en: "Compress to ZIP"))
+                }
             } else {
                 ModuleMessage(
-                    symbol: "wrench.and.screwdriver.fill",
-                    title: urls.isEmpty ? L10n.tr("선택한 파일이 없습니다") : L10n.tr("이 선택에 쓸 수 있는 도구가 없습니다"),
-                    detail: L10n.tr("PDF끼리 또는 이미지끼리 선택해 주세요"))
-                    .card()
+                    symbol: "archivebox.fill", title: L10n.tr("ZIP 파일 하나로 압축", en: "Compress into one ZIP"),
+                    detail: L10n.tr("같은 종류끼리 고르면 다른 도구도 보입니다", en: "Select files of the same kind to see more tools")
+                ) {
+                    Button(L10n.tr("압축하기", en: "Compress")) { run(.zip) }
+                }
+                .card()
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -147,6 +161,58 @@ struct ToolsView: View {
             row(L10n.tr("글자 읽기"), L10n.tr("이미지 속 한글과 영어"), symbol: "text.viewfinder") {
                 Button(L10n.tr("읽기")) { tools.recognizeText(in: urls[0]) }.accessibilityLabel(L10n.tr("이미지에서 글자 읽기"))
             }
+        }
+    }
+
+    @ViewBuilder
+    private var videoMenu: some View {
+        row(L10n.tr("영상 바꾸기", en: "Convert"), "MP4 (H.264)", symbol: "film.fill") {
+            Button("1080p") { run(.convertVideo(1080)) }
+                .buttonStyle(PillButtonStyle(prominent: true))
+                .accessibilityLabel(L10n.tr("1080p MP4로 바꾸기", en: "Convert to 1080p MP4"))
+            Button("720p") { run(.convertVideo(720)) }.accessibilityLabel(L10n.tr("720p MP4로 바꾸기", en: "Convert to 720p MP4"))
+        }
+        row(L10n.tr("GIF 만들기", en: "Make GIF"), L10n.tr("최대 15초", en: "Up to 15 s"), symbol: "photo.stack.fill") {
+            seconds(L10n.tr("시작", en: "Start"), $tools.gifStart, label: L10n.tr("GIF 시작 시간(초)", en: "GIF start time in seconds"))
+            seconds(L10n.tr("길이", en: "Length"), $tools.gifLength, label: L10n.tr("GIF 길이(초)", en: "GIF length in seconds"))
+            ForEach(MediaTools.GIF.widths, id: \.self) { width in
+                Button("\(width)px") {
+                    if let gif = gif(width: width) { run(.makeGIF(gif)) }
+                }
+                .disabled(gif(width: width) == nil)
+                .accessibilityLabel(L10n.tr("너비 %lld픽셀 GIF 만들기", en: "Make a GIF %lld pixels wide", width))
+            }
+        }
+        row(L10n.tr("소리만 저장", en: "Extract audio"), L10n.tr("새 파일로 저장합니다"), symbol: "waveform") {
+            Button("M4A") { run(.convertAudio) }.accessibilityLabel(L10n.tr("소리를 M4A로 저장하기", en: "Save audio as M4A"))
+        }
+    }
+
+    private func seconds(_ title: String, _ text: Binding<String>, label: String) -> some View {
+        HStack(spacing: 4) {
+            Text(verbatim: title).font(.notchLabel).foregroundStyle(Theme.secondary).fixedSize()
+            TextField("0", text: text).notchField().frame(width: 40).accessibilityLabel(label)
+        }
+    }
+
+    /// 입력값이 숫자가 아니거나 길이가 한도를 넘으면 `nil`.
+    private func gif(width: Int) -> MediaTools.GIF? {
+        guard let start = Double(tools.gifStart), let length = Double(tools.gifLength), start >= 0, start.isFinite,
+              length > 0, length <= MediaTools.GIF.maxLength else { return nil }
+        return MediaTools.GIF(start: start, length: length, width: width)
+    }
+
+    private var audioMenu: some View {
+        row(L10n.tr("형식 바꾸기"), L10n.tr("새 파일로 저장합니다"), symbol: "waveform") {
+            Button("M4A") { run(.convertAudio) }
+                .buttonStyle(PillButtonStyle(prominent: true))
+                .accessibilityLabel(L10n.tr("M4A로 바꾸기", en: "Convert to M4A"))
+        }
+    }
+
+    private var archiveMenu: some View {
+        row(L10n.tr("압축 풀기", en: "Unzip"), L10n.tr("새 폴더에 담습니다"), symbol: "shippingbox.fill") {
+            Button(L10n.tr("풀기", en: "Unzip")) { run(.unzip) }.buttonStyle(PillButtonStyle(prominent: true))
         }
     }
 
