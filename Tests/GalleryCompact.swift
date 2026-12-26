@@ -5,11 +5,13 @@ import Testing
 /// 접힌 노치의 커버와 이퀄라이저. `galleryFolder`가 있을 때만 돈다.
 @Suite(.serialized, .enabled(if: galleryFolder != nil))
 struct CompactGallery {
-    private func open(_ module: MediaModule, speed: AnimationSpeed = .normal) async throws -> NotchController {
+    private func open(
+        _ module: MediaModule, speed: AnimationSpeed = .normal, notices: NoticeCenter = NoticeCenter()
+    ) async throws -> NotchController {
         let settings = AppSettings(defaults: MemoryDefaults())
         settings.animationSpeed = speed
         let controller = NotchController(
-            registry: ModuleRegistry(modules: [module], defaults: MemoryDefaults()), settings: settings, notices: NoticeCenter())
+            registry: ModuleRegistry(modules: [module], defaults: MemoryDefaults()), settings: settings, notices: notices)
         let side = CGRect(x: 0, y: 0, width: 663, height: 32)
         let screen = CGRect(x: -9000, y: -9000, width: 1512, height: 982)
         controller.findGeometry = { NotchGeometry(screenFrame: screen, safeAreaTop: 32, leftArea: side, rightArea: side) }
@@ -38,14 +40,36 @@ struct CompactGallery {
             let controller = try await open(module)
             defer { controller.stop(); module.stop() }
             if cover { try await waitUntil { controller.wings.first?.content.image != nil } }
-            try await Task.sleep(for: .milliseconds(500))
-            let view = try #require(controller.panel.contentView)
-            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: bitmap)
-            let folder = try #require(galleryFolder)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try #require(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "\(name).png"))
+            try await save(controller, name)
         }
+    }
+
+    private func save(_ controller: NotchController, _ name: String) async throws {
+        try await Task.sleep(for: .milliseconds(500))
+        let view = try #require(controller.panel.contentView)
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let folder = try #require(galleryFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "\(name).png"))
+    }
+
+    @Test func volumeHUD() async throws {
+        let fake = FakeAudio(), notices = NoticeCenter()
+        let audio = AudioModule(notices: notices, system: fake.system)
+        let media = module()
+        let controller = try await open(media, notices: notices)
+        audio.start()
+        defer { controller.stop(); media.stop(); audio.stop() }
+        try await waitUntil { audio.audio.state != nil }
+        for (name, action) in [("hud-volume", HotKeys.Action.volumeUp), ("hud-muted", .mute)] {
+            audio.handle(action)
+            try await waitUntil { notices.current != nil }
+            try await save(controller, name)
+        }
+        fake.state.withLock { $0.failure = -1 }
+        audio.handle(.volumeDown)
+        try await save(controller, "hud-failed")
     }
 
     /// 이 프로세스가 쓴 CPU 시간. 다른 스위트와 함께 돌리면 섞이므로 이 스위트만 실행해서 본다.

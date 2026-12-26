@@ -30,6 +30,8 @@ final class AudioController {
     @ObservationIgnored private var session: UUID?
     @ObservationIgnored private var isDragging = false
     @ObservationIgnored private var isSendingVolume = false
+    /// 단축키로 바꾼 결과가 정해지면 한 번 부른다.
+    @ObservationIgnored var onKeyResult: (() -> Void)?
 
     init(system: AudioSystem) { self.system = system }
 
@@ -48,6 +50,7 @@ final class AudioController {
         adjusting = nil
         isDragging = false
         isSendingVolume = false
+        onKeyResult = nil
         queue.async {
             self.listeners.withLock {
                 $0.system?()
@@ -76,6 +79,7 @@ final class AudioController {
         guard let device = state?.current else { return }
         run(.mute(muted, device)) { [weak self] status in
             self?.error = status == noErr ? nil : L10n.tr("음소거를 바꾸지 못했습니다")
+            self?.reportKeyResult()
         }
     }
 
@@ -114,10 +118,18 @@ final class AudioController {
             error = status == noErr ? nil : L10n.tr("볼륨을 바꾸지 못했습니다")
             if let adjusting, adjusting != sent {
                 sendVolume()
-            } else if !isDragging {
-                adjusting = nil
+            } else {
+                if !isDragging { adjusting = nil }
+                reportKeyResult()
             }
         }
+    }
+
+    private func reportKeyResult() {
+        // 음소거를 풀면서 볼륨도 바꾸는 중이면 볼륨까지 끝난 뒤에 알린다.
+        guard !isSendingVolume else { return }
+        onKeyResult?()
+        onKeyResult = nil
     }
 
     /// 명령을 보낸 뒤 상태를 다시 읽는다. 명령이 없으면 읽기만 한다.
