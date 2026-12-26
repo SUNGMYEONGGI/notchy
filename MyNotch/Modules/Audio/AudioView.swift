@@ -1,7 +1,9 @@
 import SwiftUI
 
+/// 출력 장치를 한 줄씩 보여 주고, 사용 중인 장치만 펼쳐 그 안에서 볼륨을 조절한다.
 struct AudioView: View {
     let audio: AudioController
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         if let state = audio.state {
@@ -10,74 +12,103 @@ struct AudioView: View {
                     symbol: "speaker.slash.fill", title: L10n.tr("소리를 낼 장치가 없습니다"),
                     detail: L10n.tr("스피커나 헤드폰을 연결하면 여기에 나타납니다"))
             } else {
-                HStack(spacing: 10) {
-                    volume(state).frame(maxWidth: .infinity)
-                    devices(state).frame(maxWidth: .infinity)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 6) {
+                            if state.current == nil {
+                                Text(L10n.tr("출력 장치를 골라 주세요")).font(.notchBody).foregroundStyle(Theme.secondary)
+                            }
+                            ForEach(state.devices) { AudioDeviceRow(audio: audio, state: state, device: $0) }
+                        }
+                        .animation(reducesMotion ? nil : .spring(duration: 0.3), value: state.current)
+                    }
+                    .scrollIndicators(.automatic)
+                    // 목록이 길어도 열자마자 볼륨을 조절할 수 있게 한다.
+                    .onAppear { proxy.scrollTo(state.current) }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(L10n.tr("출력 장치"))
             }
         } else {
             ModuleMessage(symbol: "speaker.wave.2.fill", title: L10n.tr("소리 장치 확인 중"))
         }
     }
+}
 
-    // MARK: 볼륨
+private struct AudioDeviceRow: View {
+    let audio: AudioController
+    let state: AudioState
+    let device: AudioDevice
+    @State private var isHovering = false
 
-    private func volume(_ state: AudioState) -> some View {
-        let isMuted = state.isMuted == true
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Text(verbatim: state.devices.first { $0.id == state.current }?.name ?? L10n.tr("선택된 출력 장치 없음"))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .truncationMode(.middle)
-                Spacer(minLength: 12)
-                status(state).font(.notchLabel).layoutPriority(1)
+    private var isCurrent: Bool { device.id == state.current }
+    private var isMuted: Bool { state.isMuted == true }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: select) { summary }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(device.name), \(device.connection)")
+                .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction(.default, select)
+            if isCurrent { controls.padding(.horizontal, 14).padding(.bottom, 12).transition(.opacity) }
+        }
+        .card(isCurrent ? Theme.raised : isHovering ? Theme.surface : Theme.surface.opacity(0.5))
+        .onHover { isHovering = $0 }
+    }
+
+    private var summary: some View {
+        HStack(spacing: 12) {
+            Image(systemName: device.symbol)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: device.name).font(.system(size: 13, weight: .semibold)).truncationMode(.middle)
+                Text(verbatim: device.connection).font(.notchLabel).foregroundStyle(Theme.secondary)
             }
-            .lineLimit(1)
-            .frame(height: 20)
-            Spacer(minLength: 8)
-            if let volume = audio.volume {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(verbatim: "\(Int((volume * 100).rounded()))").font(.hero(60))
-                    Text(verbatim: "%").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary)
+            Spacer(minLength: 12)
+            if isCurrent, let volume = audio.volume {
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text(verbatim: "\(Int((volume * 100).rounded()))").font(.hero(26))
+                    Text(verbatim: "%").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
                 }
                 .foregroundStyle(isMuted ? Theme.tertiary : .white)
-                .accessibilityHidden(true)
-            } else {
-                Text(L10n.tr("이 장치의 볼륨은 여기서 조절할 수 없습니다")).font(.notchTitle)
-                Text(state.current == nil ? L10n.tr("오른쪽에서 출력 장치를 골라 주세요") : L10n.tr("장치에 있는 버튼으로 조절해 주세요"))
-                    .font(.notchBody)
-                    .foregroundStyle(Theme.secondary)
-                    .padding(.top, 4)
             }
-            Spacer(minLength: 8)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 14)
+        .frame(height: isCurrent ? 56 : 48)
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let volume = audio.volume {
+                HStack(spacing: 12) {
+                    muteButton
+                    VolumeSlider(audio: audio, volume: volume, isMuted: isMuted)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    if state.isMuted != nil { muteButton }
+                    Text(L10n.tr("이 장치의 볼륨은 여기서 조절할 수 없습니다. 장치에 있는 버튼으로 조절해 주세요"))
+                        .font(.notchBody)
+                        .foregroundStyle(Theme.secondary)
+                }
+            }
             if let error = audio.error {
                 Label { Text(verbatim: error) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                     .font(.notchLabel)
                     .foregroundStyle(.orange)
-                    .lineLimit(2)
-                    .padding(.bottom, 6)
             }
-            HStack(spacing: 12) {
-                muteButton(state)
-                if let volume = audio.volume { VolumeSlider(audio: audio, volume: volume, isMuted: isMuted) }
-            }
-        }
-        .padding(14)
-        .frame(maxHeight: .infinity)
-        .card()
-    }
-
-    @ViewBuilder
-    private func status(_ state: AudioState) -> some View {
-        if state.isMuted == true {
-            Text(L10n.tr("음소거됨")).foregroundStyle(.tint)
-        } else if state.isMuted == nil {
-            Text(L10n.tr("음소거 미지원")).foregroundStyle(Theme.secondary)
         }
     }
 
-    private func muteButton(_ state: AudioState) -> some View {
-        let isMuted = state.isMuted == true
+    private var muteButton: some View {
         let label = state.isMuted == nil ? L10n.tr("음소거를 지원하지 않는 장치") : isMuted ? L10n.tr("음소거 해제") : L10n.tr("음소거")
         return Button { audio.setMuted(!isMuted) } label: {
             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -86,57 +117,6 @@ struct AudioView: View {
         .disabled(state.isMuted == nil)
         .help(label)
         .accessibilityLabel(label)
-    }
-
-    // MARK: 출력 장치
-
-    private func devices(_ state: AudioState) -> some View {
-        TitledCard(L10n.tr("출력 장치"), symbol: "hifispeaker.fill") {
-            ScrollView {
-                VStack(spacing: 4) {
-                    ForEach(state.devices) { AudioDeviceRow(audio: audio, device: $0, isCurrent: $0.id == state.current) }
-                }
-            }
-            .scrollIndicators(.automatic)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(L10n.tr("출력 장치"))
-        }
-    }
-}
-
-private struct AudioDeviceRow: View {
-    let audio: AudioController
-    let device: AudioDevice
-    let isCurrent: Bool
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: select) {
-            HStack(spacing: 10) {
-                Image(systemName: device.symbol)
-                    .symbolRenderingMode(.monochrome)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
-                    .frame(width: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: device.name).font(.system(size: 13, weight: .semibold)).truncationMode(.middle)
-                    Text(verbatim: device.connection).font(.notchLabel).foregroundStyle(Theme.secondary)
-                }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                if isCurrent { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.tint) }
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 44)
-            .background(isCurrent ? Theme.selected : isHovering ? Theme.surface : .clear, in: .rect(cornerRadius: 10, style: .continuous))
-            .contentShape(.rect(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(device.name), \(device.connection)")
-        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, select)
     }
 
     private func select() {
