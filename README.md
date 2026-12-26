@@ -15,7 +15,7 @@ The tab bar on the left side of the notch shows up to 10 modules and puts the re
 | Module | Features |
 |---|---|
 | Home | Summary cards for Media, Timer, Calendar, Tasks, System, Usage, and Life. Click a card title to open its tab. |
-| Media | Spotify and Apple Music controls with artwork, synced lyrics, shuffle, repeat, and the player's own volume. The closed notch shows the cover, title, and a small equalizer while music plays. |
+| Media | Spotify and Apple Music controls with artwork, synced lyrics, shuffle, repeat, and the player's own volume. The closed notch shows the cover and the lyric line being sung, or the title and a small equalizer when there are no synced lyrics. |
 | Files | Drag-and-drop shelf with drag-out and sharing, recent screenshots, folder tidying with preview and undo, PDF merge/split/extract/rotate, image conversion and resizing, Vision OCR, ZIP, and video/audio/GIF conversion. |
 | Clipboard | Searchable clipboard history, pinning, snippets, retention rules, app exclusions, color swatches with HEX/RGB/HSL/SwiftUI copy, QR codes for links, and formatting removal. |
 | Timer | Countdown timer, Pomodoro mode, finish alerts, focus sounds (noise, rain, or your own file), and focus-time logging to Usage. |

@@ -45,7 +45,7 @@ protocol FileDropModule: NotchModule {
     func receive(_ urls: [URL])
 }
 
-/// 노치 한쪽에 들어가는 짧은 정보. 글자는 8자 안팎까지만 보인다.
+/// 노치 한쪽에 들어가는 짧은 정보. 글자는 `maxWidth`를 넘으면 말줄임으로 자른다.
 struct CompactContent: Equatable {
     var symbol: String
     var text: String
@@ -55,6 +55,8 @@ struct CompactContent: Equatable {
     var image: CGImage?
     /// 글자 뒤에 움직이는 이퀄라이저 막대를 그린다.
     var isPlaying = false
+    /// 메뉴 막대를 가리므로 이보다 넓히지 않는다. 기본값에는 글자가 8자 안팎까지 들어간다.
+    var maxWidth: CGFloat = 110
 }
 
 enum NotchLayout {

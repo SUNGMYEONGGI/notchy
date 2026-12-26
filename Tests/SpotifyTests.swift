@@ -253,7 +253,7 @@ struct SpotifyTests {
     }
 
     @Test func moduleAsksOnlyWhenOpenedAndStopsCompletely() async throws {
-        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults())
+        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults(), fetchLyrics: { _ in .unavailable })
         defer { module.stop() }
         #expect(spotify.asked.isEmpty)
         module.start()
@@ -306,7 +306,7 @@ struct SpotifyTests {
     }
 
     @Test func homeCardNeverAsksForPermission() async throws {
-        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults())
+        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults(), fetchLyrics: { _ in .unavailable })
         module.willShowHomeCard()
         try await waitUntil { module.player.status == playing }
         #expect(spotify.asked == [false])

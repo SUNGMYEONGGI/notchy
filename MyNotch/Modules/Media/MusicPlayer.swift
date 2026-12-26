@@ -324,6 +324,9 @@ final class MusicPlayer: NSObject {
     /// `askUser`는 사용자가 직접 한 동작일 때만 `true`로 한다.
     func refresh(askUser: Bool) { request(askUser: askUser) }
 
+    /// 재생 위치를 맞추려고 주기적으로 읽는다. 음악 앱이 잠깐 답하지 못해도 보던 곡을 지우지 않는다.
+    func reread() { request(askUser: false, keepsTrackOnTimeout: true) }
+
     func playPause() { request(askUser: true, .command("PlPs")) }
     func next() { request(askUser: true, .command("Next")) }
     func previous() { request(askUser: true, .command("Prev")) }
@@ -390,7 +393,7 @@ final class MusicPlayer: NSObject {
         return try await ArtworkDownload.decodeAsync(data)
     }
 
-    private func request(askUser: Bool, _ action: Action? = nil) {
+    private func request(askUser: Bool, _ action: Action? = nil, keepsTrackOnTimeout: Bool = false) {
         latestRequest += 1
         let request = latestRequest
         let running = (preferred.map { [$0] } ?? MusicApp.allCases).compactMap { app in transport.processID(app).map { (app, $0) } }
@@ -419,6 +422,7 @@ final class MusicPlayer: NSObject {
             let result = Self.choose(found, current: current)
             Task { @MainActor in
                 guard request == self.latestRequest else { return }
+                if keepsTrackOnTimeout, result.status == .failed(code: errAETimeout) { return }
                 if self.app != result.app {
                     self.app = result.app
                     self.requestedVolume = nil
