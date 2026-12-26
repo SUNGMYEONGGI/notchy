@@ -1171,7 +1171,6 @@
 "컨텍스트 %@ · %@\n네트워크를 쓰지 않도록 이 Mac의 Docker만 봅니다" = "Context %@ · %@\nOnly local Docker is checked to avoid network access.";
 "컴파일된 PDF 열기" = "Open compiled PDF";
 "켜면 음악 화면이나 홈 카드를 볼 때 공식 Spotify 이미지 서버에서 지금 곡의 커버를 내려받습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다." = "When enabled, fetches cover art for the current track from official Spotify image servers while viewing Media or its home card. Covers stay in memory only and aren't saved to disk. Shows a vinyl record when off or unavailable.";
-"켜면 음악 화면을 볼 때 lrclib.net에서 현재 곡의 동기화 가사(LRC)를 내려받습니다. 가사는 메모리에만 잠시 두고, ~/Library/Application Support/MyNotch/lyrics 폴더의 .lrc 파일도 우선 읽습니다." = "When enabled, fetches synced LRC lyrics from lrclib.net while viewing Media. Lyrics stay in memory only, and local .lrc files in ~/Library/Application Support/MyNotch/lyrics take priority.";
 "Spotify 열기" = "Open Spotify";
 "가사" = "Lyrics";
 "가사 구간으로 이동" = "Jump to lyric line";

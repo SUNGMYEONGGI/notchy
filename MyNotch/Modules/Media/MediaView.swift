@@ -991,11 +991,19 @@ struct MediaSettings: View {
             }
             Section {
                 Toggle(L10n.tr("실시간 가사 표시"), isOn: $lyrics.isEnabled)
+                Toggle(L10n.tr("접힌 노치에 가사 표시", en: "Show lyrics in the closed notch"), isOn: $lyrics.showsInCompact)
+                    .disabled(!lyrics.isEnabled)
             } footer: {
-                Text(L10n.tr("켜면 음악 화면을 볼 때 lrclib.net에서 현재 곡의 동기화 가사(LRC)를 내려받습니다. 가사는 메모리에만 잠시 두고, ~/Library/Application Support/MyNotch/lyrics 폴더의 .lrc 파일도 우선 읽습니다."))
+                Text(L10n.tr(
+                    "켜면 음악 화면을 볼 때 lrclib.net에 곡 제목, 가수, 앨범, 길이를 보내 동기화 가사(LRC)를 내려받습니다. 접힌 노치에 표시하면 화면을 열지 않아도 곡이 바뀔 때마다 한 번 받고, 동기화 가사가 없으면 제목을 보여 줍니다. 가사는 메모리에만 잠시 두고, ~/Library/Application Support/MyNotch/lyrics 폴더의 .lrc 파일을 먼저 읽습니다.",
+                    en: "When on, viewing Media sends the track title, artist, album, and length to lrclib.net to fetch synced (LRC) lyrics. When shown in the closed notch, lyrics are fetched once each time the track changes, even if Media isn't open, and the title is shown if there are no synced lyrics. Lyrics stay in memory only, and .lrc files in ~/Library/Application Support/MyNotch/lyrics take priority."))
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        // 켠 것이 다음 곡을 기다리지 않고 접힌 노치에 바로 보이게 한다.
+        .onChange(of: [artwork.isEnabled, artwork.showsInCompact, lyrics.isEnabled, lyrics.showsInCompact]) {
+            player.refresh(askUser: false)
+        }
     }
 }

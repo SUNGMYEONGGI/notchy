@@ -201,4 +201,137 @@ struct LyricsTests {
         await task.value
         #expect(cancelStore.lyrics(for: target) == nil)
     }
+
+    // MARK: 접힌 노치
+
+    private func track(lines: [LyricLine], count: @escaping @Sendable () -> Void = {}) -> (FakeSpotify, MediaModule) {
+        let spotify = FakeSpotify()
+        let module = MediaModule(
+            transport: spotify.transport, defaults: MemoryDefaults(),
+            fetchLyrics: { _ in count(); return lines.isEmpty ? .unavailable : .synced(lines) },
+            fetchArtwork: { _ in FakeImageServer.image(side: 8) })
+        return (spotify, module)
+    }
+
+    @Test func closedNotchFollowsTheLineBeingSung() async throws {
+        let fetched = Mutex(0)
+        // 가짜 플레이어의 재생 위치는 10초다.
+        let (spotify, module) = track(lines: [
+            LyricLine(id: 0, time: 9, text: "첫 줄"), LyricLine(id: 1, time: 11, text: "둘째 줄"), LyricLine(id: 2, time: 150, text: "셋째 줄"),
+        ]) { fetched.withLock { $0 += 1 } }
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.compact?.text == "첫 줄" && module.compact?.image != nil }
+        #expect(module.compact?.isPlaying == false, "가사가 있으면 이퀄라이저 자리까지 글자에 씀")
+        #expect(module.compact?.maxWidth == 260)
+        try await waitUntil { module.compact?.text == "둘째 줄" }
+
+        // 음악 앱에서 앞뒤로 옮기면 따라간다. 첫 줄보다 앞이면 제목으로 돌아간다.
+        for (position, text) in [(160.0, "셋째 줄"), (1, "곡")] {
+            spotify.state.withLock { $0.numbers["pPos"] = position }
+            module.willShowHomeCard()
+            try await waitUntil { module.compact?.text == text }
+        }
+        #expect(module.compact?.isPlaying == true)
+        #expect(fetched.withLock { $0 } == 1)
+
+        spotify.state.withLock { $0.numbers["pPos"] = 160 }
+        module.willShowHomeCard()
+        try await waitUntil { module.compact?.text == "셋째 줄" }
+        module.lyrics.showsInCompact = false
+        #expect(module.compact?.text == "곡")
+        module.lyrics.showsInCompact = true
+        module.willShowHomeCard()
+        try await waitUntil { module.compact?.text == "셋째 줄" }
+
+        // 다음 곡에는 이전 곡의 가사가 남지 않고, 멈추면 아무것도 보이지 않는다.
+        spotify.state.withLock { $0.playerState = "kPSp" }
+        module.willShowHomeCard()
+        try await waitUntil { module.compact == nil }
+        #expect(module.lyrics.compactLine == nil)
+    }
+
+    @Test func nextTrackWithoutLyricsShowsItsTitle() async throws {
+        let spotify = FakeSpotify()
+        let module = MediaModule(
+            transport: spotify.transport, defaults: MemoryDefaults(),
+            fetchLyrics: { $0.title == "곡" ? .synced([LyricLine(id: 0, time: 0, text: "가사")]) : .plain(["시간 없는 가사"]) },
+            fetchArtwork: { _ in throw URLError(.unknown) })
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.compact?.text == "가사" }
+        spotify.state.withLock { $0.texts["pnam"] = "다음 곡" }
+        module.willShowHomeCard()
+        try await waitUntil { module.compact?.text == "다음 곡" }
+        try await waitUntil { module.lyrics.lyrics(for: LyricsQuery(title: "다음 곡", artist: "가수", album: "앨범", duration: 200)) != nil }
+        #expect(module.compact?.text == "다음 곡")
+    }
+
+    @Test func closedAndOpenViewsShareOneDownloadAndStalePositionIsReread() async throws {
+        let fetched = Mutex(0), gate = AsyncStream.makeStream(of: Void.self)
+        let store = LyricsStore(defaults: MemoryDefaults()) { _ in
+            fetched.withLock { $0 += 1 }
+            for await _ in gate.stream { break }
+            return .synced([LyricLine(id: 0, time: 0, text: "가사")])
+        }
+        defer { store.clear() }
+        let query = LyricsQuery(title: "곡", artist: "가수")
+        var details = MusicPlayer.Details()
+        details.position = 10
+        details.duration = 200
+        details.readAt = .now
+        for _ in 0..<3 { store.follow(query, details: details) {} }
+        let view = Task { await store.load(query) }
+        try await waitUntil { fetched.withLock { $0 } == 1 }
+        gate.continuation.yield()
+        await view.value
+        try await waitUntil { store.compactLine == "가사" }
+        #expect(fetched.withLock { $0 } == 1)
+
+        var rereads = 0
+        details.readAt = .now - 60
+        store.follow(query, details: details) { rereads += 1 }
+        try await waitUntil { rereads == 1 }
+
+        #expect(store.compactLine == "가사", "다시 읽지 못해도 하던 대로 따라감")
+
+        // 길이를 모르는 라디오에서는 따라갈 위치가 없다.
+        details.duration = nil
+        store.follow(query, details: details) { rereads += 1 }
+        #expect(store.compactLine == nil)
+        #expect(rereads == 1)
+    }
+
+    @Test func failedDownloadIsRetriedButMissingLyricsAreNot() async {
+        let count = Mutex(0)
+        let store = LyricsStore(defaults: MemoryDefaults()) { _ in
+            if count.withLock({ $0 += 1; return $0 }) == 1 { throw URLError(.notConnectedToInternet) }
+            return .unavailable
+        }
+        let query = LyricsQuery(title: "곡", artist: "가수")
+        for expected in [1, 2, 2] {
+            await store.load(query)
+            #expect(store.lyrics(for: query) == .unavailable)
+            #expect(count.withLock { $0 } == expected)
+        }
+    }
+
+    @Test func slowPlayerDoesNotEraseTheTrackWhileFollowing() async throws {
+        let (spotify, module) = track(lines: [LyricLine(id: 0, time: 0, text: "가사")])
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.compact?.text == "가사" }
+        spotify.state.withLock { $0.thrownError = errAETimeout }
+        let count = spotify.asked.count
+        module.player.reread()
+        try await waitUntil { spotify.asked.count > count }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(module.compact?.text == "가사")
+
+        // 앱이 꺼진 것은 바로 반영한다.
+        spotify.state.withLock { $0.pid = nil }
+        module.player.reread()
+        #expect(module.compact == nil)
+        #expect(module.lyrics.compactLine == nil)
+    }
 }

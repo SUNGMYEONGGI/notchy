@@ -264,7 +264,7 @@ struct NotchView: View {
             }
             if let level = wing.content.level { Meter(progress: level).frame(width: Wing.meterWidth) }
             if !wing.content.text.isEmpty {
-                Text(verbatim: wing.content.text).font(Font(Wing.font)).lineLimit(1)
+                Text(verbatim: wing.content.text).font(Font(Wing.font)).lineLimit(1).minimumScaleFactor(0.85)
             }
             if wing.content.isPlaying { Equalizer(color: controller.settings.accent.color(for: nil)) }
         }

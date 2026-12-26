@@ -47,7 +47,7 @@ struct SettingsView: View {
     private var detail: some View {
         switch pane {
         case .general, nil:
-            GeneralSettings(settings: settings, loginItem: loginItem).navigationTitle(L10n.tr("일반"))
+            GeneralSettings(settings: settings, loginItem: loginItem, registry: registry).navigationTitle(L10n.tr("일반"))
         case .modules:
             ModuleSettings(registry: registry).navigationTitle(L10n.tr("모듈"))
         case .appearance:
@@ -71,6 +71,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @Bindable var settings: AppSettings
     let loginItem: LoginItem
+    let registry: ModuleRegistry
 
     var body: some View {
         Form {
@@ -86,6 +87,10 @@ private struct GeneralSettings: View {
                     ForEach(ScreenChoice.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Toggle(L10n.tr("접힌 상태에 정보 표시"), isOn: $settings.showsCompact)
+                    .onChange(of: settings.showsCompact) {
+                        // 꺼 둔 동안에는 커버와 가사를 받지 않으므로 켜면 바로 다시 읽는다.
+                        registry.enabled.lazy.compactMap { $0 as? MediaModule }.first?.player.refresh(askUser: false)
+                    }
                 delay(L10n.tr("펼치기 전 대기"), $settings.openDelay)
                 delay(L10n.tr("닫기 전 대기"), $settings.closeDelay)
             } header: {

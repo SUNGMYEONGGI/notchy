@@ -211,7 +211,7 @@ struct LiveGallery {
     }
 
     @Test func settings() async throws {
-        let module = MediaModule(transport: FakeSpotify().transport, defaults: MemoryDefaults())
+        let module = MediaModule(transport: FakeSpotify().transport, defaults: MemoryDefaults(), fetchLyrics: { _ in .unavailable })
         try await render("media-settings", CGSize(width: 480, height: 520), module.settingsView)
     }
 }

@@ -32,6 +32,6 @@ struct Wing: Equatable {
         if let notice {
             return [Wing(CompactContent(symbol: notice.symbol, text: notice.text, level: notice.level), maxWidth: 170)]
         }
-        return modules.prefix(2).map { Wing($0, maxWidth: 110 + equalizerWidth($0)) }
+        return modules.prefix(2).map { Wing($0, maxWidth: $0.maxWidth + equalizerWidth($0)) }
     }
 }

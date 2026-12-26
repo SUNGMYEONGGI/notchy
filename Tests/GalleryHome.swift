@@ -14,7 +14,7 @@ struct HomeGallery {
             $0.numbers = ["pDur": 253_000, "pPos": 97, "pVol": 60]
             setUp(&$0)
         }
-        return MediaModule(transport: spotify.transport, defaults: MemoryDefaults())
+        return MediaModule(transport: spotify.transport, defaults: MemoryDefaults(), fetchLyrics: { _ in .unavailable })
     }
 
     private func system(_ battery: BatteryState?) -> SystemModule {
