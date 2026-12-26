@@ -1,30 +1,30 @@
-# ADR-007: JSON 저장 유지와 SQLite 전환 기준
+# ADR-007: Keep JSON Storage, and When to Switch to SQLite
 
-- 상태: 채택
-- 날짜: 2026-12-26
-- 관련 항목: 이슈 #24, [ADR-004](ADR-004-modules-storage.md)
+- Status: Accepted
+- Date: 2026-12-26
+- Related items: issue #24, [ADR-004](ADR-004-modules-storage.md)
 
-## 결정
+## Decision
 
-`JSONStore`를 유지한다. 항목이 10,000개여도 저장 한 번이 한 프레임(16ms) 안에 끝난다.
+Keep `JSONStore`. Even with 10,000 items, one save finishes within a single frame (16ms).
 
-`StoreScaleTests`로 클립보드 항목을 저장하고 읽은 시간이다. Apple silicon Mac의 Debug 빌드에서 한 번씩 쟀다.
+These are the times `StoreScaleTests` took to save and read clipboard items, measured once each with a Debug build on an Apple silicon Mac.
 
-| 항목 수 | 파일 크기 | 저장 | 읽기 |
+| Items | File Size | Save | Read |
 |---|---|---|---|
 | 500 | 0.3MB | 1.0ms | 1.0ms |
 | 2,000 | 1.3MB | 3.4ms | 3.8ms |
 | 10,000 | 6.6MB | 15.5ms | 18.3ms |
 
-클립보드는 기본 200개, 고정하지 않은 텍스트 5MB로 제한되어 있어 이 범위를 넘지 않는다.
+The clipboard is limited to 200 items by default and 5MB of unpinned text, so it does not exceed this range.
 
-## 다시 검토할 때
+## When to Reconsider
 
-- 한 파일이 20MB를 넘거나 저장 한 번이 50ms를 넘을 때
-- 전체를 읽지 않고 일부만 찾아야 하는 기능이 생길 때
+- When a file exceeds 20MB or one save takes more than 50ms
+- When a feature needs to find part of the data without reading all of it
 
-바꾸게 되면 모듈 하나씩 옮긴다. 기존 JSON을 읽어 SQLite에 한 트랜잭션으로 넣고 개수를 비교한 뒤, 원본은 이름만 바꿔 남긴다. `Backup`은 폴더를 통째로 복사하므로, 복사하기 전에 WAL을 합치는 단계를 추가해야 한다.
+If a switch happens, modules move one at a time. The existing JSON is read and inserted into SQLite in one transaction, the counts are compared, and the original is kept under a new name. `Backup` copies the whole folder, so a step that merges the WAL must be added before copying.
 
-## 배포
+## Distribution
 
-GitHub Releases용 파일은 `Scripts/package.sh`가 만든다. 유료 Developer ID가 없어 공증하지 않으므로, 내려받은 사람은 처음 열 때 시스템 설정에서 직접 허용해야 한다.
+`Scripts/package.sh` creates the files for GitHub Releases. There is no paid Developer ID, so the app is not notarized, and people who download it have to allow it themselves in System Settings the first time they open it.

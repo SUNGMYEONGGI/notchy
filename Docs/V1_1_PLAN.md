@@ -1,88 +1,88 @@
-# MyNotch v1.1 개발 계획
+# MyNotch v1.1 Development Plan
 
-> 2026-12-26 작성. [PRD](PRD.md), [개발 계획](DEVELOPMENT_PLAN.md), GitHub 이슈 #14~#25를 기준으로 한다.
+> Written 2026-12-26. Based on the [PRD](PRD.md), the [development plan](DEVELOPMENT_PLAN.md), and GitHub issues #14-#25.
 
-v1.1 이슈를 먼저 끝내고, 추천 기능 7가지를 1번부터 차례로 합친다. 작업은 아래 표의 묶음 단위로 나누고, 묶음마다 `develop`으로 PR을 하나씩 보낸다.
+The v1.1 issues are finished first, then the 7 recommended features are merged in order starting from number 1. Work is split into the packages in the tables below, and each package goes to `develop` in one PR.
 
-## 1. 기존 계획에서 남은 것
+## 1. What Was Left from the Original Plan
 
-코드로 구현하지 않은 P0, P1 항목은 없다. 남은 것은 세 종류다.
+No P0 or P1 item is left without code. Three kinds of work remain.
 
-| 종류 | 항목 | 처리 |
+| Kind | Items | Handling |
 |---|---|---|
-| 사람이 직접 확인할 것 | S0-05 로그인 실행과 권한 유지, S1-06 다중 모니터와 절전, S3-05 8시간 실행, S3-06 7일 실사용 | 이슈 #17에서 계속 |
-| 구현하지 않은 P1, P2 | CORE-06 노치 없는 화면, SYS-04 HUD, SYS-05 외부 장치, FILE-05~07, WORK-05 | 이 계획의 1단계 |
-| P3 보류 | MED-04 스펙트럼과 앱별 믹서, SYS-06 센서와 팬 | 하지 않음. MED-04의 가사는 구현됨 |
+| To check by hand | S0-05 launch at login and permission persistence, S1-06 multiple monitors and sleep, S3-05 8-hour run, S3-06 7 days of real use | Continues in issue #17 |
+| P1 and P2 items not implemented | CORE-06 screens without a notch, SYS-04 HUD, SYS-05 external devices, FILE-05 to 07, WORK-05 | Stage 1 of this plan |
+| P3 on hold | MED-04 spectrum and per-app mixer, SYS-06 sensors and fans | Not doing. Lyrics from MED-04 are implemented |
 
-## 2. 공통 규칙
+## 2. Common Rules
 
-- macOS 27 이상, Swift 6, 기본 격리는 `MainActor`. 새 패키지는 넣지 않는다.
-- 공개 API만 쓴다. 비공개 API가 필요한 부분은 만들지 않고 제약으로 적는다.
-- 네트워크를 쓰는 새 기능은 기본으로 꺼 두거나 사용자가 버튼을 눌렀을 때만 요청한다.
-- 권한은 사용자가 그 기능을 열거나 누른 순간에만 묻는다.
-- 새 문구는 `L10n.tr("한국어", en: "English")`로 쓴다. 여러 묶음이 `Localizable.strings`를 함께 고치지 않게 하려는 것이다.
-- 화면이 보이지 않을 때는 측정, 카메라, 조회를 멈춘다.
-- 원본 파일은 고치거나 지우지 않는다. 파일을 옮기는 기능은 미리보기와 되돌리기를 둔다.
-- 테스트는 `Scripts/test.sh`로 실행한다. 스위트 이름을 주면 그 스위트만 실행한다.
+- macOS 27 or later, Swift 6, default isolation is `MainActor`. No new packages.
+- Use only public APIs. Parts that need a private API are not built and are recorded as limitations.
+- New features that use the network are off by default or send a request only when the user presses a button.
+- Ask for a permission only at the moment the user opens or presses the feature.
+- Write new text as `L10n.tr("<Korean text>", en: "<English text>")`, so that several packages do not edit `Localizable.strings` at the same time.
+- Stop measuring, the camera, and lookups while the screen is not visible.
+- Never modify or delete original files. Features that move files have a preview and undo.
+- Run tests with `Scripts/test.sh`. Passing suite names runs only those suites.
 
-## 3. 공통 계약
+## 3. Shared Contracts
 
-기반 브랜치 `feature/core-v11-contracts`에서 먼저 합친다.
+Merged first from the base branch `feature/core-v11-contracts`.
 
-| 이름 | 내용 |
+| Name | Description |
 |---|---|
-| `NotchModule.handle(_ action: HotKeys.Action)` | 노치와 실행기 외의 전역 단축키를 켜진 모듈 모두에 전달. 자기 것이 아니면 무시 |
-| `HotKeys.Action` | `volumeUp`, `volumeDown`, `mute`, `microphone`, `plainText` 추가. 기본 조합은 없음 |
-| `CompactContent.level`, `Notice.level` | 0에서 1 사이의 양. 접힌 노치에 짧은 막대로 그림 |
+| `NotchModule.handle(_ action: HotKeys.Action)` | Passes global shortcuts other than the notch and launcher to every enabled module. A module ignores actions that are not its own |
+| `HotKeys.Action` | Adds `volumeUp`, `volumeDown`, `mute`, `microphone`, and `plainText`. No default key combinations |
+| `CompactContent.level`, `Notice.level` | An amount between 0 and 1. Drawn as a short bar in the collapsed notch |
 
-## 4. 1단계: v1.1 이슈
+## 4. Stage 1: v1.1 Issues
 
-| 묶음 | 이슈 | 만들 것 |
+| Package | Issues | What to Build |
 |---|---|---|
-| core | #14, #18, #20 SYS-04 | `didOpen()` 순서 수정, 노치 없는 화면의 알약 패널, 볼륨 HUD |
-| files-tools | #16, #21 FILE-05 | 남은 임시 파일 정리, 잘린 TIFF와 BMP 감지, ZIP, 영상과 GIF 변환 |
-| files-tidy | #21 FILE-06, FILE-07 | 다운로드 정리, 최근 스크린샷, 공유 시트 |
-| media | #19 | Apple Music 연동과 플레이어 선택 |
-| workspace | #22 | 앱별 단축키 목록과 북마크, 같은 Bundle ID 앱 구분 |
-| devices | #20 SYS-05, #24 네트워크 | 외장 볼륨 추출, 디스플레이 정보, 인터페이스 초기화 테스트 |
-| 기반 | #15, #24 저장소와 배포 | 시간에 흔들리는 테스트, 저장 성능 측정([ADR-007](ADR/ADR-007-storage-scale.md)), `Scripts/package.sh` |
+| core | #14, #18, #20 SYS-04 | Fix the `didOpen()` order, pill panel on screens without a notch, volume HUD |
+| files-tools | #16, #21 FILE-05 | Clean up leftover temporary files, detect truncated TIFF and BMP, ZIP, video and GIF conversion |
+| files-tidy | #21 FILE-06, FILE-07 | Downloads tidying, recent screenshots, share sheet |
+| media | #19 | Apple Music integration and player selection |
+| workspace | #22 | Per-app shortcut lists and bookmarks, telling apart apps with the same Bundle ID |
+| devices | #20 SYS-05, #24 network | External volume ejection, display information, interface reset tests |
+| base | #15, #24 storage and distribution | Tests that depend on timing, storage performance measurement ([ADR-007](ADR/ADR-007-storage-scale.md)), `Scripts/package.sh` |
 
-설계에서 정한 것:
+Design decisions:
 
-- 알약 패널은 설정에서 고른다. 노치가 있는 화면만(기본), 주 화면, 포인터가 있는 화면 중 하나다. 포인터 위치는 계속 감시하지 않고 활성 앱, Space, 화면 구성이 바뀔 때 다시 확인한다.
-- 볼륨 HUD는 이 앱과 이 앱의 단축키로 바꿀 때 보인다. 키보드의 볼륨 키는 macOS HUD를 그대로 쓴다. 밝기는 공개 API가 없어 뺀다.
-- 음악 플레이어는 프로토콜 대신 값 두 개짜리 열거형으로 구분한다. 두 앱의 Apple Events 구조가 거의 같아 코드와 단위만 다르다. 브라우저 탭 제어는 사용자가 브라우저의 개발자 설정을 바꿔야 해서 뺀다.
-- ZIP은 `ditto`로 처리하고 항상 새 폴더에 푼다. 영상은 `AVFoundation`, GIF는 `ImageIO`로 만들어 `ffmpeg` 없이 동작하게 한다.
-- 다운로드 정리는 옮길 목록을 먼저 보여 주고, 사용자가 실행하면 같은 폴더 안의 분류 폴더로 옮긴다. 지우는 동작은 없다.
+- The pill panel is chosen in Settings: only the screen with a notch (default), the main screen, or the screen with the pointer. The pointer position is not watched constantly; it is checked again when the active app, Space, or screen configuration changes.
+- The volume HUD appears when the volume changes in this app or with this app's shortcuts. The keyboard volume keys keep the macOS HUD. Brightness is left out because there is no public API.
+- Music players are told apart with a two-value enum instead of a protocol. The two apps have nearly the same Apple Events structure, so only codes and units differ. Browser tab control is left out because the user would have to change the browser's developer settings.
+- ZIP is handled with `ditto` and always extracts into a new folder. Video uses `AVFoundation` and GIF uses `ImageIO`, so both work without `ffmpeg`.
+- Downloads tidying first shows the list of files to move. When the user runs it, files move into category folders inside the same folder. Nothing is ever deleted.
 
-## 5. 2단계: 추천 기능 7가지
+## 5. Stage 2: 7 Recommended Features
 
-| 순서 | 기능 | 위치 | 방법 |
+| Order | Feature | Location | Approach |
 |---|---|---|---|
-| 1 | 미러와 마이크 음소거 | 새 모듈 `mirror` | 탭이 보일 때만 `AVCaptureSession` 실행. 마이크는 CoreAudio 기본 입력 장치의 음소거를 쓰고, 지원하지 않으면 입력 볼륨을 0으로 낮췄다가 되돌림 |
-| 2 | 접힌 노치의 앨범 커버와 이퀄라이저, 셔플, 반복, 앱 볼륨 | 음악 | `CompactContent`에 그림과 재생 표시 추가. 나머지는 Apple Events 속성 |
-| 3 | Bluetooth 배터리와 연결 | 시스템 | 배터리는 `system_profiler`의 JSON, 연결은 `IOBluetooth` |
-| 4 | 실행기 계산기, 단위, 환율, 시간대 | 작업 공간 | 직접 만든 수식 해석기. 단위는 정의된 값을 `Decimal`로 계산. 환율만 네트워크를 쓰고 기본은 꺼짐 |
-| 5 | 색상 미리보기, QR, 서식 지우기 | 클립보드 | `CIQRCodeGenerator`, 전역 단축키 `plainText` |
-| 6 | arXiv 등록과 작업 완료 알림 | 연구, 개발 | arXiv 공개 API. 알림은 앱 데이터 폴더의 `inbox`에 놓은 JSON 파일과 프로세스 종료 감지 |
-| 7 | 집중 소리 | 타이머 | `AVAudioEngine`으로 소음과 빗소리를 직접 만들고, 카페 소리 등은 사용자의 파일을 반복 재생 |
+| 1 | Mirror and microphone mute | New `mirror` module | Runs `AVCaptureSession` only while the tab is visible. The microphone uses the mute of the CoreAudio default input device; if that is not supported, the input volume is lowered to 0 and restored later |
+| 2 | Album cover and equalizer in the collapsed notch, shuffle, repeat, app volume | Media | Adds an image and a playing indicator to `CompactContent`. The rest are Apple Events properties |
+| 3 | Bluetooth battery and connections | System | Battery levels from `system_profiler` JSON, connections with `IOBluetooth` |
+| 4 | Launcher calculator, units, currency, time zones | Workspace | A custom expression parser. Units are calculated from defined values with `Decimal`. Only currency uses the network, and it is off by default |
+| 5 | Color preview, QR, removing formatting | Clipboard | `CIQRCodeGenerator`, global shortcut `plainText` |
+| 6 | Adding from arXiv and job completion notices | Research, Developer | The public arXiv API. Notices come from JSON files placed in the `inbox` in the app data folder and from process exit detection |
+| 7 | Focus sounds | Timer | Generates noise and rain sounds directly with `AVAudioEngine`; cafe sounds and others loop the user's own files |
 
-완료 기준:
+Completion criteria:
 
-1. 탭을 닫으면 카메라가 꺼진다. 이 앱이 끈 마이크는 앱을 끝낼 때 되돌린다.
-2. 재생 중에만 이퀄라이저가 움직이고, "동작 줄이기"를 켜면 멈춘다.
-3. 배터리 값이 없는 기기는 비워 두고 추측하지 않는다. 권한이 없어도 나머지 시스템 화면은 동작한다.
-4. `150*1.1`, `32000 KRW to USD`, `2pm PST in KST`에 답하고 Enter로 복사한다. 0으로 나누거나 끝나지 않은 식에서 앱이 멈추지 않는다.
-5. 클립보드 기록에 없는 내용은 저장하지 않는다. 서식 지우기는 글자가 없는 클립보드를 건드리지 않는다.
-6. arXiv 요청은 사용자가 등록을 누를 때만 보낸다. 알림 파일의 내용은 명령으로 실행하지 않고, 크기와 개수를 제한한다.
-7. 집중 시간에만 재생하고 휴식, 일시정지, 종료에서 멈춘다.
+1. Closing the tab turns the camera off. A microphone muted by this app is restored when the app quits.
+2. The equalizer moves only during playback and stops when Reduce Motion is on.
+3. Devices without a battery level are left blank, never guessed. The rest of the System screen works without the permission.
+4. The launcher answers `150*1.1`, `32000 KRW to USD`, and `2pm PST in KST`, and Enter copies the answer. Dividing by 0 or an unfinished expression does not stop the app.
+5. Nothing is stored that is not in the clipboard history. Removing formatting leaves a clipboard without text untouched.
+6. arXiv requests are sent only when the user presses Add. The contents of notice files are never run as commands, and their size and number are limited.
+7. Sounds play only during focus time and stop during breaks, on pause, and at the end.
 
-## 6. 합치는 순서와 확인
+## 6. Merge Order and Checks
 
-1. 기반, core, files-tools, files-tidy, media, workspace, devices 순서로 합친다. media, workspace, devices에는 2번, 4번, 3번 기능이 별도 커밋으로 들어간다.
-2. mirror, clipboard, research-jobs, ambient를 합친다.
-3. 합칠 때마다 빌드하고 전체 테스트를 실행한다.
-4. 화면은 `TEST_RUNNER_MYNOTCH_GALLERY`로 저장한 PNG를 직접 본다.
-5. Release를 설치해 서명과 실행을 확인하고 `develop`을 `main`으로 합친다.
+1. Merge base, core, files-tools, files-tidy, media, workspace, and devices in that order. Features 2, 4, and 3 go into media, workspace, and devices as separate commits.
+2. Merge mirror, clipboard, research-jobs, and ambient.
+3. Build and run all tests after every merge.
+4. Look directly at the screen PNGs saved with `TEST_RUNNER_MYNOTCH_GALLERY`.
+5. Install the Release build, check the signature and that it runs, then merge `develop` into `main`.
 
-실제 카메라, 마이크, Bluetooth 연결, 외장 볼륨 추출, 외부 모니터는 자동 테스트로 확인할 수 없다. 이슈 #17의 수동 확인 목록에 추가한다.
+Automated tests cannot check the real camera, microphone, Bluetooth connections, external volume ejection, or external monitors. These are added to the manual checklist in issue #17.

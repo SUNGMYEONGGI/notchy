@@ -1,40 +1,40 @@
-# ADR-005: 펼친 노치의 화면 구성
+# ADR-005: Layout of the Expanded Notch
 
-- 상태: 채택, 사용자 확인 전
-- 날짜: 2026-12-25
-- 관련 항목: CORE-01, CORE-07, 디자인 개편 요청
+- Status: Accepted, not yet confirmed by the user
+- Date: 2026-12-25
+- Related items: CORE-01, CORE-07, redesign request
 
-## 결정
+## Decision
 
-탭과 고정 버튼을 노치 양옆에 두고, 노치 아래 전체를 모듈 화면으로 쓴다.
+Place the tabs and the pin button on either side of the notch, and use the whole area below the notch for the module.
 
-- 바탕은 노치와 이어지는 검은색에서 아래로 갈수록 밝아진다. 카드는 얇은 테두리와 옅은 면으로만 구분한다.
-- 한 화면에서 가장 큰 요소는 하나로 정한다. 남은 시간, 앨범 그림, 오늘 날짜가 여기에 해당한다.
-- 색은 모듈마다 하나씩 정하고 진행 상태, 링, 주요 버튼에만 쓴다. 설정에서 한 가지 색으로 바꿀 수 있다.
-- 색, 글자, 버튼 모양은 `UI/Theme.swift`에서만 정한다.
-- 모듈 화면은 최소 608x212이며 패널 크기 설정에 따라 함께 커진다.
+- The background starts as black continuous with the notch and gets lighter toward the bottom. Cards are separated only by a thin border and a faint fill.
+- Each screen has exactly one largest element, such as the remaining time, the album art, or today's date.
+- Each module has one color, used only for progress, rings, and primary buttons. Settings can switch everything to a single color.
+- Colors, type, and button styles are defined only in `UI/Theme.swift`.
+- A module's area is at least 608x212 and grows with the panel size setting.
 
-## 참고한 범위
+## What Was Used as Reference
 
-사용자 요청으로 공개 페이지 [notchy.dev](https://notchy.dev/)의 데모를 REA로 캡처해 배치, 비율, 정보 위계만 분석했다. PRD의 비목표에 따라 소스, 이미지, 아이콘, 문구, 브랜드는 가져오지 않았고 화면은 SwiftUI와 SF Symbols로 새로 만들었다.
+At the user's request, the demo on the public page [notchy.dev](https://notchy.dev/) was captured with REA, and only its layout, proportions, and information hierarchy were analyzed. In line with the PRD's non-goals, no source, images, icons, text, or branding were taken, and the screens were built from scratch with SwiftUI and SF Symbols.
 
-| 관찰한 점 | 적용 |
+| Observation | How It Was Applied |
 |---|---|
-| 탭과 버튼이 노치 양옆에 있음 | 같은 배치. 모듈이 10개라 이름은 자리가 있을 때만 탭에 표시 |
-| 내용이 카드로 패널을 가득 채움 | 모듈마다 카드 1~3개로 구성 |
-| 회색이 바탕이고 색은 상태에만 있음 | 모듈 색을 상태와 주요 버튼에만 사용 |
-| 첫 화면에 여러 기능을 모은 홈이 있음 | 사용자가 2026-12-25에 추가를 결정함. 홈 탭에 모듈 요약 카드를 최대 5개 표시 |
+| Tabs and buttons sit on either side of the notch | Same placement. With 10 modules, names appear on tabs only when there is room |
+| Content fills the panel as cards | Each module uses 1 to 3 cards |
+| Gray is the base, and color appears only on status | Module colors are used only for status and primary buttons |
+| The first screen is a home that gathers several features | The user decided to add this on 2026-12-25. The Home tab shows up to 5 module summary cards |
 
-## 홈 탭
+## Home Tab
 
-카드 내용은 각 모듈이 `homeCard`로 그리고, 홈은 켜진 모듈의 순서대로 배치만 한다. 모듈끼리 서로 참조하지 않는 원칙은 그대로다. 모듈을 끄면 카드도 사라진다.
+Each module draws its own card with `homeCard`, and Home only lays them out in the order of the enabled modules. The rule that modules do not reference each other still holds. Turning a module off removes its card.
 
-홈이 열릴 때는 `willShowHomeCard()`로 내용만 새로 읽는다. 여러 권한 창이 한꺼번에 뜨지 않도록 여기서는 권한을 묻지 않고, 해당 탭을 열었을 때 묻는다.
+When Home opens, it only refreshes the content with `willShowHomeCard()`. To avoid several permission prompts at once, it does not ask for permissions here; they are requested when the matching tab opens.
 
-## 앨범 커버
+## Album Cover
 
-기본값은 앱이 직접 그린 그림이다. PRD가 외부 전송을 기본으로 끄도록 정했기 때문이다. 설정에서 켜면 Spotify 이미지 서버에서 커버만 내려받는다.
+The default is artwork drawn by the app, because the PRD requires external transmission to be off by default. When turned on in Settings, only covers are downloaded from Spotify's image servers.
 
-## 확인 방법
+## How to Check
 
-`Tests/Gallery*.swift`가 실제 노치 화면을 화면 밖에서 그려 PNG로 저장한다. 슬라이더처럼 AppKit이 그리는 일부 컨트롤은 실제와 다르게 보일 수 있어 실행한 앱에서 다시 확인해야 한다.
+`Tests/Gallery*.swift` draws the actual notch screens offscreen and saves them as PNGs. Some controls drawn by AppKit, such as sliders, may look different from the real thing, so check them again in the running app.
