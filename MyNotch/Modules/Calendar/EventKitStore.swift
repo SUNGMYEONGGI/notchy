@@ -162,6 +162,7 @@ final class PlanChanges {
 enum PrivacyPane: String {
     case calendars = "Privacy_Calendars"
     case reminders = "Privacy_Reminders"
+    case camera = "Privacy_Camera"
 
     var url: URL { URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(rawValue)")! }
 }

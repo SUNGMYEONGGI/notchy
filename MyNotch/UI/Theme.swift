@@ -11,6 +11,7 @@ enum Theme {
         case "timer": Color(red: 1.00, green: 0.50, blue: 0.36)
         case "notes": Color(red: 1.00, green: 0.83, blue: 0.38)
         case "calendar": Color(red: 1.00, green: 0.44, blue: 0.47)
+        case "mirror": Color(red: 0.78, green: 0.85, blue: 0.98)
         case "tasks": Color(red: 0.36, green: 0.84, blue: 0.82)
         case "system": Color(red: 0.62, green: 0.86, blue: 0.40)
         case "audio": Color(red: 0.74, green: 0.60, blue: 1.00)
