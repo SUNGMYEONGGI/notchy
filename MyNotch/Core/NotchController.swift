@@ -5,7 +5,7 @@ import SwiftUI
 @Observable
 final class NotchController: NSResponder {
     private(set) var state = NotchState.idle
-    /// 노치가 있는 화면이 없으면 `nil`.
+    /// 설정에서 고른 화면이 없으면 `nil`.
     private(set) var geometry: NotchGeometry?
     private(set) var wings: [Wing] = []
     /// 노치를 그릴 영역. 애니메이션 중에는 실제 창이 이보다 클 수 있다.
@@ -15,7 +15,7 @@ final class NotchController: NSResponder {
     /// 메뉴에서 직접 숨긴 상태. 앱을 다시 실행하면 보인다.
     var isHidden = false { didSet { update(animated: false) } }
 
-    /// 노치가 없는 화면, 직접 숨긴 상태, 숨기기로 한 전체화면에서는 `false`.
+    /// 표시할 화면이 없을 때, 직접 숨긴 상태, 숨기기로 한 전체화면에서는 `false`.
     var isVisible: Bool { frame != .zero }
 
     let registry: ModuleRegistry
@@ -26,13 +26,15 @@ final class NotchController: NSResponder {
     @ObservationIgnored var context: ContextSwitcher?
 
     @ObservationIgnored let panel = NotchPanel()
-    @ObservationIgnored var findGeometry: () -> NotchGeometry? = { .current() }
+    @ObservationIgnored lazy var findGeometry: () -> NotchGeometry? = { [unowned self] in .current(settings.screenChoice, near: anchor) }
     @ObservationIgnored var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
     @ObservationIgnored var isMouseDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
     @ObservationIgnored var windowsOnScreen: () -> [(layer: Int, bounds: CGRect)] = { NotchGeometry.windowsOnScreen() }
     @ObservationIgnored var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     @ObservationIgnored private var isRunning = false
+    /// 지금 `geometry`를 고른 기준. 설정이 바뀌면 화면을 다시 고른다.
+    @ObservationIgnored private var shownChoice: ScreenChoice?
     /// hover로 펼치거나 keyLost 닫기 전의 대기.
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
     /// hover 상태에서 mouseExited 누락에 대비해 포인터 위치를 감시하는 작업.
@@ -81,6 +83,7 @@ final class NotchController: NSResponder {
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(screenChanged), name: NSWorkspace.didWakeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(appActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
 
         observeInputs()
         screenChanged()
@@ -98,17 +101,34 @@ final class NotchController: NSResponder {
     }
 
     @objc private func screenChanged() {
+        shownChoice = settings.screenChoice
         geometry = findGeometry()
         update(animated: false)
     }
 
+    /// 화면을 고를 때 포인터 대신 쓰는 위치. 펼친 동안에는 보던 화면을 떠나지 않는다.
+    var anchor: CGPoint {
+        guard state.isExpanded, let geometry else { return pointerLocation() }
+        return CGPoint(x: geometry.idleFrame.midX, y: geometry.idleFrame.midY)
+    }
+
+    /// 포인터는 감시하지 않고 다른 변화가 있을 때만 다시 본다. 노치가 있는 화면은 화면 구성이 바뀔 때만 달라진다.
+    private func followScreen() {
+        if settings.screenChoice == .notch { update(animated: false) } else { screenChanged() }
+    }
+
+    @objc private func appActivated() {
+        // 다른 화면을 눌러 앱을 바꿨을 때 펼친 패널이 닫힌 뒤에도 따라가도록, 잠시 뒤의 확인까지 함께 쓴다.
+        if settings.screenChoice == .pointer { spaceChanged() }
+    }
+
     @objc private func spaceChanged() {
-        update(animated: false)
+        followScreen()
         // 전환 애니메이션 중에는 창 목록에 이전 Space가 남아 있을 수 있어 끝난 뒤 다시 확인한다.
         spaceTask?.cancel()
         spaceTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            if !Task.isCancelled { self?.update(animated: false) }
+            if !Task.isCancelled { self?.followScreen() }
         }
     }
 
@@ -241,7 +261,7 @@ final class NotchController: NSResponder {
         hoverTask?.cancel()
         guard state != .pinned else { return panel.makeKey() }
         if !state.showsModule { context?.apply(to: registry) }
-        send(.click)
+        expandByClick()
     }
 
     func toggle() {
@@ -251,13 +271,19 @@ final class NotchController: NSResponder {
     /// 단축키로 정한 탭을 바로 연다. 사용자가 고른 탭은 다음에 펼칠 때 돌아온다.
     func open(_ id: String) {
         guard registry.isEnabled(id) else { return click() }
-        let wasOpen = state.showsModule
         let changes = registry.selected?.id != id
         registry.override(id)
         context?.reset()
-        if wasOpen, changes { registry.selected?.didOpen() }
         hoverTask?.cancel()
-        if state == .pinned { panel.makeKey() } else { send(.click) }
+        guard state == .pinned else { return expandByClick(opens: changes) }
+        if changes { registry.selected?.didOpen() }
+        panel.makeKey()
+    }
+
+    /// 단축키나 메뉴로 열 때는 포인터가 다른 화면에 있을 수 있다.
+    private func expandByClick(opens: Bool = false) {
+        if !state.isExpanded, settings.screenChoice != .notch { screenChanged() }
+        send(.click, opens: opens)
     }
 
     func dismiss() {
@@ -316,15 +342,17 @@ final class NotchController: NSResponder {
 
     // MARK: 상태 반영
 
-    private func send(_ event: NotchEvent) {
+    /// `opens`는 이미 펼친 채로 탭까지 바뀌어, 상태와 상관없이 모듈이 새로 열리는 경우다.
+    private func send(_ event: NotchEvent, opens: Bool = false) {
         let previous = state
         let next = previous.next(event)
         guard next != previous else { return }
         state = next
         if next == .hovering { startHoverWatch() } else { stopHoverWatch() }
         panel.acceptsKey = next == .pinned || next == .dropping(from: .pinned)
-        update(animated: true)
-        // 숨겨야 하는 상황이면 상태가 idle로 돌아갔다. 보이지 않는 모듈을 열면 권한 창만 뜬다.
+        // 드래그가 취소돼 원래 보던 화면으로 돌아온 것은 새로 연 것이 아니다.
+        update(animated: true, opens: next.showsModule && (opens || !previous.showsModule) && event != .dragCancelled)
+        // 숨겨야 하는 상황이면 상태가 idle로 돌아갔다.
         guard isVisible else { return }
         if next == .pinned {
             panel.makeKey()
@@ -333,20 +361,19 @@ final class NotchController: NSResponder {
             panel.orderOut(nil)
             panel.orderFrontRegardless()
         }
-        // 드래그가 취소돼 원래 보던 화면으로 돌아온 것은 새로 연 것이 아니다.
-        if next.showsModule, !previous.showsModule, event != .dragCancelled { registry.selected?.didOpen() }
     }
 
     /// 표시 내용이나 설정이 바뀌면 한 번 불리고, 그때마다 다시 등록한다.
     private func observeInputs() {
         withObservationTracking {
             _ = currentWings
-            _ = (settings.hidesFromCapture, settings.hidesInFullScreen, settings.panelSize)
+            _ = (settings.hidesFromCapture, settings.hidesInFullScreen, settings.panelSize, settings.screenChoice)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.isRunning else { return }
                 self.observeInputs()
-                self.update(animated: true)
+                // 다른 화면으로 옮길 때는 두 화면을 가로지르는 애니메이션을 하지 않는다.
+                if self.settings.screenChoice != self.shownChoice { self.screenChanged() } else { self.update(animated: true) }
             }
         }
     }
@@ -360,7 +387,7 @@ final class NotchController: NSResponder {
         geometry?.collapsedFrame(left: wings.first?.width ?? 0, right: wings.dropFirst().first?.width ?? 0)
     }
 
-    private func update(animated: Bool) {
+    private func update(animated: Bool, opens: Bool = false) {
         guard isRunning else { return }
         panel.sharingType = settings.hidesFromCapture ? .none : .readOnly
         let newWings = currentWings
@@ -369,6 +396,8 @@ final class NotchController: NSResponder {
         guard let geometry, let collapsedFrame, !isHidden,
               !(settings.hidesInFullScreen && geometry.isFullScreen(windows: windowsOnScreen())) else { return hide() }
 
+        // 창을 키우는 순간 화면이 그려지므로 그 전에 알린다. 숨겼을 때 열면 권한 창만 뜨므로 위에서 돌아간 뒤에 부른다.
+        if opens { registry.selected?.didOpen() }
         let target = state.isExpanded ? geometry.expandedFrame(settings.panelSize) : collapsedFrame
         if !state.isExpanded {
             // 알림이 포인터 밑으로 넓어진 것은 hover가 아니다. 포인터가 나갔다 와야 펼친다.

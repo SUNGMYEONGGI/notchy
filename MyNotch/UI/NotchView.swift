@@ -4,6 +4,7 @@ struct NotchView: View {
     let controller: NotchController
 
     private var state: NotchState { controller.state }
+    private var isPill: Bool { controller.geometry?.isPill == true }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -25,12 +26,13 @@ struct NotchView: View {
         // 도형만 움직이고 내용은 제자리에 둔다.
         .animation(controller.animation) {
             let shape = NotchShape(
-                frame: controller.frame, radius: state.isExpanded ? 32 : 9, ear: state.isExpanded ? NotchLayout.ear : 0,
-                window: controller.windowFrame)
+                frame: controller.frame, radius: state.isExpanded ? 32 : isPill ? controller.frame.height / 2 : 9,
+                ear: state.isExpanded && !isPill ? NotchLayout.ear : 0, isPill: isPill, window: controller.windowFrame)
             $0.clipShape(shape).overlay {
-                // 어두운 화면 위에서도 아래쪽 경계가 보이게 한다.
-                shape.stroke(LinearGradient(colors: [.clear, .clear, .white.opacity(0.22)], startPoint: .top, endPoint: .bottom))
-                    .opacity(state.isExpanded ? 1 : 0)
+                // 어두운 화면 위에서도 아래쪽 경계가 보이게 한다. 떠 있는 알약은 둘레 전체가 보여야 한다.
+                let top = Color.white.opacity(isPill ? 0.22 : 0)
+                shape.stroke(LinearGradient(colors: [top, top, .white.opacity(0.22)], startPoint: .top, endPoint: .bottom))
+                    .opacity(state.isExpanded || isPill ? 1 : 0)
                     .allowsHitTesting(false)
             }
         }
@@ -66,7 +68,7 @@ struct NotchView: View {
         } else {
             HStack(spacing: 0) {
                 if let left = controller.wings.first { wing(left) }
-                Color.clear.frame(width: controller.geometry?.idleFrame.width).allowsHitTesting(false)
+                if !isPill { Color.clear.frame(width: controller.geometry?.idleFrame.width).allowsHitTesting(false) }
                 if let right = controller.wings.dropFirst().first { wing(right) }
             }
         }
@@ -89,7 +91,7 @@ struct NotchView: View {
     private var header: some View {
         HStack(spacing: 0) {
             tabs.frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: (controller.geometry?.idleFrame.width ?? 0) + 16).allowsHitTesting(false)
+            Color.clear.frame(width: (isPill ? 0 : controller.geometry?.idleFrame.width ?? 0) + 16).allowsHitTesting(false)
             HStack(spacing: 8) {
                 headline.frame(maxWidth: .infinity, alignment: .leading)
                 pinButton
@@ -282,6 +284,8 @@ private nonisolated struct NotchShape: Shape {
     var radius: CGFloat
     /// 위쪽 양끝에서 바깥으로 휘어 화면 가장자리에 붙는 폭.
     var ear: CGFloat
+    /// 화면 위쪽에 붙지 않고 네 모서리가 모두 둥근 모양.
+    let isPill: Bool
     let window: CGRect
 
     var animatableData: AnimatablePair<CGRect.AnimatableData, AnimatablePair<CGFloat, CGFloat>> {
@@ -291,6 +295,7 @@ private nonisolated struct NotchShape: Shape {
 
     func path(in _: CGRect) -> Path {
         let rect = CGRect(x: frame.minX - window.minX, y: window.maxY - frame.maxY, width: frame.width, height: frame.height)
+        if isPill { return Path(roundedRect: rect, cornerRadius: min(radius, rect.height / 2, rect.width / 2)) }
         let left = rect.minX + ear, right = rect.maxX - ear
         return Path { path in
             path.move(to: CGPoint(x: rect.minX, y: rect.minY))

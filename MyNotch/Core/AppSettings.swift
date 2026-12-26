@@ -23,6 +23,21 @@ enum PanelSize: String, CaseIterable {
     }
 }
 
+/// 노치를 표시할 화면. 고른 화면에 노치가 없으면 알약으로 보인다.
+enum ScreenChoice: String, CaseIterable {
+    /// 노치가 있는 화면이 없으면 표시하지 않는다.
+    case notch
+    case main, pointer
+
+    var title: String {
+        switch self {
+        case .notch: L10n.tr("노치가 있는 화면", en: "Screen with a notch")
+        case .main: L10n.tr("주 화면", en: "Main screen")
+        case .pointer: L10n.tr("포인터가 있는 화면", en: "Screen with the pointer")
+        }
+    }
+}
+
 enum AccentChoice: String, CaseIterable {
     case module, system, blue, purple, pink, red, orange, yellow, green, white
 
@@ -92,6 +107,7 @@ final class AppSettings {
     var closeDelay: Double { didSet { defaults.set(closeDelay, forKey: "closeDelay") } }
     var hidesInFullScreen: Bool { didSet { defaults.set(hidesInFullScreen, forKey: "hidesInFullScreen") } }
     var hidesFromCapture: Bool { didSet { defaults.set(hidesFromCapture, forKey: "hidesFromCapture") } }
+    var screenChoice: ScreenChoice { didSet { defaults.set(screenChoice.rawValue, forKey: "screenChoice") } }
     var panelSize: PanelSize { didSet { defaults.set(panelSize.rawValue, forKey: "panelSize") } }
     var accent: AccentChoice { didSet { defaults.set(accent.rawValue, forKey: "accent") } }
     var animationSpeed: AnimationSpeed { didSet { defaults.set(animationSpeed.rawValue, forKey: "animationSpeed") } }
@@ -120,6 +136,7 @@ final class AppSettings {
         closeDelay = delay("closeDelay", 0.2)
         hidesInFullScreen = bool("hidesInFullScreen", false)
         hidesFromCapture = bool("hidesFromCapture", false)
+        screenChoice = choice("screenChoice", .notch)
         panelSize = choice("panelSize", .standard)
         accent = choice("accent", .module)
         animationSpeed = choice("animationSpeed", .normal)

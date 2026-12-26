@@ -26,6 +26,7 @@ private struct AppMenu: View {
             if let notch = delegate.notch {
                 if notch.geometry == nil {
                     Text(L10n.tr("노치가 있는 화면을 찾지 못했습니다"))
+                    Text(L10n.tr("설정… > 일반에서 다른 화면을 고를 수 있습니다", en: "Choose another screen in Settings… > General"))
                 }
                 // 마우스 없이도 열 수 있는 길이다. 열린 뒤에는 ⌘숫자와 Esc를 쓴다.
                 Button(L10n.tr("노치 펼치기")) { notch.click() }.disabled(!notch.isVisible)

@@ -435,6 +435,7 @@ private struct LauncherSearchField: View {
     @Bindable var module: WorkspaceModule
     let prompt: String
     @FocusState private var isFocused: Bool
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
         HStack(spacing: 6) {
@@ -455,16 +456,9 @@ private struct LauncherSearchField: View {
             }
         }
         .notchField()
-        .onAppear { focusIfRequested() }
-        .onChange(of: module.wantsFocus) { focusIfRequested() }
-    }
-
-    private func focusIfRequested() {
-        // 패널이 display: true로 펼쳐질 때 onAppear가 didOpen()보다 먼저 불린다.
-        // 다음 턴에 소비해야 didOpen()이 포커스 요청을 보고 검색어를 비우지 않는다.
-        guard module.wantsFocus else { return }
-        Task { @MainActor in
-            if module.takeFocusRequest() { isFocused = true }
+        // 패널이 키보드 포커스를 받기 전에 정한 포커스는 무시된다. 처음 나타날 때는 아직 받기 전이다.
+        .onChange(of: module.wantsFocus && activeState == .key, initial: true) { _, isReady in
+            if isReady, module.takeFocusRequest() { isFocused = true }
         }
     }
 }
