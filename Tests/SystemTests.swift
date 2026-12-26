@@ -134,7 +134,7 @@ struct BatteryTests {
         let power = FakePower(BatteryState(level: 15, power: .charging))
         let module = SystemModule(
             notices: notices, defaults: suite.defaults, power: power.source,
-            readResources: { ResourceSnapshot(time: 0) }, assertions: FakeAssertions().assertions)
+            readResources: { ResourceSnapshot(time: 0) }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
         #expect(power.handler == nil)
         module.start()
         #expect(module.compact == nil)
@@ -200,6 +200,54 @@ struct ResourceTests {
         #expect(rates.received == 50)
         #expect(rates.sent == 10)
         #expect(rates.cpu == nil)
+    }
+
+    /// 32비트 넘침은 늘어난 만큼 세고, 인터페이스 초기화는 0으로 센다.
+    @Test func wrapAndResetAreToldApart() {
+        func rate(_ old: Traffic, _ new: Traffic) -> ResourceRates {
+            ResourceRates(from: ResourceSnapshot(time: 0, traffic: ["en0": old]), to: ResourceSnapshot(time: 1, traffic: ["en0": new]))
+        }
+        let limit = UInt64(UInt32.max) + 1
+        // 넘친 값과 이전 값의 차이가 2GB보다 작을 때만 넘침이다.
+        #expect(ResourceRates.delta(limit - 1, 0) == 1)
+        #expect(ResourceRates.delta(limit / 2 + 1, 0) == Double(limit / 2 - 1))
+        #expect(ResourceRates.delta(limit / 2, 0) == 0)
+        // 32비트를 넘는 카운터는 4GB에서 돌아가지 않으므로 줄면 초기화다.
+        #expect(ResourceRates.delta(limit, 0) == 0)
+        #expect(ResourceRates.delta(limit - 1, limit + 1) == 2)
+
+        // 3GB를 받은 뒤 초기화되면 차이만 봐서는 넘침과 같지만, 보낸 양도 함께 줄어든다.
+        let reset = rate(Traffic(received: 3_000_000_000, sent: 40_000_000), Traffic(received: 2000, sent: 1000))
+        #expect(reset.received == 0)
+        #expect(reset.sent == 0)
+        // 받은 양만 넘친 경우.
+        let wrapped = rate(Traffic(received: limit - 100, sent: 40_000_000), Traffic(received: 400, sent: 40_000_010))
+        #expect(wrapped.received == 500)
+        #expect(wrapped.sent == 10)
+    }
+
+    /// 사라졌다 다시 나타난 인터페이스는 새로 생긴 것처럼 다음 측정부터 센다.
+    @Test func returningInterfaceStartsFromItsNewBaseline() async throws {
+        let samples: [[String: Traffic]] = [
+            ["en5": Traffic(received: 3_000_000_000, sent: 1_000_000)], [:],
+            ["en5": Traffic(received: 5000, sent: 500)], ["en5": Traffic(received: 5700, sent: 530)],
+        ]
+        var reads = 0
+        var seen: [ResourceRates] = []
+        var monitor: ResourceMonitor!
+        monitor = ResourceMonitor(
+            defaults: MemoryDefaults(),
+            read: {
+                defer { reads += 1 }
+                return ResourceSnapshot(time: Double(reads), traffic: samples[min(reads, 3)])
+            },
+            sleep: { _ in
+                if reads > 1 { seen.append(monitor.rates) }
+                if reads == samples.count { throw CancellationError() }
+            })
+        await monitor.run()
+        #expect(seen.map(\.received) == [0, 0, 700])
+        #expect(seen.map(\.sent) == [0, 0, 30])
     }
 
     @Test func countsOnlyPhysicalInterfaces() {
@@ -425,7 +473,7 @@ struct KeepAwakeTests {
         func module() -> SystemModule {
             SystemModule(
                 notices: NoticeCenter(), defaults: suite.defaults, power: FakePower(nil).source,
-                readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions)
+                readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions, bluetooth: FakeBluetooth().system)
         }
         let first = module()
         first.start()
@@ -449,7 +497,7 @@ struct KeepAwakeTests {
         let module = SystemModule(
             notices: NoticeCenter(), defaults: suite.defaults,
             power: FakePower(BatteryState(level: 5, power: .onBattery)).source,
-            readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions)
+            readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions, bluetooth: FakeBluetooth().system)
         module.start()
         #expect(module.compact == nil)
         module.keepAwake.turnOn(for: nil)
