@@ -10,16 +10,16 @@ struct CalendarHomeCard: View {
     var body: some View {
         Group {
             switch module.access {
-            case nil: line("일정 확인 중")
+            case nil: line(L10n.tr("일정 확인 중"))
             case .granted:
                 if module.calendars.allSatisfy({ module.hiddenCalendars.contains($0.id) }) {
-                    line("표시할 캘린더가 없습니다")
+                    line(L10n.tr("표시할 캘린더가 없습니다"))
                 } else {
                     // 홈이 보이는 동안에만 1분마다 다시 그린다.
                     TimelineView(.everyMinute) { _ in agenda(now: module.clock()) }
                 }
-            case .notDetermined: line("캘린더 연결 전", "일정 탭에서 연결해 주세요")
-            default: line("캘린더 권한이 없습니다", "일정 탭에서 확인해 주세요")
+            case .notDetermined: line(L10n.tr("캘린더 연결 전"), L10n.tr("일정 탭에서 연결해 주세요"))
+            default: line(L10n.tr("캘린더 권한이 없습니다"), L10n.tr("일정 탭에서 확인해 주세요"))
             }
         }
         .lineLimit(1)
@@ -46,7 +46,7 @@ struct CalendarHomeCard: View {
                     if let main {
                         head(main, now: now)
                     } else {
-                        line("오늘 남은 일정이 없습니다", others.isEmpty ? "앞으로 \(CalendarModule.visibleDays - 1)일도 비어 있습니다" : nil)
+                        line(L10n.tr("오늘 남은 일정이 없습니다"), others.isEmpty ? L10n.tr("앞으로 %lld일도 비어 있습니다", CalendarModule.visibleDays - 1) : nil)
                     }
                 }
                 .frame(height: main == nil && !others.isEmpty ? 24 : Self.headHeight, alignment: .topLeading)
@@ -68,19 +68,19 @@ struct CalendarHomeCard: View {
                         if let problem = module.problem {
                             Text(verbatim: problem).foregroundStyle(.orange)
                         } else if isCurrent {
-                            Text(verbatim: "\(CalendarModule.span(event.end.timeIntervalSince(now))) 남음").foregroundStyle(.tint)
+                            Text(verbatim: L10n.tr("%@ 남음", CalendarModule.span(event.end.timeIntervalSince(now)))).foregroundStyle(.tint)
                         } else {
-                            Text(verbatim: "\(module.timeText(event.start)) · \(CalendarModule.span(event.start.timeIntervalSince(now))) 후").foregroundStyle(.tint)
+                            Text(verbatim: L10n.tr("%@ · %@ 후", module.timeText(event.start), CalendarModule.span(event.start.timeIntervalSince(now)))).foregroundStyle(.tint)
                         }
                     }
                     .font(.notchLabel.monospacedDigit())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if event.meetingURL != nil {
-                    Button("참여") { module.join(event) }
+                    Button(L10n.tr("참여")) { module.join(event) }
                         .buttonStyle(PillButtonStyle(prominent: true))
                         .fixedSize()
-                        .accessibilityLabel("\(event.title) 회의 참여")
+                        .accessibilityLabel(L10n.tr("%@ 회의 참여", event.title))
                 }
             }
             if isCurrent {
@@ -103,8 +103,14 @@ struct CalendarHomeCard: View {
 
     private func time(_ event: CalendarEvent, now: Date) -> String {
         let calendar = module.calendar()
-        let time = event.isAllDay ? "종일" : event.start <= now ? "진행 중" : module.timeText(event.start)
+        let time = event.isAllDay ? L10n.tr("종일") : event.start <= now ? L10n.tr("진행 중") : module.timeText(event.start)
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: event.start)).day ?? 0
-        return days <= 0 ? time : days == 1 ? "내일 \(time)" : "\(calendar.component(.day, from: event.start))일 \(time)"
+        if days <= 0 { return time }
+        if days == 1 { return L10n.tr("내일 %@", time) }
+        if L10n.isEnglish {
+            let day = event.start.formatted(Date.FormatStyle(locale: L10n.locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day())
+            return "\(day) \(time)"
+        }
+        return L10n.tr("%lld일 %@", calendar.component(.day, from: event.start), time)
     }
 }

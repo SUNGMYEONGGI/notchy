@@ -8,10 +8,12 @@ nonisolated let galleryFolder = ProcessInfo.processInfo.environment["MYNOTCH_GAL
 /// 모듈 하나를 실제 노치 화면에 넣어 저장한다. `modules`의 첫 모듈이 선택된다. 화면 밖에서 그린다.
 func snapshot(
     _ name: String, _ modules: [any NotchModule], notices: NoticeCenter = NoticeCenter(),
-    size: PanelSize = .standard, drop: Bool = false, wait: Duration = .milliseconds(300)
+    size: PanelSize = .standard, drop: Bool = false, wait: Duration = .milliseconds(300),
+    folder: URL? = galleryFolder, language: AppLanguage? = nil
 ) async throws {
-    let folder = try #require(galleryFolder)
+    let folder = try #require(folder)
     let settings = AppSettings(defaults: MemoryDefaults())
+    if let language { settings.language = language }
     settings.panelSize = size
     // 탭이 실제 개수만큼 보이도록 빈 모듈로 채운다.
     let symbols = ["home": "house.fill", "media": "music.note", "shelf": "tray", "clipboard": "doc.on.clipboard", "timer": "timer", "notes": "note.text",
@@ -77,7 +79,7 @@ private class GalleryTab: NotchModule {
 }
 
 private final class GalleryShelf: GalleryTab, FileDropModule {
-    override var title: String { "파일 보관함" }
+    override var title: String { L10n.tr("파일 보관함") }
     init() { super.init(id: "shelf", symbol: "tray") }
     func receive(_ urls: [URL]) {}
 }

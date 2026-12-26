@@ -3,7 +3,7 @@ import SwiftUI
 /// 켜진 모듈의 요약 카드를 한 화면에 모은다. 내용은 각 모듈이 그리고 여기서는 배치만 한다.
 final class HomeModule: NotchModule {
     let id = "home"
-    let title = "홈"
+    var title: String { L10n.tr("홈") }
     let symbol = "house.fill"
     var expandedView: AnyView { AnyView(HomeView()) }
     func start() {}
@@ -32,8 +32,8 @@ private struct HomeView: View {
         let columns = HomeModule.columns(notch.registry.enabled)
         if columns.isEmpty {
             ModuleMessage(
-                symbol: "house.fill", title: "홈에 보여 줄 모듈이 없습니다",
-                detail: "설정 > 모듈에서 음악, 타이머, 일정, 할 일, 시스템, 사용 기록, 생활 중 하나를 켜 주세요")
+                symbol: "house.fill", title: L10n.tr("홈에 보여 줄 모듈이 없습니다"),
+                detail: L10n.tr("설정 > 모듈에서 음악, 타이머, 일정, 할 일, 시스템, 사용 기록, 생활 중 하나를 켜 주세요"))
         } else {
             HStack(spacing: 10) {
                 ForEach(columns, id: \.first!.id) { column in
@@ -64,7 +64,7 @@ private struct HomeView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(module.title) 열기")
+            .accessibilityLabel(L10n.tr("%@ 열기", module.title))
             module.homeCard
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()

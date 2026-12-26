@@ -15,8 +15,8 @@ nonisolated struct OpenTarget: Codable, Hashable, Identifiable, Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .missing(let name): "\(name)을(를) 찾지 못했습니다"
-            case .notAllowed(let name): "\(name)은(는) 열 수 없는 주소입니다"
+            case .missing(let name): L10n.tr("%@을(를) 찾지 못했습니다", name)
+            case .notAllowed(let name): L10n.tr("%@은(는) 열 수 없는 주소입니다", name)
             }
         }
     }

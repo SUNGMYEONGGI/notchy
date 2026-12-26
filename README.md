@@ -1,157 +1,157 @@
+<p align="center">
+  <img src="site/icon.png" width="72" height="72" alt="MyNotch app icon">
+</p>
+
 # MyNotch
 
-A personal native macOS utility that expands the MacBook notch into a unified hub for music, files, clipboard history, timers, notes, calendar events, tasks, system stats, workspaces, developer and research tools, usage tracking, daily habits, and safe automation.
+A personal macOS app built with SwiftUI and AppKit. It expands the MacBook notch into 16 local modules for music, files, clipboard history, timers, notes, calendar, tasks, system stats, workspaces, developer and research tools, usage logs, habits, and automation.
 
-Repository: `notchy` · App name: `MyNotch` (working title)
-
-Showcase page: https://sungmyeonggi.github.io/notchy/
+Repository: `notchy` · App name: `MyNotch` (working title) · Showcase: https://sungmyeonggi.github.io/notchy/
 
 ## What's Included
 
-Switch between 16 modules from the tab bar on the left side of the notch (the first 10 appear directly in the bar and the rest in the `…` menu). Each module can be toggled off or reordered in Settings.
+The tab bar on the left side of the notch shows up to 10 modules and puts the rest in the `…` menu. You can reorder or disable modules in Settings. Both English and Korean UI languages are supported (`Settings > General > Language`: Match System, English, Korean).
 
 | Module | Features |
 |---|---|
-| Home | Unified summary of music, timer, calendar, tasks, system stats, usage, and life metrics; click any header to jump to its tab |
-| Media | Spotify track metadata and progress bar, previous/play/pause/next controls, optional album artwork |
-| Files | Drag-and-drop file shelf with drag-out support, PDF merge/split/extract/rotate, image conversion, resizing, and OCR |
-| Clipboard | Searchable clipboard history with pinning, snippets, retention period, and excluded apps |
-| Timer | Countdown timer, Pomodoro mode, completion notifications, and automatic focus-time logging to Usage |
-| Notes | Auto-saving notes with search, pinning, and export |
-| Calendar | Today's events, in-progress event highlight, meeting link launcher, and system notifications |
-| Tasks | Checklist, D-day countdowns, optional Apple Reminders view, and completion logging to Usage |
-| System | Battery, CPU, memory, network throughput, and Keep Awake toggle |
-| Sound | Volume, mute, and audio output device picker |
-| Workspace | Launch app/folder/file/URL profiles, searchable launcher (supports Hangul initial-consonant `chosung` and substring matching), optional window layout save/restore |
-| Developer | Read-only Git status, local port list with termination confirmation, terminal/SSH shortcuts, and local Docker status |
-| Research | Research projects (time-zone and AoE deadlines, links, notes), papers (PDF bookmarks, BibTeX/Zotero CSL JSON import), local LaTeX builds and log parsing |
-| Usage | Active app usage time with idle detection, focus time and completed task rollups, daily/weekly reports, CSV export |
-| Life | Habit check-ins and weekly completion rate, manual spending/monthly budget/subscription due reminders, EMOM/AMRAP/interval workout timer |
-| Automation | Rule engine for schedule, app-switch, folder-change, and device events; registered scripts, kill switch, cooldown, dry-run, confirmation gate, auto-pause, and redacted run logs |
+| Home | Summary cards for Media, Timer, Calendar, Tasks, System, Usage, and Life. Click a card title to open its tab. |
+| Media | Spotify track metadata, progress bar, playback controls, and optional album artwork. |
+| Files | Drag-and-drop shelf with drag-out support, PDF merge/split/extract/rotate, image conversion, resizing, and Vision OCR. |
+| Clipboard | Searchable clipboard history, pinning, snippets, retention rules, and app exclusions. |
+| Timer | Countdown timer, Pomodoro mode, finish alerts, and focus-time logging to Usage. |
+| Notes | Auto-saving notes with search, pinning, and export. |
+| Calendar | Today's events, in-progress highlight, meeting links, and system notifications. |
+| Tasks | Checklist, D-day countdowns, optional Apple Reminders sync, and completion logging to Usage. |
+| System | Battery, CPU, memory, network throughput, and Keep Awake. |
+| Sound | Volume, mute, and output device picker. |
+| Workspace | App/folder/file/URL profiles, quick launcher (substring and Hangul `chosung` search), and optional window layout restore. |
+| Developer | Read-only Git status, local port viewer with kill confirmation, terminal/SSH shortcuts, and local Docker status. |
+| Research | Projects with time-zone and AoE deadlines, PDF bookmarks, BibTeX/Zotero CSL JSON import, local LaTeX builds, and log parsing. |
+| Usage | Active app time, idle detection, focus and completed-task totals, daily/weekly reports, and CSV export. |
+| Life | Habit check-ins and weekly completion rates, spending log, monthly budget, subscription reminders, and EMOM/AMRAP/interval timer. |
+| Automation | Schedule, app-switch, folder-change, and device-event rules with a kill switch, cooldowns, dry-run, confirmation gate, auto-pause, and redacted logs. |
 
 ## Getting Started
 
-Build and launch the Debug app with:
+Build and run the Debug app:
 
 ```bash
 xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build build
 open build/Build/Products/Debug/MyNotch.app
 ```
 
-Requirements: macOS 27 or later, Xcode 27, MacBook with a notch.
+Requirements: macOS 27 or later, Xcode 27, and a MacBook with a notch.
 
 ### Install
 
-For daily use, install a Release build into `/Applications` using the install script:
+Install the Release build into `/Applications`:
 
 ```bash
 Scripts/install.sh
 open /Applications/MyNotch.app
 ```
 
-- When updating, quit the app from the menu bar before running the script again.
-- Overwriting an existing app bundle in place can leave stale files and break code signing, so the script replaces the bundle cleanly and verifies its signature.
+Quit the running app from the menu bar before updating. `Scripts/install.sh` removes the old bundle, copies the new build, and checks the signature with `codesign --verify --strict`.
 
 ## Usage
 
-Hover over the notch to expand it, or click an empty area to pin it open.
+Hover over the notch to open the panel, or click an empty area to pin it.
 
 | Action | Behavior |
 |---|---|
-| Hover over the notch | Expands the panel; closes when the pointer leaves |
-| Click empty space or pin button | Pins the panel open and accepts keyboard focus |
-| Drag files onto the notch | Adds references to the Files shelf while leaving originals untouched |
-| ⌘1–⌘9, ⌘0 | Switch among the first 10 tabs while pinned |
-| Right-click a tab | Pin or unpin that tab as the default opening tab |
-| Global hotkeys | Register expand/collapse and launcher shortcuts under Settings > Shortcuts |
+| Hover over the notch | Opens the panel and closes it when the pointer leaves |
+| Click empty space or pin button | Pins the panel open and takes keyboard focus |
+| Drag files onto the notch | Adds file bookmarks to Files; originals stay in place |
+| ⌘1 to ⌘9, ⌘0 | Switches among the first 10 tabs while pinned |
+| Right-click a tab | Pins or unpins that tab as the default opening tab |
+| Global shortcuts | Registers expand/collapse and launcher hotkeys under Settings > Shortcuts |
 | Esc or click outside | Closes a pinned panel |
-| Menu bar icon | Expand/hide notch, pause per-app tab switching, Launch at Login, Settings, Quit |
+| Menu bar icon | Opens or hides the notch, pauses per-app switching, toggles Launch at Login, opens Settings, or quits |
 
-### Per-App Tabs, Hotkeys, and Backup
+### App Tabs, Shortcuts, and Backup
 
-- **Per-App Tabs**: Under Settings > App Tabs, map the frontmost app's Bundle ID to a default tab or lock a single tab. The frontmost app is checked only when expanding the notch rather than continuously monitored.
-- **Hotkeys**: Uses the `Carbon` global hotkey API so only the specific key combinations you register are delivered—no keystroke monitoring and no Accessibility permission required.
-- **Backup & Restore**: Under Settings > Data, export the data folder and app preferences to a single `0700` folder and restore from it. Restores run before modules initialize on the next launch and keep existing data in a sibling pre-restore folder (`"복원 전"`).
+- **App Tabs:** Map a frontmost app's Bundle ID to a default tab or lock one tab under Settings > App Tabs. MyNotch checks the active app when you open the notch and does not poll in the background.
+- **Shortcuts:** `HotKeys` uses the Carbon global hotkey API. macOS sends only the combinations you register, so MyNotch reads no other keys and needs no Accessibility permission.
+- **Backup & Restore:** Export data and preferences to a `0700` folder under Settings > Data. Restores run on the next launch before modules start and keep existing data in a sibling folder labeled `"복원 전"`.
 
 ### Permissions
 
-Permissions are requested only the first time you use a feature that needs them. Denying a permission disables only that feature; the Home tab asks for no permissions.
+MyNotch asks for a permission when you first use a feature that needs it. Denying one leaves the other modules working, and Home asks for none.
 
-| Permission | Used By | When Requested |
+| Permission | Module | When Requested |
 |---|---|---|
-| Automation (Spotify) | Media | Opening the Media tab while Spotify is running |
-| Calendar | Calendar | Opening the Calendar tab for the first time |
-| Reminders | Tasks | Turning on Reminders integration |
-| Notifications | Timer, Calendar | Starting a timer for the first time, or opening Calendar after granting Calendar access |
+| Automation (Spotify) | Media | Opening Media while Spotify runs |
+| Calendar | Calendar | Opening Calendar for the first time |
+| Reminders | Tasks | Enabling Reminders integration |
+| Notifications | Timer, Calendar | Starting a timer, or opening Calendar after granting Calendar access |
 | Paste from Other Apps | Clipboard | Clicking Start Recording |
-| Accessibility | Workspace window layouts (optional) | Enabling window layouts on a profile and requesting access |
+| Accessibility | Workspace (optional) | Turning on window layout restore for a profile |
 
 ### Data & Privacy
 
-All data is stored locally under `~/Library/Application Support/MyNotch`.
+Data stays in `~/Library/Application Support/MyNotch`.
 
-- Files are stored with owner-only permissions (`0700` directories, `0600` files), without encryption at rest.
-- If a file cannot be opened, `JSONStore` refuses to overwrite it until it can be read again; corrupted files are preserved as `.corrupt-<timestamp>.json`.
-- Clipboard excludes apps you blocklist and content marked concealed by password managers.
-- Files shelf entries, research PDFs, and `.tex` files are stored as security bookmarks—originals are never copied, moved, or deleted.
-- Usage records only the frontmost app's Bundle ID, daily totals, and idle time; window titles, screen contents, and keystrokes are never read.
-- Network access is used only when optional album artwork fetching is enabled (off by default).
+- Folders use `0700` permissions and files use `0600` permissions. Files are not encrypted at rest.
+- `JSONStore` stops writing if an existing file cannot be read, and moves corrupt files to `.corrupt-<timestamp>.json`.
+- Clipboard skips excluded apps and items marked concealed by password managers.
+- Files shelf entries, research PDFs, and `.tex` files save bookmarks only. Originals stay untouched.
+- Usage stores each app's Bundle ID, daily totals, and idle time. It reads no window titles, screen pixels, or keystrokes.
+- Network traffic happens only when you turn on Spotify album artwork (off by default).
 
 ### Scripts and Automation Safeguards
 
-- All external executables run through `ProcessRunner` (absolute-path allowlist, no shell, sanitized environment, timeouts, and process-group termination on cancel).
-- Registered scripts must be executable files owned by the current user or system and not writable by group or others (`chmod u+x`, `chmod go-w`).
-- Automation includes a global kill switch, duplicate-run prevention, monotonic-clock cooldowns, side-effect-free dry-run testing, confirmation gates, auto-pause after 3 consecutive failures, and secret-redacted logs via `Redactor` (up to 100 entries).
-- See [ADR-006](Docs/ADR/ADR-006-automation-safety.md) (Korean) for full policy details.
+- `ProcessRunner` runs external programs from an absolute-path allowlist without a shell, using a scrubbed environment, timeouts, and process-group teardown on cancel.
+- `ScriptLibrary` accepts executable files owned by you or the system with group/other write bits cleared (`chmod u+x`, `chmod go-w`).
+- Automation provides a global kill switch, duplicate-run prevention, monotonic cooldowns, dry-run mode, confirmation prompts, auto-pause after 3 failures in a row, and `Redactor` logs (up to 100 entries).
+- Read [ADR-006](Docs/ADR/ADR-006-automation-safety.md) (Korean) for the full policy.
 
 ### Spotify Setup
 
-Open the Media tab while Spotify is running and approve the macOS Automation prompt to connect.
+Launch Spotify, open the Media tab, and approve the macOS Automation prompt.
 
-- If you denied access earlier, re-enable MyNotch under System Settings > Privacy & Security > Automation > Spotify.
-- Spotify must be launched manually; MyNotch will not launch it for you.
-- No API key or Spotify login is required.
+- If you denied the prompt, enable MyNotch under System Settings > Privacy & Security > Automation > Spotify.
+- Start Spotify yourself; MyNotch does not launch it.
+- No Spotify login or API key is required.
 
 ### Launch at Login
 
-Install the app into `/Applications`, then toggle **Launch at Login** from the menu bar icon (off by default).
+Install MyNotch in `/Applications`, then turn on **Launch at Login** from the menu bar icon (off by default).
 
-- Do not enable it from a `build` folder copy, because moving or deleting the app afterward breaks registration.
-- You can also manage it under System Settings > General > Login Items.
-- If macOS requires background approval, the menu displays a status hint.
+- Do not enable it from a `build` folder copy; moving or deleting that bundle breaks registration.
+- You can also toggle it under System Settings > General > Login Items.
+- If macOS asks for approval, the menu shows a status item pointing to System Settings.
 
 ## Known Limitations
 
-- Only Spotify is supported as a music player.
-- Screens without a physical notch are not supported yet.
-- Animated GIF conversion processes only the first frame.
-- Uncompressed TIFF and BMP files cannot be reliably checked for trailing truncation.
-- System volume and brightness HUD overlays are not replaced.
-- Screen-sharing exclusion is a system hint, so some recording tools may still capture the notch.
-- Pressing `Esc` does not dismiss a panel opened purely via hover ([ADR-001](Docs/ADR/ADR-001-notch-panel.md), Korean).
-- Research `.bib`/`.json` imports are capped at 50 MB and LaTeX log parsing reads the latest 20 MB; building requires a local `latexmk` or `tectonic` install (existing `.log` files can still be inspected without them).
-- Docker integration reads only local `unix://` socket contexts and never connects to remote hosts.
-- Automation does not retroactively fire missed schedule triggers while the app was closed, and folder watching tracks only direct children.
-- `Redactor` relies on regex patterns and cannot guarantee redaction of every secret format.
+- Music control supports Spotify only.
+- Displays without a physical notch are not supported yet.
+- Animated GIF conversion writes the first frame only.
+- Uncompressed TIFF and BMP readers do not detect truncated trailing bytes.
+- System volume and brightness HUD overlays remain unchanged.
+- Screen-sharing exclusion is a system hint; some capture apps still record the notch.
+- `Esc` does not close a hover-only panel ([ADR-001](Docs/ADR/ADR-001-notch-panel.md), Korean).
+- `.bib`/`.json` imports cap at 50 MB and LaTeX log parsing reads the latest 20 MB. Builds need `latexmk` or `tectonic` on this Mac (log viewing works without them).
+- Docker reads local `unix://` contexts only and ignores remote hosts.
+- Automation skips missed schedule triggers from while the app was closed, and folder watching monitors direct children only.
+- `Redactor` uses regular expressions and can miss unusual secret formats.
 
 ## Testing & Performance
 
-Run the test suite from a logged-in desktop session on a Mac with a notch:
+Run the test suite in a logged-in desktop session on a Mac with a notch:
 
 ```bash
 xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build test
 ```
 
-- Panel tests require a physical notch session and will not pass in other environments.
-- Tests briefly acquire keyboard focus while running.
+Panel tests need a physical notch session and take keyboard focus for a moment while running.
 
-To render module UI snapshots to PNGs for visual inspection:
+Export module UI snapshots to PNGs:
 
 ```bash
 TEST_RUNNER_MYNOTCH_GALLERY=/tmp/mynotch-gallery xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build test
 ```
 
-To measure CPU, memory, wake counts, and unexpected exits on the installed app (defaults to 10 minutes; pass `480 60` for an 8-hour soak):
+Run the soak monitor against the installed app (defaults to 10 minutes; pass `480 60` for 8 hours):
 
 ```bash
 Scripts/soak.sh 10 30
@@ -159,46 +159,42 @@ Scripts/soak.sh 10 30
 
 ## Code Signing
 
-Builds default to ad-hoc signing and compile out of the box with no extra setup.
+Builds default to ad-hoc signing and compile without extra configuration.
 
-Because ad-hoc signing changes the code hash on every rebuild, macOS may re-prompt for Spotify and other permissions. To sign consistently with your local Apple Development certificate, create `Config/Local.xcconfig`:
+Ad-hoc rebuilds change the code hash, so macOS can re-prompt for permissions. To sign with your local Apple Development certificate, add `Config/Local.xcconfig` (ignored by Git):
 
 ```text
 CODE_SIGN_IDENTITY = Apple Development
 DEVELOPMENT_TEAM = <TEAM_ID>
 ```
 
-This file is ignored by Git.
-
-- Requires no paid Apple Developer Program membership.
-- Signing with the same certificate keeps the app's designated requirement stable across rebuilds (persistence of every prompt still requires manual confirmation on OS relogin).
-- If the certificate expires and is reissued, macOS may prompt again (unverified).
+No paid Apple Developer Program membership is required. Signing with one certificate keeps the designated requirement stable across rebuilds. Reissuing an expired certificate can trigger new permission prompts (unverified).
 
 ## Branch Strategy
 
-Changes flow into `develop` via pull request, and only versions verified in daily use are merged into `main`.
+Work merges into `develop` via pull request. Versions verified in daily use merge into `main`.
 
 | Branch | Purpose |
 |---|---|
-| `main` | Releases verified in real usage; updated only via PR from `develop` |
-| `develop` | Integration branch for the next release; must always build and pass tests; no direct commits |
-| `feature/<module>-<task>` | One checklist item or small cohesive task, e.g., `feature/core-notch-spike` |
-| `fix/<module>-<task>` | Bug fixes |
+| `main` | Verified releases; merged from `develop` via PR only |
+| `develop` | Integration branch for the next release; builds and passes tests |
+| `feature/<module>-<task>` | Single checklist item or small task (e.g., `feature/core-notch-spike`) |
+| `fix/<module>-<task>` | Bug fix |
 
 1. Branch from `develop`.
-2. Verify build and tests, open a PR into `develop`, merge, and delete the branch.
-3. Check off items in the development plan only after verifying them in real use.
-4. Once a milestone is verified, open a PR from `develop` into `main`, merge, and tag (e.g., `v0.1.0`, `v0.3.0-mvp`, `v1.0.0`).
+2. Build, run tests, open a PR into `develop`, merge, and delete the branch.
+3. Check off plan items after testing them in real use.
+4. Merge `develop` into `main` via PR and tag the release (e.g., `v1.0.0`).
 
-Commit message format: `feat(core): ...`, `fix(clip): ...`, `docs: ...`
+Commit prefixes: `feat(core): ...`, `fix(clip): ...`, `docs: ...`
 
 ## Documentation
 
-Internal project documents and ADRs are currently written in Korean:
+Internal specs and ADRs are in Korean:
 
 - [PRD](Docs/PRD.md) (Korean): Product requirements
 - [Development Plan](Docs/DEVELOPMENT_PLAN.md) (Korean): Milestones and task checklist
-- [7-Day Usage Log](Docs/USAGE_LOG.md) (Korean): S3-06 daily use and long-run soak log template
+- [7-Day Usage Log](Docs/USAGE_LOG.md) (Korean): S3-06 soak and daily use log template
 - [ADR-001](Docs/ADR/ADR-001-notch-panel.md) (Korean): Custom notch panel design and constraints
 - [ADR-002](Docs/ADR/ADR-002-spotify.md) (Korean): Spotify integration approach and constraints
 - [ADR-003](Docs/ADR/ADR-003-signing-login.md) (Korean): Local code signing and Launch at Login

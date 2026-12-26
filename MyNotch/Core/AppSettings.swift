@@ -5,9 +5,9 @@ enum PanelSize: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .small: "작게"
-        case .standard: "기본"
-        case .large: "크게"
+        case .small: L10n.tr("작게")
+        case .standard: L10n.tr("기본")
+        case .large: L10n.tr("크게")
         }
     }
 
@@ -28,16 +28,16 @@ enum AccentChoice: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .module: "모듈마다 다르게"
-        case .system: "시스템 설정과 같게"
-        case .blue: "파랑"
-        case .purple: "보라"
-        case .pink: "분홍"
-        case .red: "빨강"
-        case .orange: "주황"
-        case .yellow: "노랑"
-        case .green: "초록"
-        case .white: "흰색"
+        case .module: L10n.tr("모듈마다 다르게")
+        case .system: L10n.tr("시스템 설정과 같게")
+        case .blue: L10n.tr("파랑")
+        case .purple: L10n.tr("보라")
+        case .pink: L10n.tr("분홍")
+        case .red: L10n.tr("빨강")
+        case .orange: L10n.tr("주황")
+        case .yellow: L10n.tr("노랑")
+        case .green: L10n.tr("초록")
+        case .white: L10n.tr("흰색")
         }
     }
 
@@ -62,10 +62,10 @@ enum AnimationSpeed: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .off: "끄기"
-        case .fast: "빠르게"
-        case .normal: "보통"
-        case .slow: "느리게"
+        case .off: L10n.tr("끄기")
+        case .fast: L10n.tr("빠르게")
+        case .normal: L10n.tr("보통")
+        case .slow: L10n.tr("느리게")
         }
     }
 
@@ -95,6 +95,12 @@ final class AppSettings {
     var panelSize: PanelSize { didSet { defaults.set(panelSize.rawValue, forKey: "panelSize") } }
     var accent: AccentChoice { didSet { defaults.set(accent.rawValue, forKey: "accent") } }
     var animationSpeed: AnimationSpeed { didSet { defaults.set(animationSpeed.rawValue, forKey: "animationSpeed") } }
+    var language: AppLanguage {
+        didSet {
+            defaults.set(language.rawValue, forKey: "language")
+            L10n.language = language
+        }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -117,5 +123,6 @@ final class AppSettings {
         panelSize = choice("panelSize", .standard)
         accent = choice("accent", .module)
         animationSpeed = choice("animationSpeed", .normal)
+        language = choice("language", .system)
     }
 }

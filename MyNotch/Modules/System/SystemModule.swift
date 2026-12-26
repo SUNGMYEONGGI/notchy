@@ -2,7 +2,7 @@ import SwiftUI
 
 final class SystemModule: NotchModule {
     let id = "system"
-    let title = "시스템"
+    var title: String { L10n.tr("시스템") }
     let symbol = "gauge.with.dots.needle.50percent"
     let battery: BatteryMonitor
     let resources: ResourceMonitor
@@ -22,7 +22,7 @@ final class SystemModule: NotchModule {
             return CompactContent(symbol: state.symbol, text: "\(state.level)%")
         }
         if case .on(let end) = keepAwake.state {
-            return CompactContent(symbol: "cup.and.saucer.fill", text: end.map { "\($0.clock)까지" } ?? "켜짐")
+            return CompactContent(symbol: "cup.and.saucer.fill", text: end.map { L10n.tr("%@까지", $0.clock) } ?? L10n.tr("켜짐"))
         }
         return nil
     }

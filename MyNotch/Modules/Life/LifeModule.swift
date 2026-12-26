@@ -16,10 +16,11 @@ struct ExpenseDraft: Equatable {
 final class LifeModule: NotchModule {
     enum Part: String, CaseIterable {
         case habits = "습관", spending = "지출", workout = "운동"
+        var title: String { L10n.tr(rawValue) }
     }
 
     let id = "life"
-    let title = "생활"
+    var title: String { L10n.tr("생활") }
     let symbol = "leaf.fill"
     /// 결제일 알림은 이 시각부터 보낸다. 자정에 바로 보내면 아무도 보지 못한다.
     static let noticeHour = 9
@@ -71,7 +72,7 @@ final class LifeModule: NotchModule {
         today = CalendarDay(now(), in: calendar().timeZone)
         firstWeekday = calendar().firstWeekday
         workout = WorkoutTimer(uptime: uptime, playSound: playSound) {
-            notices.post(Notice(id: "life.workout", symbol: "figure.run", text: "운동 끝", priority: .alert, duration: 10))
+            notices.post(Notice(id: "life.workout", symbol: "figure.run", text: L10n.tr("운동 끝"), priority: .alert, duration: 10))
         }
     }
 
@@ -148,9 +149,9 @@ final class LifeModule: NotchModule {
 
     /// 화면 위에 보일 문제와, 누르면 할 일.
     var problem: (text: String, button: String, action: () -> Void)? {
-        if isLocked { return ("기록 파일을 열 수 없어 저장을 멈췄습니다", "다시 시도", { self.load(); self.refresh() }) }
-        if isUnsaved { return ("저장하지 못했습니다. 앱을 끄면 변경 내용이 사라집니다", "다시 저장", { self.save() }) }
-        if wasCorrupt { return ("기록 파일이 손상되어 따로 보관하고 새로 시작했습니다", "확인", { self.wasCorrupt = false }) }
+        if isLocked { return (L10n.tr("기록 파일을 열 수 없어 저장을 멈췄습니다"), L10n.tr("다시 시도"), { self.load(); self.refresh() }) }
+        if isUnsaved { return (L10n.tr("저장하지 못했습니다. 앱을 끄면 변경 내용이 사라집니다"), L10n.tr("다시 저장"), { self.save() }) }
+        if wasCorrupt { return (L10n.tr("기록 파일이 손상되어 따로 보관하고 새로 시작했습니다"), L10n.tr("확인"), { self.wasCorrupt = false }) }
         return nil
     }
 
@@ -215,7 +216,7 @@ final class LifeModule: NotchModule {
     @discardableResult
     func commitExpense(_ draft: ExpenseDraft) -> Bool {
         guard let amount = Won.parse(draft.amount) else {
-            expenseProblem = "금액을 숫자로 적어 주세요. 예: 12,000"
+            expenseProblem = L10n.tr("금액을 숫자로 적어 주세요. 예: 12,000")
             return false
         }
         let day = draft.day ?? today, note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -341,7 +342,7 @@ final class LifeModule: NotchModule {
         }
         notices.post(Notice(
             id: "life.payment", symbol: "creditcard.fill",
-            text: due.count == 1 ? "오늘 결제 \(due[0].name)" : "오늘 결제 \(due.count)건", duration: 10))
+            text: due.count == 1 ? L10n.tr("오늘 결제 %@", due[0].name) : L10n.tr("오늘 결제 %lld건", due.count), duration: 10))
     }
 
     private func cancelNoticeTimer() {

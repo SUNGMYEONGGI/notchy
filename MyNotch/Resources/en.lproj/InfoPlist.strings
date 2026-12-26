@@ -1,0 +1,3 @@
+"NSAppleEventsUsageDescription" = "Used to display the current Spotify track and control playback.";
+"NSCalendarsFullAccessUsageDescription" = "Used to show upcoming events and meeting links in the notch.";
+"NSRemindersFullAccessUsageDescription" = "Used to show and complete Apple Reminders inside Tasks.";

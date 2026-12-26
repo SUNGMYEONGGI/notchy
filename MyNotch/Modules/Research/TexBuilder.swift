@@ -63,7 +63,7 @@ final class TexBuilder {
         let result = await background { Result { try TexReport.load(tex: file.url, output: folder) } }
         switch result {
         case .success(let report): reports[file.id] = report
-        case .failure: problems[file.id] = "로그 파일을 읽지 못했습니다"
+        case .failure: problems[file.id] = L10n.tr("로그 파일을 읽지 못했습니다")
         }
     }
 
@@ -82,7 +82,7 @@ final class TexBuilder {
             let failed = problem != nil || errors > 0
             notices.post(Notice(
                 id: "research.latex", symbol: failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
-                text: errors > 0 ? "LaTeX 오류 \(errors)개" : failed ? "LaTeX 빌드 실패" : "LaTeX 빌드 완료",
+                text: errors > 0 ? L10n.tr("LaTeX 오류 %lld개", errors) : failed ? L10n.tr("LaTeX 빌드 실패") : L10n.tr("LaTeX 빌드 완료"),
                 priority: failed ? .alert : .status))
         }
     }
@@ -97,7 +97,7 @@ final class TexBuilder {
         let name = file.url.lastPathComponent
         // latexmk는 파일 이름을 큰따옴표로 감싸 셸에 넘기므로, 그 안에서 뜻이 있는 글자를 막는다.
         guard !name.contains(where: { "\"$`\\%~".contains($0) || $0.isNewline }) else {
-            return Problem(text: "파일 이름에 \" $ ` \\ % ~ 가 있으면 빌드할 수 없습니다")
+            return Problem(text: L10n.tr("파일 이름에 \" $ ` \\ % ~ 가 있으면 빌드할 수 없습니다"))
         }
         let folder = folder(file.id)
         let log = folder.appending(path: "\(file.url.deletingPathExtension().lastPathComponent).log")
@@ -111,13 +111,14 @@ final class TexBuilder {
                 return String(decoding: try handle.read(upToCount: 4000) ?? Data(), as: UTF8.self)
             }
         }
-        guard case .success(let head) = prepared else { return Problem(text: "파일을 읽거나 결과 폴더를 만들지 못했습니다") }
+        guard case .success(let head) = prepared else { return Problem(text: L10n.tr("파일을 읽거나 결과 폴더를 만들지 못했습니다")) }
         do {
             let arguments = Self.arguments(tool: tool, file: "./\(name)", head: head, output: folder.path)
             let result = try await runner.run(tool, arguments, in: file.url.deletingLastPathComponent(), timeout: timeout)
             guard result.status != 0 else { return nil }
             let message = (result.errorText.isEmpty ? result.text : result.errorText).split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) }
-            return Problem(text: "빌드 실패: " + Redactor.redact(message.map(String.init) ?? "종료 코드 \(result.status)", limit: 200), isFromTool: true)
+            let detail = Redactor.redact(message.map(String.init) ?? L10n.tr("종료 코드 %d", result.status), limit: 200)
+            return Problem(text: L10n.tr("빌드 실패: %@", detail), isFromTool: true)
         } catch {
             return Problem(text: error.localizedDescription)
         }

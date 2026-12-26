@@ -18,11 +18,11 @@ struct MediaHomeCard: View {
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
             }
-        case .unknown: message("연결되지 않음", "음악 탭을 열어 Spotify를 연결하세요")
-        case .notRunning: message("Spotify 꺼짐", "Spotify를 열면 바로 나타납니다")
-        case .permissionDenied: message("제어 권한 꺼짐", "음악 탭에서 권한을 켜 주세요")
-        case .stopped: message("재생 중인 곡 없음", "Spotify에서 곡을 골라 주세요")
-        case .failed(let code): message("상태를 읽지 못함", "오류 코드 \(String(code))")
+        case .unknown: message(L10n.tr("연결되지 않음"), L10n.tr("음악 탭을 열어 Spotify를 연결하세요"))
+        case .notRunning: message(L10n.tr("Spotify 꺼짐"), L10n.tr("Spotify를 열면 바로 나타납니다"))
+        case .permissionDenied: message(L10n.tr("제어 권한 꺼짐"), L10n.tr("음악 탭에서 권한을 켜 주세요"))
+        case .stopped: message(L10n.tr("재생 중인 곡 없음"), L10n.tr("Spotify에서 곡을 골라 주세요"))
+        case .failed(let code): message(L10n.tr("상태를 읽지 못함"), L10n.tr("오류 코드 %@", String(code)))
         }
     }
 

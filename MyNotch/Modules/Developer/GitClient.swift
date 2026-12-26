@@ -93,7 +93,7 @@ nonisolated struct GitClient: Sendable {
     }
 
     @concurrent func status(of path: String) async throws -> RepositoryStatus {
-        guard isExistingFolder(path) else { throw DeveloperProblem("폴더를 찾지 못했습니다") }
+        guard isExistingFolder(path) else { throw DeveloperProblem(L10n.tr("폴더를 찾지 못했습니다")) }
         // 설정을 읽는 것만으로는 아무것도 실행되지 않는다.
         let keys = try await run(["config", "--list", "--show-scope", "--name-only", "-z"], in: path, overrides: [])
         let overrides = Self.overrides(configKeys: keys)
@@ -141,12 +141,12 @@ nonisolated struct GitClient: Sendable {
             Self.git, ["--no-pager", "--no-optional-locks"] + arguments, in: URL(filePath: path, directoryHint: .isDirectory),
             environment: environment)
         guard output.status == 0 else {
-            if output.errorText.contains("not a git repository") { throw DeveloperProblem("Git 저장소가 아닙니다") }
-            if output.errorText.contains("dubious ownership") { throw DeveloperProblem("다른 사용자가 소유한 저장소라 Git이 열지 않았습니다") }
-            throw DeveloperProblem(output: output, fallback: "Git 상태를 읽지 못했습니다")
+            if output.errorText.contains("not a git repository") { throw DeveloperProblem(L10n.tr("Git 저장소가 아닙니다")) }
+            if output.errorText.contains("dubious ownership") { throw DeveloperProblem(L10n.tr("다른 사용자가 소유한 저장소라 Git이 열지 않았습니다")) }
+            throw DeveloperProblem(output: output, fallback: L10n.tr("Git 상태를 읽지 못했습니다"))
         }
         // 설정이 잘리면 막지 못한 필터가 남을 수 있다.
-        guard !output.isTruncated else { throw DeveloperProblem("저장소가 너무 커서 읽지 못했습니다") }
+        guard !output.isTruncated else { throw DeveloperProblem(L10n.tr("저장소가 너무 커서 읽지 못했습니다")) }
         return output.text
     }
 }

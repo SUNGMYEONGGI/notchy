@@ -3,22 +3,22 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
 
 const MODULES = [
-  { id: "home", title: "Home", hue: "#9aa0b2", img: "home", desc: "Music, timer, calendar, tasks, system stats, usage, and life summaries in one glanceable dashboard—click any card to jump to its tab." },
-  { id: "media", title: "Media", hue: "#54e085", img: "media", desc: "View Spotify track metadata and progress, control playback, and toggle optional album artwork." },
-  { id: "files", title: "Files", hue: "#66b3ff", img: "files", desc: "Stage files with bookmarks while leaving originals untouched, then run PDF merge/split/rotate and image conversion or OCR." },
-  { id: "clipboard", title: "Clipboard", hue: "#fab35c", img: "clipboard", desc: "Searchable text history that skips concealed password-manager items and excluded apps, plus snippets and retention settings." },
-  { id: "timer", title: "Timer", hue: "#ff805c", img: "timer", desc: "Countdown and Pomodoro timers backed by monotonic-clock drift correction, automatically logged to Usage." },
-  { id: "calendar", title: "Calendar", hue: "#ff7078", img: "calendar", desc: "Today's EventKit schedule and meeting-link launcher with system alerts delivered even while the notch is hidden." },
-  { id: "tasks", title: "Tasks", hue: "#5cd6d1", img: "tasks", desc: "Local checklists, D-day countdowns, and optional Apple Reminders sync with full IME composition support." },
-  { id: "system", title: "System", hue: "#9edb66", img: "system", desc: "Battery, CPU, memory, network throughput, and Keep Awake controls in one compact panel." },
-  { id: "workspace", title: "Workspace", hue: "#8f9eff", img: "workspace", desc: "Launch app, folder, file, and URL bundles together, with optional Accessibility-based window layout restoration." },
-  { id: "launcher", title: "Launcher", hue: "#8f9eff", img: "launcher", desc: "Instant search for apps, profiles, shortcuts, and scripts using substring or Hangul initial-consonant (chosung) matching." },
-  { id: "developer", title: "Developer", hue: "#5cccf5", img: "developer", desc: "Read-only Git status, local port inspection with kill confirmation, terminal/SSH shortcuts, and local Docker socket status." },
-  { id: "research", title: "Research", hue: "#ed94e6", img: "research", desc: "Manage time-zone and AoE conference deadlines, folder/Zotero links, and BibTeX or CSL JSON paper lists." },
-  { id: "latex", title: "LaTeX", hue: "#ed94e6", img: "latex", desc: "Build into a cache with safe flags (-norc, -no-shell-escape) and parse errors, warnings, and typesetting diagnostics." },
-  { id: "usage", title: "Usage", hue: "#f59e6b", img: "usage", desc: "Track active app Bundle IDs, idle time, focus sessions, and completed tasks without capturing keystrokes, with CSV export." },
-  { id: "life", title: "Life", hue: "#ff8fb3", img: "life", desc: "Weekly habit streaks, manual spending/budget and subscription reminders, plus EMOM/AMRAP/interval workout timers." },
-  { id: "automation", title: "Automation", hue: "#e6cc75", img: "automation", desc: "Schedule, app, folder, and device-event rules protected by a kill switch, cooldowns, dry-run, confirmation gates, and auto-pause." },
+  { id: "home", title: "Home", hue: "#9aa0b2", img: "home", desc: "Summary cards for music, timer, calendar, tasks, system stats, usage, and life. Click a card title to open its tab." },
+  { id: "media", title: "Media", hue: "#54e085", img: "media", desc: "Spotify track metadata, progress bar, playback controls, and optional album artwork." },
+  { id: "files", title: "Files", hue: "#66b3ff", img: "files", desc: "Bookmark-based file shelf with PDF merge/split/rotate, image conversion, resizing, and Vision OCR." },
+  { id: "clipboard", title: "Clipboard", hue: "#fab35c", img: "clipboard", desc: "Searchable text history that skips password-manager items and excluded apps, with snippets and retention rules." },
+  { id: "timer", title: "Timer", hue: "#ff805c", img: "timer", desc: "Countdown and Pomodoro timers using monotonic-clock drift correction. Focus time logs to Usage." },
+  { id: "calendar", title: "Calendar", hue: "#ff7078", img: "calendar", desc: "Today's EventKit schedule and meeting links, with system alerts even when the notch is hidden." },
+  { id: "tasks", title: "Tasks", hue: "#5cd6d1", img: "tasks", desc: "Local checklists, D-day countdowns, and optional Apple Reminders sync with IME composition support." },
+  { id: "system", title: "System", hue: "#9edb66", img: "system", desc: "Battery, CPU, memory, network throughput, and Keep Awake controls." },
+  { id: "workspace", title: "Workspace", hue: "#8f9eff", img: "workspace", desc: "Open app, folder, file, and URL bundles together. Optional Accessibility access restores window frames." },
+  { id: "launcher", title: "Launcher", hue: "#8f9eff", img: "launcher", desc: "Search apps, profiles, shortcuts, and scripts by substring or Hangul initial consonant (chosung)." },
+  { id: "developer", title: "Developer", hue: "#5cccf5", img: "developer", desc: "Read-only Git status, local port viewer with kill confirmation, terminal/SSH shortcuts, and local Docker status." },
+  { id: "research", title: "Research", hue: "#ed94e6", img: "research", desc: "Time-zone and AoE conference deadlines, folder and Zotero links, and BibTeX or CSL JSON paper lists." },
+  { id: "latex", title: "LaTeX", hue: "#ed94e6", img: "latex", desc: "Cache builds with -norc and -no-shell-escape, plus parsed error, warning, and typesetting logs." },
+  { id: "usage", title: "Usage", hue: "#f59e6b", img: "usage", desc: "Active app Bundle IDs, idle time, focus time, and completed tasks without keystrokes. Exports to CSV." },
+  { id: "life", title: "Life", hue: "#ff8fb3", img: "life", desc: "Weekly habits, manual spending and budget logs, subscription reminders, and EMOM/AMRAP/interval timers." },
+  { id: "automation", title: "Automation", hue: "#e6cc75", img: "automation", desc: "Schedule, app, folder, and device-event rules with a kill switch, cooldowns, dry-run, confirm prompts, and auto-pause." },
 ];
 
 // ---------- theme toggle ----------
@@ -92,7 +92,7 @@ function showModule(index, { scroll = false } = {}) {
     notchImg.src = `screens/${mod.img}.webp`;
     notchImg.alt = `MyNotch ${mod.title} module screenshot`;
   }
-  if (caption) caption.innerHTML = `<b>${mod.title}</b> — ${mod.desc}`;
+  if (caption) caption.innerHTML = `<b>${mod.title}:</b> ${mod.desc}`;
   tabBar?.querySelectorAll("button").forEach((btn, i) => {
     btn.setAttribute("aria-selected", String(i === currentMod));
   });
@@ -216,7 +216,7 @@ const instCap = $("inst-caption");
 const STEP_CAPTIONS = [
   "Clone the repo and add your Apple Development team ID to Config/Local.xcconfig.",
   "Run Scripts/install.sh to build Release, verify signatures, and install into /Applications.",
-  "Turn on Launch at Login from the menu bar and grant permissions only as you use each feature.",
+  "Turn on Launch at Login from the menu bar and grant permissions as you use each feature.",
   "Hover over the notch or press your global shortcut to reveal all 16 modules.",
 ];
 if (screen && stepsEl && instCap) {

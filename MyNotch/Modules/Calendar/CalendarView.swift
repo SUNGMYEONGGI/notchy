@@ -10,7 +10,7 @@ struct CalendarView: View {
                 today.frame(width: 176).frame(maxHeight: .infinity, alignment: .top).card()
                 Group {
                     switch module.access {
-                    case nil: ModuleMessage(symbol: "calendar", title: "일정 확인 중")
+                    case nil: ModuleMessage(symbol: "calendar", title: L10n.tr("일정 확인 중"))
                     case .granted: agenda
                     case let access?: CalendarAccessMessage(module: module, access: access).padding(.horizontal, 12)
                     }
@@ -52,7 +52,7 @@ struct CalendarView: View {
                 .frame(maxWidth: .infinity)
                 .background(module.calendar().isDate(day, inSameDayAs: module.now) ? Theme.raised : .clear, in: .rect(cornerRadius: 9, style: .continuous))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(dayName(day)) 일정 \(events.count)개")
+                .accessibilityLabel(events.count == 1 ? L10n.tr("%@ 일정 1개", dayName(day)) : L10n.tr("%@ 일정 %lld개", dayName(day), events.count))
             }
         }
     }
@@ -63,11 +63,11 @@ struct CalendarView: View {
     private var agenda: some View {
         let days = module.days
         if module.calendars.isEmpty {
-            ModuleMessage(symbol: "calendar", title: "캘린더가 없습니다", detail: "캘린더 앱에 계정이나 캘린더를 추가하면 여기에 표시됩니다")
+            ModuleMessage(symbol: "calendar", title: L10n.tr("캘린더가 없습니다"), detail: L10n.tr("캘린더 앱에 계정이나 캘린더를 추가하면 여기에 표시됩니다"))
         } else if module.calendars.allSatisfy({ module.hiddenCalendars.contains($0.id) }) {
-            ModuleMessage(symbol: "eye.slash", title: "표시할 캘린더를 고르지 않았습니다", detail: "MyNotch 설정의 일정에서 캘린더를 켜 주세요")
+            ModuleMessage(symbol: "eye.slash", title: L10n.tr("표시할 캘린더를 고르지 않았습니다"), detail: L10n.tr("MyNotch 설정의 일정에서 캘린더를 켜 주세요"))
         } else if days.isEmpty {
-            ModuleMessage(symbol: "checkmark", title: "예정된 일정이 없습니다", detail: "오늘부터 \(CalendarModule.visibleDays)일 동안의 일정을 표시합니다")
+            ModuleMessage(symbol: "checkmark", title: L10n.tr("예정된 일정이 없습니다"), detail: L10n.tr("오늘부터 %lld일 동안의 일정을 표시합니다", CalendarModule.visibleDays))
         } else {
             // 펼쳐 둔 동안에만 1분마다 남은 시간과 진행 막대를 다시 그린다.
             TimelineView(.everyMinute) { _ in timeline(days, now: module.clock()) }
@@ -113,9 +113,9 @@ struct CalendarView: View {
                 if isCurrent || event.place != nil || isNext {
                     HStack(spacing: 5) {
                         if isCurrent {
-                            Text(verbatim: "\(CalendarModule.span(event.end.timeIntervalSince(now))) 남음").foregroundStyle(.tint).fixedSize()
+                            Text(verbatim: L10n.tr("%@ 남음", CalendarModule.span(event.end.timeIntervalSince(now)))).foregroundStyle(.tint).fixedSize()
                         } else if isNext, module.calendar().isDate(event.start, inSameDayAs: now) {
-                            Text(verbatim: "\(CalendarModule.span(event.start.timeIntervalSince(now))) 후").foregroundStyle(.tint).fixedSize()
+                            Text(verbatim: L10n.tr("%@ 후", CalendarModule.span(event.start.timeIntervalSince(now)))).foregroundStyle(.tint).fixedSize()
                         }
                         if let place = event.place { Text(verbatim: place).foregroundStyle(Theme.secondary) }
                     }
@@ -127,9 +127,9 @@ struct CalendarView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if event.meetingURL != nil {
-                Button { module.join(event) } label: { Label("참여", systemImage: "video.fill") }
+                Button { module.join(event) } label: { Label(L10n.tr("참여"), systemImage: "video.fill") }
                     .buttonStyle(PillButtonStyle(prominent: isJoinable))
-                    .accessibilityLabel("\(event.title) 회의 참여")
+                    .accessibilityLabel(L10n.tr("%@ 회의 참여", event.title))
             }
         }
         .lineLimit(1)
@@ -142,8 +142,8 @@ struct CalendarView: View {
     private func times(_ event: CalendarEvent) -> (start: String, end: String?) {
         let (last, endsLater) = lastDay(event)
         let until = endsLater ? "~\(last)" : nil
-        if event.isAllDay { return ("종일", until) }
-        let start = event.start < module.calendar().startOfDay(for: module.now) ? "계속" : module.timeText(event.start)
+        if event.isAllDay { return (L10n.tr("종일"), until) }
+        let start = event.start < module.calendar().startOfDay(for: module.now) ? L10n.tr("계속") : module.timeText(event.start)
         return (start, event.start == event.end ? nil : until ?? module.timeText(event.end))
     }
 
@@ -157,7 +157,7 @@ struct CalendarView: View {
 
     private func timeRange(_ event: CalendarEvent) -> String {
         let (last, endsLater) = lastDay(event)
-        if event.isAllDay { return endsLater ? "종일 ~\(last)" : "종일" }
+        if event.isAllDay { return endsLater ? L10n.tr("종일 ~%@", last) : L10n.tr("종일") }
         // 어제 이전에 시작한 일정의 시작 시각은 오늘 것으로 오해할 수 있어 뺀다.
         let start = event.start < module.calendar().startOfDay(for: module.now) ? "" : module.timeText(event.start)
         if event.start == event.end { return start }
@@ -168,15 +168,15 @@ struct CalendarView: View {
         let calendar = module.calendar()
         let date = text(day) { $0.month(.wide).day().weekday(.wide) }
         return switch calendar.dateComponents([.day], from: calendar.startOfDay(for: module.now), to: day).day {
-        case 0: "오늘 · \(date)"
-        case 1: "내일 · \(date)"
+        case 0: L10n.tr("오늘 · %@", date)
+        case 1: L10n.tr("내일 · %@", date)
         default: date
         }
     }
 
     private func text(_ date: Date, _ fields: (Date.FormatStyle) -> Date.FormatStyle) -> String {
         let calendar = module.calendar()
-        return date.formatted(fields(Date.FormatStyle(locale: Locale(identifier: "ko_KR"), calendar: calendar, timeZone: calendar.timeZone)))
+        return date.formatted(fields(Date.FormatStyle(locale: L10n.locale, calendar: calendar, timeZone: calendar.timeZone)))
     }
 }
 
@@ -216,18 +216,18 @@ struct CalendarAccessMessage: View {
     @ViewBuilder
     var button: some View {
         if access == .notDetermined {
-            Button("권한 요청") { module.requestAccess() }
+            Button(L10n.tr("권한 요청")) { module.requestAccess() }
         } else {
-            Button("캘린더 권한 설정 열기") { module.openPrivacySettings() }
+            Button(L10n.tr("캘린더 권한 설정 열기")) { module.openPrivacySettings() }
         }
     }
 
     var text: (title: String, detail: String) {
         switch access {
-        case .notDetermined: ("캘린더 권한이 필요합니다", "일정을 읽어 표시만 하고, 만들거나 바꾸지 않습니다")
-        case .writeOnly: ("일정을 읽을 권한이 없습니다", "지금은 일정 추가만 허용되어 있습니다. 전체 접근으로 바꿔 주세요")
-        case .restricted: ("캘린더 접근이 제한되어 있습니다", "이 Mac의 관리 정책이나 스크린 타임이 접근을 막고 있습니다")
-        case .denied, .granted: ("캘린더 권한이 꺼져 있습니다", "개인정보 보호 설정에서 MyNotch의 캘린더 접근을 켜 주세요")
+        case .notDetermined: (L10n.tr("캘린더 권한이 필요합니다"), L10n.tr("일정을 읽어 표시만 하고, 만들거나 바꾸지 않습니다"))
+        case .writeOnly: (L10n.tr("일정을 읽을 권한이 없습니다"), L10n.tr("지금은 일정 추가만 허용되어 있습니다. 전체 접근으로 바꿔 주세요"))
+        case .restricted: (L10n.tr("캘린더 접근이 제한되어 있습니다"), L10n.tr("이 Mac의 관리 정책이나 스크린 타임이 접근을 막고 있습니다"))
+        case .denied, .granted: (L10n.tr("캘린더 권한이 꺼져 있습니다"), L10n.tr("개인정보 보호 설정에서 MyNotch의 캘린더 접근을 켜 주세요"))
         }
     }
 }
@@ -238,25 +238,25 @@ struct CalendarSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("시작 전 알림", selection: $module.leadMinutes) {
-                    ForEach(CalendarModule.leadChoices, id: \.self) { Text("\($0)분 전").tag($0) }
+                Picker(L10n.tr("시작 전 알림"), selection: $module.leadMinutes) {
+                    ForEach(CalendarModule.leadChoices, id: \.self) { Text(L10n.tr("%lld분 전", $0)).tag($0) }
                 }
                 if module.isRunning, module.notificationsAllowed != true {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("알림을 노치에만 표시합니다")
-                        Text("시스템 알림이 허용되지 않아, 노치가 보이지 않을 때는 알림을 놓칠 수 있습니다")
+                        Text(L10n.tr("알림을 노치에만 표시합니다"))
+                        Text(L10n.tr("시스템 알림이 허용되지 않아, 노치가 보이지 않을 때는 알림을 놓칠 수 있습니다"))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     if module.notificationsAllowed == nil {
-                        Button("시스템 알림 허용 요청") { module.requestNotifications() }
+                        Button(L10n.tr("시스템 알림 허용 요청")) { module.requestNotifications() }
                     } else {
-                        Button("시스템 알림 설정 열기") { module.openNotificationSettings() }
+                        Button(L10n.tr("시스템 알림 설정 열기")) { module.openNotificationSettings() }
                     }
                 }
             }
-            Section("표시할 캘린더") {
+            Section(L10n.tr("표시할 캘린더")) {
                 if !module.isRunning {
-                    Text("일정 모듈을 켜면 캘린더를 고를 수 있습니다").foregroundStyle(.secondary)
+                    Text(L10n.tr("일정 모듈을 켜면 캘린더를 고를 수 있습니다")).foregroundStyle(.secondary)
                 } else if let access = module.access, access != .granted {
                     let message = CalendarAccessMessage(module: module, access: access)
                     VStack(alignment: .leading, spacing: 2) {
@@ -265,7 +265,7 @@ struct CalendarSettings: View {
                     }
                     message.button
                 } else if module.calendars.isEmpty {
-                    Text("캘린더가 없습니다").foregroundStyle(.secondary)
+                    Text(L10n.tr("캘린더가 없습니다")).foregroundStyle(.secondary)
                 } else {
                     ForEach(module.calendars) { calendar in
                         Toggle(isOn: Binding(

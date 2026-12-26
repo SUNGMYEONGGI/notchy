@@ -65,7 +65,7 @@ actor EventKitStore {
                     // 반복 일정은 회차마다 식별자가 같으므로 시작 시각을 더한다.
                     id: "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))",
                     calendarID: event.calendar?.calendarIdentifier ?? "",
-                    title: event.title.flatMap { $0.isEmpty ? nil : $0 } ?? "제목 없음",
+                    title: event.title.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.tr("제목 없음"),
                     place: MeetingLink.place(event.location),
                     start: start, end: end, isAllDay: event.isAllDay,
                     color: event.calendar.map { .init(cgColor: $0.cgColor) } ?? .gray,
@@ -96,7 +96,7 @@ actor EventKitStore {
                 guard let reminders else { return continuation.resume(throwing: Failure.fetchFailed) }
                 continuation.resume(returning: reminders.map {
                     ReminderItem(
-                        id: $0.calendarItemIdentifier, title: $0.title ?? "제목 없음",
+                        id: $0.calendarItemIdentifier, title: $0.title ?? L10n.tr("제목 없음"),
                         list: $0.calendar?.title ?? "", due: $0.dueDateComponents)
                 })
             }

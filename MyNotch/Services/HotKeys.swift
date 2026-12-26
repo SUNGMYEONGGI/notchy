@@ -53,8 +53,8 @@ final class HotKeys {
         case notch, launcher
         var title: String {
             switch self {
-            case .notch: "노치 펼치기·닫기"
-            case .launcher: "실행기 열기"
+            case .notch: L10n.tr("노치 펼치기·닫기")
+            case .launcher: L10n.tr("실행기 열기")
             }
         }
     }

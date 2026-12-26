@@ -32,7 +32,7 @@ struct ToolsView: View {
     private var source: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { shelf.isShowingTools = false } label: {
-                Label("목록", systemImage: "chevron.left")
+                Label(L10n.tr("목록"), systemImage: "chevron.left")
             }
             let items = shelf.selectedItems.filter { !$0.isMissing }
             if items.count == 1 {
@@ -80,8 +80,8 @@ struct ToolsView: View {
             } else {
                 ModuleMessage(
                     symbol: "wrench.and.screwdriver.fill",
-                    title: urls.isEmpty ? "선택한 파일이 없습니다" : "이 선택에 쓸 수 있는 도구가 없습니다",
-                    detail: "PDF끼리 또는 이미지끼리 선택해 주세요")
+                    title: urls.isEmpty ? L10n.tr("선택한 파일이 없습니다") : L10n.tr("이 선택에 쓸 수 있는 도구가 없습니다"),
+                    detail: L10n.tr("PDF끼리 또는 이미지끼리 선택해 주세요"))
                     .card()
             }
             if let error {
@@ -101,51 +101,51 @@ struct ToolsView: View {
     @ViewBuilder
     private var pdfMenu: some View {
         if urls.count > 1 {
-            row("합치기", "왼쪽에 적힌 순서대로", symbol: "doc.on.doc.fill") {
-                Button("\(urls.count)개 합치기") { run(.mergePDF) }.buttonStyle(PillButtonStyle(prominent: true))
+            row(L10n.tr("합치기"), L10n.tr("왼쪽에 적힌 순서대로"), symbol: "doc.on.doc.fill") {
+                Button(L10n.tr("%lld개 합치기", urls.count)) { run(.mergePDF) }.buttonStyle(PillButtonStyle(prominent: true))
             }
         } else {
-            row("쪽 범위", nil, symbol: "scissors") {
-                TextField("예: 1-3, 5", text: $tools.pageRanges)
+            row(L10n.tr("쪽 범위"), nil, symbol: "scissors") {
+                TextField(L10n.tr("예: 1-3, 5"), text: $tools.pageRanges)
                     .notchField()
                     .frame(maxWidth: 160)
-                    .accessibilityLabel("쪽 범위")
+                    .accessibilityLabel(L10n.tr("쪽 범위"))
                     .onSubmit { run(.extractPDF(tools.pageRanges)) }
-                Button("추출") { run(.extractPDF(tools.pageRanges)) }
+                Button(L10n.tr("추출")) { run(.extractPDF(tools.pageRanges)) }
                     .buttonStyle(PillButtonStyle(prominent: true))
-                    .help("적은 쪽을 새 파일 하나로 만듭니다")
-                Button("범위마다 나누기") { run(.splitPDF(tools.pageRanges)) }
-                    .help("범위 하나를 파일 하나로 만들어 새 폴더에 담습니다")
+                    .help(L10n.tr("적은 쪽을 새 파일 하나로 만듭니다"))
+                Button(L10n.tr("범위마다 나누기")) { run(.splitPDF(tools.pageRanges)) }
+                    .help(L10n.tr("범위 하나를 파일 하나로 만들어 새 폴더에 담습니다"))
             }
-            row("한 쪽씩 나누기", "새 폴더에 담습니다", symbol: "square.split.2x1.fill") {
-                Button("나누기") { run(.splitPDF(nil)) }
+            row(L10n.tr("한 쪽씩 나누기"), L10n.tr("새 폴더에 담습니다"), symbol: "square.split.2x1.fill") {
+                Button(L10n.tr("나누기")) { run(.splitPDF(nil)) }
             }
         }
-        row("회전", "모든 쪽을 돌립니다", symbol: "rotate.right.fill") {
-            Button("왼쪽 90°") { run(.rotatePDF(-90)) }
-            Button("오른쪽 90°") { run(.rotatePDF(90)) }
+        row(L10n.tr("회전"), L10n.tr("모든 쪽을 돌립니다"), symbol: "rotate.right.fill") {
+            Button(L10n.tr("왼쪽 90°")) { run(.rotatePDF(-90)) }
+            Button(L10n.tr("오른쪽 90°")) { run(.rotatePDF(90)) }
             Button("180°") { run(.rotatePDF(180)) }
         }
     }
 
     @ViewBuilder
     private var imageMenu: some View {
-        row("크기 줄이기", "긴 변 기준", symbol: "arrow.down.right.and.arrow.up.left") {
+        row(L10n.tr("크기 줄이기"), L10n.tr("긴 변 기준"), symbol: "arrow.down.right.and.arrow.up.left") {
             TextField("1600", text: $tools.longestEdge)
                 .notchField()
                 .frame(width: 68)
-                .accessibilityLabel("긴 변의 픽셀 수")
+                .accessibilityLabel(L10n.tr("긴 변의 픽셀 수"))
                 .onSubmit(resize)
             Text("px").font(.notchBody).foregroundStyle(Theme.secondary)
-            Button("줄이기", action: resize).buttonStyle(PillButtonStyle(prominent: true)).disabled(edge == nil)
+            Button(L10n.tr("줄이기"), action: resize).buttonStyle(PillButtonStyle(prominent: true)).disabled(edge == nil)
         }
-        row("형식 바꾸기", "새 파일로 저장합니다", symbol: "photo.fill") {
-            Button("PNG") { run(.convertImage(.png)) }.accessibilityLabel("PNG로 바꾸기")
-            Button("JPEG") { run(.convertImage(.jpeg)) }.accessibilityLabel("JPEG로 바꾸기")
+        row(L10n.tr("형식 바꾸기"), L10n.tr("새 파일로 저장합니다"), symbol: "photo.fill") {
+            Button("PNG") { run(.convertImage(.png)) }.accessibilityLabel(L10n.tr("PNG로 바꾸기"))
+            Button("JPEG") { run(.convertImage(.jpeg)) }.accessibilityLabel(L10n.tr("JPEG로 바꾸기"))
         }
         if urls.count == 1 {
-            row("글자 읽기", "이미지 속 한글과 영어", symbol: "text.viewfinder") {
-                Button("읽기") { tools.recognizeText(in: urls[0]) }.accessibilityLabel("이미지에서 글자 읽기")
+            row(L10n.tr("글자 읽기"), L10n.tr("이미지 속 한글과 영어"), symbol: "text.viewfinder") {
+                Button(L10n.tr("읽기")) { tools.recognizeText(in: urls[0]) }.accessibilityLabel(L10n.tr("이미지에서 글자 읽기"))
             }
         }
     }
@@ -195,8 +195,8 @@ struct ToolsView: View {
             } else {
                 ProgressView().frame(height: 60)
             }
-            Text(progress == nil ? "취소하는 중" : "작업 중").font(.notchBody).foregroundStyle(Theme.secondary)
-            Button("취소") { tools.cancel() }.disabled(progress == nil)
+            Text(verbatim: progress == nil ? L10n.tr("취소하는 중") : L10n.tr("작업 중")).font(.notchBody).foregroundStyle(Theme.secondary)
+            Button(L10n.tr("취소")) { tools.cancel() }.disabled(progress == nil)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .card()
@@ -207,27 +207,27 @@ struct ToolsView: View {
             if let first = urls.first {
                 FileIcon(url: first, size: CGSize(width: 160, height: 84)).padding(.bottom, 4)
                 Label(
-                    first.lastPathComponent + (urls.count > 1 ? " 외 \(urls.count - 1)개" : ""),
+                    first.lastPathComponent + (urls.count > 1 ? L10n.tr(" 외 %lld개", urls.count - 1) : ""),
                     systemImage: "checkmark.circle.fill")
                     .font(.notchTitle)
                     .truncationMode(.middle)
-                Text(verbatim: "저장 위치: \((first.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)")
+                Text(verbatim: L10n.tr("저장 위치: %@", (first.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath))
                     .font(.notchLabel)
                     .foregroundStyle(Theme.secondary)
                     .truncationMode(.middle)
             }
             let notes = [
-                skipped > 0 ? "이미 작은 이미지 \(skipped)개는 건너뜀" : nil,
-                firstFrameOnly > 0 ? "장면이 여럿인 이미지 \(firstFrameOnly)개는 첫 장면만 사용" : nil,
-                shelf.message.map { "보관함: \($0)" },
+                skipped > 0 ? L10n.tr("이미 작은 이미지 %lld개는 건너뜀", skipped) : nil,
+                firstFrameOnly > 0 ? L10n.tr("장면이 여럿인 이미지 %lld개는 첫 장면만 사용", firstFrameOnly) : nil,
+                shelf.message.map { L10n.tr("보관함: %@", $0) },
             ].compactMap(\.self).joined(separator: " · ")
             if !notes.isEmpty {
                 Text(verbatim: notes).font(.notchLabel).foregroundStyle(Theme.secondary).help(notes)
             }
             HStack(spacing: 8) {
-                Button("열기") { shelf.open(urls) }.buttonStyle(PillButtonStyle(prominent: true))
-                Button("Finder에서 보기") { shelf.reveal(urls) }
-                Button("다른 작업") { tools.reset() }
+                Button(L10n.tr("열기")) { shelf.open(urls) }.buttonStyle(PillButtonStyle(prominent: true))
+                Button(L10n.tr("Finder에서 보기")) { shelf.reveal(urls) }
+                Button(L10n.tr("다른 작업")) { tools.reset() }
             }
             .padding(.top, 8)
         }
@@ -247,10 +247,10 @@ struct ToolsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 8) {
-                Button("모두 복사") { tools.copy(text) }.buttonStyle(PillButtonStyle(prominent: true))
-                Button("다른 작업") { tools.reset() }
+                Button(L10n.tr("모두 복사")) { tools.copy(text) }.buttonStyle(PillButtonStyle(prominent: true))
+                Button(L10n.tr("다른 작업")) { tools.reset() }
                 if firstFrameOnly {
-                    Text("첫 장면의 글자만 읽었습니다").font(.notchLabel).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Text(verbatim: L10n.tr("첫 장면의 글자만 읽었습니다")).font(.notchLabel).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
             }
         }

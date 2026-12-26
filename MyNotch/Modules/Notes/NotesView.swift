@@ -7,8 +7,8 @@ struct NotesView: View {
     var body: some View {
         VStack(spacing: 8) {
             if module.notes.isEmpty {
-                ModuleMessage(symbol: "square.and.pencil", title: "메모가 없습니다", detail: "떠오른 생각을 적어 두면 이 Mac에만 저장합니다") {
-                    Button("새 메모", action: module.create)
+                ModuleMessage(symbol: "square.and.pencil", title: L10n.tr("메모가 없습니다"), detail: L10n.tr("떠오른 생각을 적어 두면 이 Mac에만 저장합니다")) {
+                    Button(L10n.tr("새 메모"), action: module.create)
                     if !module.deleted.isEmpty { undoButton }
                 }
                 .card()
@@ -28,15 +28,15 @@ struct NotesView: View {
     private var sidebar: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                QueryField(prompt: "메모 검색", text: $module.query)
+                QueryField(prompt: L10n.tr("메모 검색"), text: $module.query)
                 Button(action: module.create) { Image(systemName: "plus") }
                     .buttonStyle(IconButtonStyle(prominent: true))
-                    .help("새 메모")
-                    .accessibilityLabel("새 메모")
+                    .help(L10n.tr("새 메모"))
+                    .accessibilityLabel(L10n.tr("새 메모"))
             }
             .padding([.horizontal, .top], 8)
             if module.visibleNotes.isEmpty {
-                ModuleMessage(title: "검색 결과가 없습니다", detail: "다른 단어로 찾아보세요")
+                ModuleMessage(title: L10n.tr("검색 결과가 없습니다"), detail: L10n.tr("다른 단어로 찾아보세요"))
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
@@ -47,7 +47,7 @@ struct NotesView: View {
             }
             if !module.deleted.isEmpty {
                 HStack {
-                    Text(verbatim: "\(module.deleted.count)개 삭제함").font(.notchLabel).foregroundStyle(Theme.secondary)
+                    Text(verbatim: L10n.tr("%lld개 삭제함", module.deleted.count)).font(.notchLabel).foregroundStyle(Theme.secondary)
                     Spacer(minLength: 4)
                     undoButton
                 }
@@ -58,7 +58,7 @@ struct NotesView: View {
     }
 
     private var undoButton: some View {
-        Button("삭제 취소", action: module.undoDelete).buttonStyle(PillButtonStyle())
+        Button(L10n.tr("삭제 취소"), action: module.undoDelete).buttonStyle(PillButtonStyle())
     }
 
     private func row(_ note: Note) -> some View {
@@ -72,7 +72,7 @@ struct NotesView: View {
                     Spacer(minLength: 0)
                     if note.pinned {
                         Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.tint)
-                            .accessibilityLabel("고정됨")
+                            .accessibilityLabel(L10n.tr("고정됨"))
                     }
                 }
                 Text(verbatim: [note.editedAt.noteDate, note.preview].filter { !$0.isEmpty }.joined(separator: "  "))
@@ -97,21 +97,21 @@ struct NotesView: View {
         if let note = module.selectedNote {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Text(verbatim: note.isEmpty ? "새 메모" : "\(note.editedAt.noteDate)에 고침").font(.notchLabel).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Text(verbatim: note.isEmpty ? L10n.tr("새 메모") : L10n.tr("%@에 고침", note.editedAt.noteDate)).font(.notchLabel).foregroundStyle(Theme.secondary).lineLimit(1)
                     Spacer(minLength: 8)
-                    icon(note.pinned ? "고정 해제" : "고정", note.pinned ? "pin.fill" : "pin") { module.togglePin(note.id) }
-                    icon("텍스트 파일로 내보내기", "square.and.arrow.up") { export(note) }.disabled(note.isEmpty)
-                    icon("메모 삭제", "trash") { module.delete(note.id) }
+                    icon(note.pinned ? L10n.tr("고정 해제") : L10n.tr("고정"), note.pinned ? "pin.fill" : "pin") { module.togglePin(note.id) }
+                    icon(L10n.tr("텍스트 파일로 내보내기"), "square.and.arrow.up") { export(note) }.disabled(note.isEmpty)
+                    icon(L10n.tr("메모 삭제"), "trash") { module.delete(note.id) }
                 }
                 .padding(.leading, 14)
                 .padding([.trailing, .top], 8)
-                NoteEditor(text: note.text, label: "메모 내용", prompt: "메모를 입력하세요") { module.edit(note.id, text: $0) }
+                NoteEditor(text: note.text, label: L10n.tr("메모 내용"), prompt: L10n.tr("메모를 입력하세요")) { module.edit(note.id, text: $0) }
                     // 메모마다 새 편집기를 써서 ⌘Z가 다른 메모의 내용을 되살리지 않게 한다.
                     .id(note.id)
                     .padding(.bottom, 8)
             }
         } else {
-            ModuleMessage(symbol: "sidebar.left", title: "메모를 선택하세요")
+            ModuleMessage(symbol: "sidebar.left", title: L10n.tr("메모를 선택하세요"))
         }
     }
 
@@ -138,7 +138,7 @@ struct NotesView: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.tint).accessibilityHidden(true)
             Text(verbatim: problem.text)
             Spacer(minLength: 0)
-            Button(problem == .corrupt ? "확인" : "다시 시도", action: module.dismissProblem).buttonStyle(PillButtonStyle())
+            Button(problem == .corrupt ? L10n.tr("확인") : L10n.tr("다시 시도"), action: module.dismissProblem).buttonStyle(PillButtonStyle())
         }
         .font(.system(size: 11.5, weight: .medium))
         .lineLimit(1)
@@ -165,7 +165,7 @@ struct QueryField: View {
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("검색어 지우기")
+                    .accessibilityLabel(L10n.tr("검색어 지우기"))
             }
         }
         .notchField()
@@ -178,7 +178,7 @@ private extension Date {
         let style: Date.FormatStyle = Calendar.current.isDateInToday(self)
             ? .dateTime.hour().minute()
             : Calendar.current.isDate(self, equalTo: .now, toGranularity: .year) ? .dateTime.month().day() : .dateTime.year().month().day()
-        return formatted(style.locale(Locale(identifier: "ko_KR")))
+        return formatted(style.locale(L10n.locale))
     }
 }
 
@@ -263,7 +263,7 @@ struct NotesSettingsView: View {
 
     var body: some View {
         Form {
-            Button("텍스트로 내보내기…", action: export).disabled(module.notes.allSatisfy(\.isEmpty))
+            Button(L10n.tr("텍스트로 내보내기…"), action: export).disabled(module.notes.allSatisfy(\.isEmpty))
             if let result { Text(verbatim: result).font(.caption).foregroundStyle(.secondary) }
         }
         .formStyle(.grouped)
@@ -272,15 +272,15 @@ struct NotesSettingsView: View {
     private func export() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
-        panel.nameFieldStringValue = "MyNotch 메모.txt"
+        panel.nameFieldStringValue = L10n.tr("MyNotch 메모.txt")
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             Task {
                 do {
                     try await module.export(to: url)
-                    result = "내보냈습니다"
+                    result = L10n.tr("내보냈습니다")
                 } catch {
-                    result = "내보내지 못했습니다: \(error.localizedDescription)"
+                    result = L10n.tr("내보내지 못했습니다: %@", error.localizedDescription)
                 }
             }
         }

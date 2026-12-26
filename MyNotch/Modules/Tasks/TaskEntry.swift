@@ -52,11 +52,23 @@ nonisolated struct CalendarDay: Codable, Hashable, Comparable, Sendable {
     /// 색 없이도 상태를 알 수 있는 말. "3일 지남", "오늘까지", "5일 남음".
     func dueText(from today: CalendarDay) -> String {
         switch today.days(until: self) {
-        case let days where days < 0: "\(-days)일 지남"
-        case 0: "오늘까지"
-        case 1: "내일까지"
-        case let days: "\(days)일 남음"
+        case let days where days < 0: L10n.tr("%lld일 지남", -days)
+        case 0: L10n.tr("오늘까지")
+        case 1: L10n.tr("내일까지")
+        case let days: L10n.tr("%lld일 남음", days)
         }
+    }
+
+    func dateText(relativeTo today: CalendarDay) -> String {
+        if L10n.isEnglish {
+            let style: Date.FormatStyle = year == today.year
+                ? Date.FormatStyle(locale: L10n.locale, calendar: Self.gregorian(.gmt), timeZone: .gmt).month(.abbreviated).day()
+                : Date.FormatStyle(locale: L10n.locale, calendar: Self.gregorian(.gmt), timeZone: .gmt).year().month(.abbreviated).day()
+            return noon(in: .gmt).formatted(style)
+        }
+        return year == today.year
+            ? L10n.tr("%lld월 %lld일", month, day)
+            : L10n.tr("%lld년 %lld월 %lld일", year, month, day)
     }
 
     static func < (a: Self, b: Self) -> Bool { (a.year, a.month, a.day) < (b.year, b.month, b.day) }
@@ -80,6 +92,7 @@ enum TaskSection: String, CaseIterable, Identifiable {
     case deadlines = "데드라인"
 
     var id: Self { self }
+    var title: String { L10n.tr(rawValue) }
 }
 
 struct TaskData: Codable, Equatable {

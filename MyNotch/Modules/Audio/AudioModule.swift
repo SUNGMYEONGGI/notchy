@@ -2,7 +2,7 @@ import SwiftUI
 
 final class AudioModule: NotchModule {
     let id = "audio"
-    let title = "사운드"
+    var title: String { L10n.tr("사운드") }
     let symbol = "speaker.wave.2.fill"
     let audio: AudioController
 

@@ -31,13 +31,13 @@ nonisolated struct ScriptRun: Codable, Hashable, Identifiable, Sendable {
 
         var text: String {
             switch self {
-            case .running: "실행 중"
-            case .success: "성공"
-            case .timedOut: "시간 초과"
-            case .cancelled: "취소함"
-            case .exited(let code): "실패 (종료 코드 \(code))"
-            case .failed: "실행 못 함"
-            case .interrupted: "중단됨"
+            case .running: L10n.tr("실행 중")
+            case .success: L10n.tr("성공")
+            case .timedOut: L10n.tr("시간 초과")
+            case .cancelled: L10n.tr("취소함")
+            case .exited(let code): L10n.tr("실패 (종료 코드 %d)", code)
+            case .failed: L10n.tr("실행 못 함")
+            case .interrupted: L10n.tr("중단됨")
             }
         }
     }
@@ -63,9 +63,9 @@ final class ScriptLibrary {
 
         var errorDescription: String? {
             switch self {
-            case .notRegistered: "등록되지 않은 스크립트입니다"
-            case .alreadyRunning(let name): "‘\(name)’ 스크립트가 이미 실행 중입니다"
-            case .needsConfirmation(let name): "‘\(name)’ 스크립트는 실행할 때마다 확인이 필요합니다"
+            case .notRegistered: L10n.tr("등록되지 않은 스크립트입니다")
+            case .alreadyRunning(let name): L10n.tr("‘%@’ 스크립트가 이미 실행 중입니다", name)
+            case .needsConfirmation(let name): L10n.tr("‘%@’ 스크립트는 실행할 때마다 확인이 필요합니다", name)
             }
         }
     }
@@ -76,18 +76,18 @@ final class ScriptLibrary {
 
         var errorDescription: String? {
             switch self {
-            case .missing: "스크립트 파일을 찾지 못했습니다"
-            case .notFile: "일반 파일이 아니어서 실행할 수 없습니다"
-            case .notExecutable: "실행 권한이 없습니다. 터미널에서 chmod u+x로 권한을 주세요"
-            case .wrongOwner: "내 계정이나 시스템이 소유한 파일이 아니어서 실행하지 않습니다"
-            case .writableByOthers: "다른 사용자가 고칠 수 있는 파일이라 실행하지 않습니다. 터미널에서 chmod go-w로 막아 주세요"
+            case .missing: L10n.tr("스크립트 파일을 찾지 못했습니다")
+            case .notFile: L10n.tr("일반 파일이 아니어서 실행할 수 없습니다")
+            case .notExecutable: L10n.tr("실행 권한이 없습니다. 터미널에서 chmod u+x로 권한을 주세요")
+            case .wrongOwner: L10n.tr("내 계정이나 시스템이 소유한 파일이 아니어서 실행하지 않습니다")
+            case .writableByOthers: L10n.tr("다른 사용자가 고칠 수 있는 파일이라 실행하지 않습니다. 터미널에서 chmod go-w로 막아 주세요")
             }
         }
     }
 
     enum StoreFailure: LocalizedError {
         case notSaved
-        var errorDescription: String? { "스크립트 목록을 저장하지 못했습니다" }
+        var errorDescription: String? { L10n.tr("스크립트 목록을 저장하지 못했습니다") }
     }
 
     static let historyLimit = 50
@@ -217,16 +217,16 @@ final class ScriptLibrary {
             // 오류는 대개 끝에 있으므로 뒤에 붙인다.
             var text = tail(result.text)
             if !result.errorText.isEmpty { text += (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + tail(result.errorText) }
-            if result.isTruncated { text += "\n(출력이 너무 길어 뒷부분은 남기지 못했습니다)" }
+            if result.isTruncated { text += "\n" + L10n.tr("(출력이 너무 길어 뒷부분은 남기지 못했습니다)") }
             return Outcome(
                 status: result.status == 0 ? .success : .exited(result.status),
                 output: Redactor.redact(text.trimmingCharacters(in: .whitespacesAndNewlines)))
         } catch ProcessRunner.Failure.timedOut {
-            return Outcome(status: .timedOut, output: "\(script.timeout)초 안에 끝나지 않아 중지했습니다")
+            return Outcome(status: .timedOut, output: L10n.tr("%lld초 안에 끝나지 않아 중지했습니다", script.timeout))
         } catch ProcessRunner.Failure.cancelled {
             return Outcome(status: .cancelled, output: "")
         } catch ProcessRunner.Failure.launchFailed(let reason) {
-            return Outcome(status: .failed, output: Redactor.redact("실행하지 못했습니다. 첫 줄의 #! 경로가 맞는지 확인해 주세요\n\(reason)"))
+            return Outcome(status: .failed, output: Redactor.redact(L10n.tr("실행하지 못했습니다. 첫 줄의 #! 경로가 맞는지 확인해 주세요\n%@", reason)))
         } catch {
             return Outcome(status: .failed, output: Redactor.redact(error.localizedDescription))
         }
@@ -259,7 +259,7 @@ final class ScriptLibrary {
             try store.save(items)
             return true
         } catch {
-            problem = "스크립트 목록이나 실행 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요"
+            problem = L10n.tr("스크립트 목록이나 실행 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
             report(store)
             return false
         }
@@ -267,8 +267,8 @@ final class ScriptLibrary {
 
     private func report<Value>(_ store: JSONStore<Value>) {
         switch store.problem {
-        case .unreadable: problem = "스크립트 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"
-        case .corrupt: problem = "스크립트 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+        case .unreadable: problem = L10n.tr("스크립트 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
+        case .corrupt: problem = L10n.tr("스크립트 파일이 손상되어 따로 보관하고 새로 시작했습니다")
         case nil: break
         }
     }

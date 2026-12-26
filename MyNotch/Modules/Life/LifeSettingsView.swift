@@ -38,17 +38,17 @@ struct LifeSettingsView: View {
 
     private var budget: some View {
         Section {
-            TextField("한 달 예산(원)", text: $budgetText, prompt: Text("정하지 않음"))
+            TextField(L10n.tr("한 달 예산(원)"), text: $budgetText, prompt: Text(L10n.tr("정하지 않음")))
                 .onChange(of: budgetText) {
                     if isBudgetEmpty { module.setBudget(nil) } else if let budget = Won.parse(budgetText) { module.setBudget(budget) }
                 }
             if !isBudgetEmpty, Won.parse(budgetText) == nil {
-                Text("금액을 숫자로 적어 주세요. 예: 800,000").font(.caption).foregroundStyle(.orange)
+                Text(L10n.tr("금액을 숫자로 적어 주세요. 예: 800,000")).font(.caption).foregroundStyle(.orange)
             }
         } header: {
-            Text("예산")
+            Text(L10n.tr("예산"))
         } footer: {
-            note("모든 달에 같은 예산을 씁니다. 비우면 예산을 쓰지 않습니다.")
+            note(L10n.tr("모든 달에 같은 예산을 씁니다. 비우면 예산을 쓰지 않습니다."))
         }
     }
 
@@ -69,8 +69,8 @@ struct LifeSettingsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("\(subscription.name) 수정", systemImage: "pencil") { edit(subscription) }
-                        Button("\(subscription.name) 삭제", systemImage: "trash") { deleting = subscription }
+                        Button(L10n.tr("%@ 수정", subscription.name), systemImage: "pencil") { edit(subscription) }
+                        Button(L10n.tr("%@ 삭제", subscription.name), systemImage: "trash") { deleting = subscription }
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
@@ -79,21 +79,21 @@ struct LifeSettingsView: View {
             if let draft, !module.data.subscriptions.contains(where: { $0.id == draft.id }) {
                 editor
             } else if draft == nil {
-                Button("구독 추가") { edit(module.newSubscription()) }
+                Button(L10n.tr("구독 추가")) { edit(module.newSubscription()) }
             }
         } header: {
-            Text("구독")
+            Text(L10n.tr("구독"))
         } footer: {
-            note("결제일에 노치로 하루 한 번 알립니다. 29~31일이 없는 달은 말일로 계산합니다. 결제는 저절로 지출에 들어가지 않으며, 결제일이 되면 지출 화면에서 기록할 수 있습니다.")
+            note(L10n.tr("결제일에 노치로 하루 한 번 알립니다. 29~31일이 없는 달은 말일로 계산합니다. 결제는 저절로 지출에 들어가지 않으며, 결제일이 되면 지출 화면에서 기록할 수 있습니다."))
         }
         .confirmationDialog(
-            "‘\(deleting?.name ?? "")’ 구독을 삭제할까요?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            L10n.tr("‘%@’ 구독을 삭제할까요?", deleting?.name ?? ""), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
         ) { subscription in
-            Button("삭제", role: .destructive) { module.deleteSubscription(subscription.id) }
-            Button("취소", role: .cancel) {}
+            Button(L10n.tr("삭제"), role: .destructive) { module.deleteSubscription(subscription.id) }
+            Button(L10n.tr("취소"), role: .cancel) {}
         } message: { _ in
-            Text("이미 지출로 기록한 결제는 남습니다.")
+            Text(L10n.tr("이미 지출로 기록한 결제는 남습니다."))
         }
     }
 
@@ -101,26 +101,26 @@ struct LifeSettingsView: View {
     private var editor: some View {
         if let current = draft {
             let subscription = Binding(get: { draft ?? current }, set: { if draft != nil { draft = $0 } })
-            TextField("이름", text: subscription.name)
-            TextField("금액(원)", text: $amountText)
-            Picker("주기", selection: subscription.cycle) {
-                ForEach(Subscription.Cycle.allCases, id: \.self) { Text(verbatim: $0.rawValue) }
+            TextField(L10n.tr("이름"), text: subscription.name)
+            TextField(L10n.tr("금액(원)"), text: $amountText)
+            Picker(L10n.tr("주기"), selection: subscription.cycle) {
+                ForEach(Subscription.Cycle.allCases, id: \.self) { Text(verbatim: $0.title) }
             }
             if current.cycle == .yearly {
-                Picker("결제하는 달", selection: subscription.month) {
-                    ForEach(1...12, id: \.self) { Text(verbatim: "\($0)월") }
+                Picker(L10n.tr("결제하는 달"), selection: subscription.month) {
+                    ForEach(1...12, id: \.self) { Text(verbatim: LifeDates.monthName($0)) }
                 }
             }
-            Picker("결제일", selection: subscription.day) {
-                ForEach(1...31, id: \.self) { Text(verbatim: "\($0)일") }
+            Picker(L10n.tr("결제일"), selection: subscription.day) {
+                ForEach(1...31, id: \.self) { Text(verbatim: L10n.tr("%lld일", en: "Day %lld", $0)) }
             }
             HStack {
                 if isDraftInvalid {
-                    Text("이름과 금액을 확인해 주세요. 예: 17,000").font(.caption).foregroundStyle(.orange)
+                    Text(L10n.tr("이름과 금액을 확인해 주세요. 예: 17,000")).font(.caption).foregroundStyle(.orange)
                 }
                 Spacer()
-                Button("취소") { draft = nil }
-                Button("저장") {
+                Button(L10n.tr("취소")) { draft = nil }
+                Button(L10n.tr("저장")) {
                     lifeFinishComposing()
                     guard var draft else { return }
                     draft.amount = Won.parse(amountText) ?? 0
@@ -140,36 +140,36 @@ struct LifeSettingsView: View {
 
     private var records: some View {
         Section {
-            Button("지출을 CSV로 내보내기…", action: export).disabled(module.data.expenses.isEmpty)
+            Button(L10n.tr("지출을 CSV로 내보내기…"), action: export).disabled(module.data.expenses.isEmpty)
             if let exportResult { Text(verbatim: exportResult).font(.caption).foregroundStyle(.secondary) }
-            Button("지출 기록 지우기…", role: .destructive) { confirmsErase = true }
+            Button(L10n.tr("지출 기록 지우기…"), role: .destructive) { confirmsErase = true }
                 .disabled(module.data.expenses.isEmpty && module.data.subscriptions.isEmpty && module.data.budget == nil)
-                .confirmationDialog("지출 기록을 모두 지울까요?", isPresented: $confirmsErase) {
-                    Button("지출만 지우기", role: .destructive) { module.eraseSpending(includingSubscriptions: false) }
-                    Button("구독과 예산도 지우기", role: .destructive) { module.eraseSpending(includingSubscriptions: true) }
-                    Button("취소", role: .cancel) {}
+                .confirmationDialog(L10n.tr("지출 기록을 모두 지울까요?"), isPresented: $confirmsErase) {
+                    Button(L10n.tr("지출만 지우기"), role: .destructive) { module.eraseSpending(includingSubscriptions: false) }
+                    Button(L10n.tr("구독과 예산도 지우기"), role: .destructive) { module.eraseSpending(includingSubscriptions: true) }
+                    Button(L10n.tr("취소"), role: .cancel) {}
                 } message: {
-                    Text("모든 달의 지출을 지우며 되돌릴 수 없습니다. 습관은 남습니다.")
+                    Text(L10n.tr("모든 달의 지출을 지우며 되돌릴 수 없습니다. 습관은 남습니다."))
                 }
         } header: {
-            Text("지출 기록")
+            Text(L10n.tr("지출 기록"))
         } footer: {
-            note("기록은 이 Mac에만 저장하며, 직접 지우기 전까지 남습니다.")
+            note(L10n.tr("기록은 이 Mac에만 저장하며, 직접 지우기 전까지 남습니다."))
         }
     }
 
     private func export() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "MyNotch 지출.csv"
+        panel.nameFieldStringValue = L10n.tr("MyNotch 지출.csv")
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             Task {
                 do {
                     try await module.exportExpenses(to: url)
-                    exportResult = "내보냈습니다"
+                    exportResult = L10n.tr("내보냈습니다")
                 } catch {
-                    exportResult = "내보내지 못했습니다: \(error.localizedDescription)"
+                    exportResult = L10n.tr("내보내지 못했습니다: %@", error.localizedDescription)
                 }
             }
         }

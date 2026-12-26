@@ -60,7 +60,7 @@ struct PowerSource {
                 MainActor.assumeIsolated { handler.changed() }
             }, context.toOpaque())?.takeRetainedValue() else {
                 context.release()
-                NSLog("MyNotch: 전원 상태 알림을 등록하지 못함")
+                NSLog("%@", L10n.tr("MyNotch: 전원 상태 알림을 등록하지 못함"))
                 return {}
             }
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -142,14 +142,14 @@ final class BatteryMonitor {
         if isPluggedIn != (old.power != .onBattery) {
             notices.post(Notice(
                 id: "battery.power", symbol: new.symbol,
-                text: "\(isPluggedIn ? "전원 연결됨" : "배터리 사용") \(new.level)%"))
+                text: isPluggedIn ? L10n.tr("전원 연결됨 %lld%%", new.level) : L10n.tr("배터리 사용 %lld%%", new.level)))
         }
         if new.level >= threshold + 5 { warned = false }
         if isPluggedIn { notices.cancel(id: "battery.low") }
         if isLow, !warned {
             warned = true
             notices.post(Notice(
-                id: "battery.low", symbol: new.symbol, text: "배터리 부족 \(new.level)%", priority: .alert, duration: 8))
+                id: "battery.low", symbol: new.symbol, text: L10n.tr("배터리 부족 %lld%%", new.level), priority: .alert, duration: 8))
         }
     }
 }

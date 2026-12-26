@@ -12,7 +12,7 @@ struct PowerAssertions {
             var id = IOPMAssertionID(0)
             let type = keepsDisplayOn ? kIOPMAssertPreventUserIdleDisplaySleep : kIOPMAssertPreventUserIdleSystemSleep
             let result = IOPMAssertionCreateWithDescription(
-                type as CFString, "MyNotch 잠자기 방지" as CFString, nil, nil, nil,
+                type as CFString, L10n.tr("MyNotch 잠자기 방지") as CFString, nil, nil, nil,
                 timeout, kIOPMAssertionTimeoutActionRelease as CFString, &id)
             return result == kIOReturnSuccess ? id : nil
         },

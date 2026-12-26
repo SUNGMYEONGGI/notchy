@@ -17,11 +17,11 @@ nonisolated struct ProcessRunner: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .notAllowed: "허용하지 않은 프로그램입니다"
-            case .notFound: "실행 파일을 찾지 못했습니다"
-            case .timedOut: "시간 제한을 넘겨 중지했습니다"
-            case .cancelled: "취소했습니다"
-            case .launchFailed(let reason): "실행하지 못했습니다: \(reason)"
+            case .notAllowed: L10n.tr("허용하지 않은 프로그램입니다")
+            case .notFound: L10n.tr("실행 파일을 찾지 못했습니다")
+            case .timedOut: L10n.tr("시간 제한을 넘겨 중지했습니다")
+            case .cancelled: L10n.tr("취소했습니다")
+            case .launchFailed(let reason): L10n.tr("실행하지 못했습니다: %@", reason)
             }
         }
     }

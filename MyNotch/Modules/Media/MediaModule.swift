@@ -2,7 +2,7 @@ import SwiftUI
 
 final class MediaModule: NotchModule {
     let id = "media"
-    let title = "음악"
+    var title: String { L10n.tr("음악") }
     let symbol = "music.note"
     let player: SpotifyPlayer
     let artwork: ArtworkStore

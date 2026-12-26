@@ -21,7 +21,7 @@ struct WorkspaceSettings: View {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         Text(verbatim: problem).font(.callout)
                         Spacer()
-                        Button("다시 확인") { module.dismissStoreProblem() }
+                        Button(L10n.tr("다시 확인")) { module.dismissStoreProblem() }
                     }
                 }
             }
@@ -32,7 +32,7 @@ struct WorkspaceSettings: View {
                             .foregroundStyle(feedback.isFailure ? Color.orange : Color.accentColor)
                         Text(verbatim: feedback.text).font(.callout)
                         Spacer()
-                        Button("닫기") { module.dismissFeedback() }
+                        Button(L10n.tr("닫기")) { module.dismissFeedback() }
                     }
                 }
             }
@@ -49,24 +49,24 @@ struct WorkspaceSettings: View {
             ScriptEditorSheet(library: module.scripts, initial: script)
         }
         .confirmationDialog(
-            deletingProfile.map { "‘\($0.name)’ 프로필을 삭제할까요?" } ?? "",
+            deletingProfile.map { L10n.tr("‘%@’ 프로필을 삭제할까요?", $0.name) } ?? "",
             isPresented: Binding(get: { deletingProfile != nil }, set: { if !$0 { deletingProfile = nil } }),
             titleVisibility: .visible
         ) {
-            Button("삭제", role: .destructive) {
+            Button(L10n.tr("삭제"), role: .destructive) {
                 if let profile = deletingProfile { module.delete(profile) }
                 deletingProfile = nil
             }
-            Button("취소", role: .cancel) { deletingProfile = nil }
+            Button(L10n.tr("취소"), role: .cancel) { deletingProfile = nil }
         } message: {
-            Text("묶어 둔 앱, 폴더, 주소의 원본은 그대로 유지됩니다.")
+            Text(L10n.tr("묶어 둔 앱, 폴더, 주소의 원본은 그대로 유지됩니다."))
         }
         .confirmationDialog(
-            deletingScript.map { "‘\($0.name)’ 스크립트를 목록에서 뺄까요?" } ?? "",
+            deletingScript.map { L10n.tr("‘%@’ 스크립트를 목록에서 뺄까요?", $0.name) } ?? "",
             isPresented: Binding(get: { deletingScript != nil }, set: { if !$0 { deletingScript = nil } }),
             titleVisibility: .visible
         ) {
-            Button("삭제", role: .destructive) {
+            Button(L10n.tr("삭제"), role: .destructive) {
                 if let script = deletingScript {
                     do {
                         try module.scripts.remove(script.id)
@@ -77,9 +77,9 @@ struct WorkspaceSettings: View {
                 }
                 deletingScript = nil
             }
-            Button("취소", role: .cancel) { deletingScript = nil }
+            Button(L10n.tr("취소"), role: .cancel) { deletingScript = nil }
         } message: {
-            Text("원본 스크립트 파일은 지우지 않습니다.")
+            Text(L10n.tr("원본 스크립트 파일은 지우지 않습니다."))
         }
     }
 
@@ -88,7 +88,7 @@ struct WorkspaceSettings: View {
     private var profilesSection: some View {
         Section {
             if module.profiles.isEmpty {
-                Text("등록된 프로필이 없습니다.")
+                Text(L10n.tr("등록된 프로필이 없습니다."))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(module.profiles) { profile in
@@ -96,10 +96,10 @@ struct WorkspaceSettings: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: profile.name).lineLimit(1)
                             HStack(spacing: 6) {
-                                Text(verbatim: "항목 \(profile.targets.count)개")
+                                Text(verbatim: L10n.tr("항목 %lld개", profile.targets.count))
                                 if profile.placesWindows {
                                     let count = profile.windows.reduce(0) { $0 + $1.frames.count }
-                                    Text(verbatim: count > 0 ? "· 창 \(count)개 저장" : "· 창 위치 복원")
+                                    Text(verbatim: count > 0 ? L10n.tr("· 창 %lld개 저장", count) : L10n.tr("· 창 위치 복원"))
                                 }
                             }
                             .font(.caption)
@@ -107,15 +107,15 @@ struct WorkspaceSettings: View {
                         }
                         Spacer()
                         if profile.placesWindows && module.isTrusted {
-                            Button("창 저장") {
+                            Button(L10n.tr("창 저장")) {
                                 Task { await module.saveWindows(of: profile) }
                             }
                             .controlSize(.small)
                             .disabled(profile.targets.allSatisfy { $0.kind != .app })
                         }
-                        Button("편집") { editingProfile = profile }
+                        Button(L10n.tr("편집")) { editingProfile = profile }
                             .controlSize(.small)
-                        Button("삭제", role: .destructive) { deletingProfile = profile }
+                        Button(L10n.tr("삭제"), role: .destructive) { deletingProfile = profile }
                             .controlSize(.small)
                     }
                 }
@@ -123,11 +123,11 @@ struct WorkspaceSettings: View {
             if module.profiles.contains(where: \.placesWindows) {
                 trustRow
             }
-            Button("프로필 추가…") { editingProfile = WorkspaceProfile() }
+            Button(L10n.tr("프로필 추가…")) { editingProfile = WorkspaceProfile() }
         } header: {
-            Text("프로필")
+            Text(L10n.tr("프로필"))
         } footer: {
-            Text("앱, 폴더, 파일, 웹 주소를 묶어 한 번에 엽니다.")
+            Text(L10n.tr("앱, 폴더, 파일, 웹 주소를 묶어 한 번에 엽니다."))
         }
     }
 
@@ -135,14 +135,14 @@ struct WorkspaceSettings: View {
         HStack(spacing: 8) {
             Image(systemName: module.isTrusted ? "checkmark.shield" : "lock.shield")
                 .foregroundStyle(module.isTrusted ? Color.secondary : Color.orange)
-            Text(module.isTrusted ? "손쉬운 사용 권한 허용됨" : "창 위치 복원에 손쉬운 사용 권한이 필요합니다")
+            Text(module.isTrusted ? L10n.tr("손쉬운 사용 권한 허용됨") : L10n.tr("창 위치 복원에 손쉬운 사용 권한이 필요합니다"))
                 .font(.caption)
                 .foregroundStyle(module.isTrusted ? Color.secondary : Color.primary)
             Spacer()
             if !module.isTrusted {
-                Button("권한 요청") { module.requestTrust() }
+                Button(L10n.tr("권한 요청")) { module.requestTrust() }
                     .controlSize(.small)
-                Button("시스템 설정 열기") { module.openAccessibilitySettings() }
+                Button(L10n.tr("시스템 설정 열기")) { module.openAccessibilitySettings() }
                     .controlSize(.small)
             }
         }
@@ -153,7 +153,7 @@ struct WorkspaceSettings: View {
     private var shortcutsSection: some View {
         Section {
             if module.items.isEmpty {
-                Text("추가한 바로가기가 없습니다.")
+                Text(L10n.tr("추가한 바로가기가 없습니다."))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(module.items) { item in
@@ -174,14 +174,14 @@ struct WorkspaceSettings: View {
                             Image(systemName: "trash")
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("\(item.name) 삭제")
+                        .accessibilityLabel(L10n.tr("%@ 삭제", item.name))
                     }
                 }
             }
             HStack(spacing: 8) {
-                TextField("웹 주소", text: $shortcutURLText, prompt: Text(verbatim: "https://example.com"))
+                TextField(L10n.tr("웹 주소", en: "Web URL"), text: $shortcutURLText, prompt: Text(verbatim: "https://example.com"))
                     .onSubmit(addShortcutURL)
-                Button("추가") {
+                Button(L10n.tr("추가")) {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     addShortcutURL()
                 }
@@ -191,26 +191,26 @@ struct WorkspaceSettings: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            Button("폴더·파일 추가…") {
+            Button(L10n.tr("폴더·파일 추가…")) {
                 pickTargets(contentTypes: nil, canChooseDirectories: true) { urls in
                     module.add(urls.map(OpenTarget.file))
                 }
             }
         } header: {
-            Text("실행기 바로가기")
+            Text(L10n.tr("실행기 바로가기"))
         } footer: {
-            Text("설치된 앱은 실행기가 자동으로 찾습니다. 여기에는 자주 여는 폴더, 파일, 웹 주소를 추가하세요.")
+            Text(L10n.tr("설치된 앱은 실행기가 자동으로 찾습니다. 여기에는 자주 여는 폴더, 파일, 웹 주소를 추가하세요."))
         }
     }
 
     private func addShortcutURL() {
         let trimmed = shortcutURLText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            shortcutError = "주소를 입력해 주세요."
+            shortcutError = L10n.tr("주소를 입력해 주세요.")
             return
         }
         guard let target = OpenTarget.web(trimmed) else {
-            shortcutError = "열 수 없는 주소입니다."
+            shortcutError = L10n.tr("열 수 없는 주소입니다.")
             return
         }
         module.add([target])
@@ -227,7 +227,7 @@ struct WorkspaceSettings: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(verbatim: problem).font(.callout)
                     Spacer()
-                    Button("확인") { module.scripts.dismissProblem() }
+                    Button(L10n.tr("확인")) { module.scripts.dismissProblem() }
                 }
             }
             if let scriptError {
@@ -236,7 +236,7 @@ struct WorkspaceSettings: View {
                     .foregroundStyle(.orange)
             }
             if module.scripts.scripts.isEmpty {
-                Text("등록된 스크립트가 없습니다.")
+                Text(L10n.tr("등록된 스크립트가 없습니다."))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(module.scripts.scripts) { script in
@@ -245,34 +245,34 @@ struct WorkspaceSettings: View {
                             HStack(spacing: 6) {
                                 Text(verbatim: script.name).lineLimit(1)
                                 if script.confirms {
-                                    Text("확인 후 실행")
+                                    Text(L10n.tr("확인 후 실행"))
                                         .font(.caption2)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
                                         .background(.orange.opacity(0.16), in: .capsule)
                                 }
                             }
-                            Text(verbatim: "\((script.path as NSString).abbreviatingWithTildeInPath) · \(script.timeout)초")
+                            Text(verbatim: L10n.tr("%@ · %lld초", (script.path as NSString).abbreviatingWithTildeInPath, script.timeout))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
                         Spacer()
-                        Button("편집") { editingScript = script }
+                        Button(L10n.tr("편집")) { editingScript = script }
                             .controlSize(.small)
-                        Button("삭제", role: .destructive) { deletingScript = script }
+                        Button(L10n.tr("삭제"), role: .destructive) { deletingScript = script }
                             .controlSize(.small)
                     }
                 }
             }
-            Button("스크립트 추가…") {
+            Button(L10n.tr("스크립트 추가…")) {
                 editingScript = RegisteredScript(name: "", path: "")
             }
         } header: {
-            Text("등록한 스크립트")
+            Text(L10n.tr("등록한 스크립트", en: "Registered Scripts"))
         } footer: {
-            Text("내 계정이나 시스템 소유이며 다른 사용자가 수정할 수 없는 실행 파일(chmod u+x, go-w)만 등록할 수 있습니다.")
+            Text(L10n.tr("내 계정이나 시스템 소유이며 다른 사용자가 수정할 수 없는 실행 파일(chmod u+x, go-w)만 등록할 수 있습니다."))
         }
     }
 }
@@ -298,12 +298,12 @@ private struct ProfileEditorSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("기본") {
-                    TextField("프로필 이름", text: $draft.name)
+                Section(L10n.tr("기본", en: "General")) {
+                    TextField(L10n.tr("프로필 이름"), text: $draft.name)
                 }
-                Section("항목 (\(draft.targets.count)개)") {
+                Section(L10n.tr("항목 (%lld개)", draft.targets.count)) {
                     if draft.targets.isEmpty {
-                        Text("아직 추가한 항목이 없습니다.")
+                        Text(L10n.tr("아직 추가한 항목이 없습니다."))
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(draft.targets) { target in
@@ -329,12 +329,12 @@ private struct ProfileEditorSheet: View {
                                     Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel("\(target.name) 빼기")
+                                .accessibilityLabel(L10n.tr("%@ 빼기", target.name))
                             }
                         }
                     }
                     HStack(spacing: 8) {
-                        Button("앱 추가…") {
+                        Button(L10n.tr("앱 추가…")) {
                             pickTargets(
                                 contentTypes: [.application],
                                 canChooseDirectories: false,
@@ -343,42 +343,42 @@ private struct ProfileEditorSheet: View {
                                 appendTargets(urls.map(OpenTarget.file))
                             }
                         }
-                        Button("폴더·파일 추가…") {
+                        Button(L10n.tr("폴더·파일 추가…")) {
                             pickTargets(contentTypes: nil, canChooseDirectories: true) { urls in
                                 appendTargets(urls.map(OpenTarget.file))
                             }
                         }
                     }
                     HStack(spacing: 8) {
-                        TextField("웹 주소", text: $urlText, prompt: Text(verbatim: "https://example.com"))
+                        TextField(L10n.tr("웹 주소", en: "Web URL"), text: $urlText, prompt: Text(verbatim: "https://example.com"))
                             .onSubmit(addURL)
-                        Button("추가") {
+                        Button(L10n.tr("추가")) {
                             NSApp.keyWindow?.makeFirstResponder(nil)
                             addURL()
                         }
                     }
                 }
-                Section("창 위치") {
-                    Toggle("열 때 창 위치 되돌리기", isOn: $draft.placesWindows)
+                Section(L10n.tr("창 위치")) {
+                    Toggle(L10n.tr("열 때 창 위치 되돌리기"), isOn: $draft.placesWindows)
                     if draft.placesWindows {
                         HStack(spacing: 8) {
                             Image(systemName: module.isTrusted ? "checkmark.shield" : "lock.shield")
                                 .foregroundStyle(module.isTrusted ? Color.secondary : Color.orange)
-                            Text(module.isTrusted ? "손쉬운 사용 권한 허용됨" : "손쉬운 사용 권한이 필요합니다")
+                            Text(module.isTrusted ? L10n.tr("손쉬운 사용 권한 허용됨") : L10n.tr("손쉬운 사용 권한이 필요합니다"))
                                 .font(.caption)
                             Spacer()
                             if !module.isTrusted {
-                                Button("권한 요청") { module.requestTrust() }
-                                Button("시스템 설정 열기") { module.openAccessibilitySettings() }
+                                Button(L10n.tr("권한 요청")) { module.requestTrust() }
+                                Button(L10n.tr("시스템 설정 열기")) { module.openAccessibilitySettings() }
                             }
                         }
                         let windowCount = draft.windows.reduce(0) { $0 + $1.frames.count }
                         HStack {
-                            Text(verbatim: windowCount > 0 ? "저장된 창 \(windowCount)개" : "저장된 창 위치 없음")
+                            Text(verbatim: windowCount > 0 ? L10n.tr("저장된 창 %lld개", windowCount) : L10n.tr("저장된 창 위치 없음"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Button("현재 창 위치 저장") {
+                            Button(L10n.tr("현재 창 위치 저장")) {
                                 Task {
                                     let captured = await module.captureWindows(of: draft)
                                     draft.windows = captured.profile.windows
@@ -405,9 +405,9 @@ private struct ProfileEditorSheet: View {
             .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("취소") { dismiss() }
+                Button(L10n.tr("취소")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("저장") {
+                Button(L10n.tr("저장")) {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     save()
                 }
@@ -428,7 +428,7 @@ private struct ProfileEditorSheet: View {
     private func addURL() {
         let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let target = OpenTarget.web(trimmed) else {
-            errorMessage = "열 수 없는 주소입니다."
+            errorMessage = L10n.tr("열 수 없는 주소입니다.")
             return
         }
         appendTargets([target])
@@ -439,13 +439,13 @@ private struct ProfileEditorSheet: View {
     private func save() {
         let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            errorMessage = "프로필 이름을 입력해 주세요."
+            errorMessage = L10n.tr("프로필 이름을 입력해 주세요.")
             return
         }
         if module.save(draft) {
             dismiss()
         } else {
-            errorMessage = module.storeProblem ?? "프로필을 저장하지 못했습니다."
+            errorMessage = module.storeProblem ?? L10n.tr("프로필을 저장하지 못했습니다.")
         }
     }
 }
@@ -477,10 +477,10 @@ private struct ScriptEditorSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("스크립트 파일") {
+                Section(L10n.tr("스크립트 파일")) {
                     HStack(spacing: 8) {
-                        TextField("절대 경로", text: $path)
-                        Button("선택…") {
+                        TextField(L10n.tr("절대 경로"), text: $path)
+                        Button(L10n.tr("선택…")) {
                             pickTargets(contentTypes: nil, canChooseDirectories: false, allowsMultiple: false) { urls in
                                 guard let url = urls.first else { return }
                                 path = url.path
@@ -491,32 +491,32 @@ private struct ScriptEditorSheet: View {
                             }
                         }
                     }
-                    TextField("표시 이름 (비워 두면 파일 이름)", text: $name)
+                    TextField(L10n.tr("표시 이름 (비워 두면 파일 이름)"), text: $name)
                 }
                 Section {
                     TextEditor(text: $argumentsText)
                         .font(.system(.body, design: .monospaced))
                         .frame(height: 84)
                 } header: {
-                    Text("인자")
+                    Text(L10n.tr("인자"))
                 } footer: {
-                    Text("한 줄이 인자 하나입니다. 따옴표와 공백은 해석하지 않고 그대로 전달하며 빈 줄은 무시합니다.")
+                    Text(L10n.tr("한 줄이 인자 하나입니다. 따옴표와 공백은 해석하지 않고 그대로 전달하며 빈 줄은 무시합니다."))
                 }
                 Section {
-                    LabeledContent("제한 시간") {
+                    LabeledContent(L10n.tr("제한 시간")) {
                         HStack(spacing: 6) {
-                            TextField("초", value: $timeout, format: .number)
+                            TextField(L10n.tr("초"), value: $timeout, format: .number)
                                 .frame(width: 68)
                                 .multilineTextAlignment(.trailing)
-                            Stepper("제한 시간", value: $timeout, in: RegisteredScript.timeoutRange, step: 10)
+                            Stepper(L10n.tr("제한 시간"), value: $timeout, in: RegisteredScript.timeoutRange, step: 10)
                                 .labelsHidden()
-                            Text("초")
+                            Text(L10n.tr("초"))
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Toggle("실행 전 확인", isOn: $confirms)
+                    Toggle(L10n.tr("실행 전 확인"), isOn: $confirms)
                 } footer: {
-                    Text("삭제나 외부 전송처럼 되돌리기 어려운 스크립트에 켜 두세요.")
+                    Text(L10n.tr("삭제나 외부 전송처럼 되돌리기 어려운 스크립트에 켜 두세요."))
                 }
                 if let errorMessage {
                     Section {
@@ -529,9 +529,9 @@ private struct ScriptEditorSheet: View {
             .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("취소") { dismiss() }
+                Button(L10n.tr("취소")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("저장") {
+                Button(L10n.tr("저장")) {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     save()
                 }

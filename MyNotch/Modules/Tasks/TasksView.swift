@@ -6,10 +6,10 @@ struct TasksView: View {
     var body: some View {
         VStack(spacing: 10) {
             if let problem = module.loadProblem {
-                PlanNotice(problem) { Button("확인") { module.dismissLoadProblem() } }
+                PlanNotice(problem) { Button(L10n.tr("확인")) { module.dismissLoadProblem() } }
             }
             if module.isUnsaved {
-                PlanNotice("저장하지 못했습니다. 앱을 끄면 변경 내용이 사라집니다") { Button("다시 저장") { module.save() } }
+                PlanNotice(L10n.tr("저장하지 못했습니다. 앱을 끄면 변경 내용이 사라집니다")) { Button(L10n.tr("다시 저장")) { module.save() } }
             }
             HStack(spacing: 10) {
                 TaskCard(module: module, section: .checklist)
@@ -28,24 +28,24 @@ private struct TaskCard: View {
     private var reminders: [ReminderItem] { section == .checklist ? module.reminders : [] }
 
     var body: some View {
-        TitledCard(title: section.rawValue, symbol: section == .checklist ? "checklist" : "flag") {
+        TitledCard(title: section.title, symbol: section == .checklist ? "checklist" : "flag") {
             if let label = module.undoLabel(in: section) {
                 Button { module.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(IconButtonStyle(size: 22))
-                    .help("\(label) 실행 취소")
-                    .accessibilityLabel("\(label) 실행 취소")
+                    .help(L10n.tr("%@ 실행 취소", en: "Undo %@", label))
+                    .accessibilityLabel(L10n.tr("%@ 실행 취소", en: "Undo %@", label))
             }
             let count = module.active(in: section).count + reminders.count
             if count > 0 {
                 Text(verbatim: "\(count)").font(.notchNumber).foregroundStyle(Theme.secondary)
                     .padding(.trailing, 4)
-                    .accessibilityLabel("남은 항목 \(count)개")
+                    .accessibilityLabel(L10n.tr("남은 항목 %lld개", count))
             }
         } content: {
             VStack(spacing: 8) {
                 TaskForm(
                     draft: newDraft, section: section, module: module, showsDetails: module.drafts[section] != nil,
-                    submitTitle: "추가", submitSymbol: "plus"
+                    submitTitle: L10n.tr("추가"), submitSymbol: "plus"
                 ) {
                     if module.commit(newDraft.wrappedValue, in: section) { module.drafts[section] = nil }
                 }
@@ -68,9 +68,9 @@ private struct TaskCard: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
             Text(verbatim: text).foregroundStyle(Theme.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             if module.canOpenReminderSettings {
-                Button("설정 열기") { module.openPrivacySettings() }
+                Button(L10n.tr("설정 열기")) { module.openPrivacySettings() }
                     .buttonStyle(PillButtonStyle())
-                    .accessibilityLabel("미리 알림 권한 설정 열기")
+                    .accessibilityLabel(L10n.tr("미리 알림 권한 설정 열기"))
             }
         }
         .font(.notchLabel)
@@ -84,8 +84,8 @@ private struct TaskCard: View {
         let completed = module.completed(in: section)
         if active.isEmpty, completed.isEmpty, reminders.isEmpty {
             ModuleMessage(
-                title: section == .checklist ? "할 일이 없습니다" : "데드라인이 없습니다",
-                detail: section == .checklist ? "위에 적고 return 키를 누르세요" : "날짜를 정하면 남은 날을 세어 줍니다")
+                title: section == .checklist ? L10n.tr("할 일이 없습니다") : L10n.tr("데드라인이 없습니다"),
+                detail: section == .checklist ? L10n.tr("위에 적고 return 키를 누르세요") : L10n.tr("날짜를 정하면 남은 날을 세어 줍니다"))
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
@@ -107,16 +107,16 @@ private struct TaskCard: View {
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
                         .rotationEffect(.degrees(showsCompleted ? 90 : 0))
                         .frame(width: 24)
-                    Text(verbatim: "완료 \(count)")
+                    Text(verbatim: L10n.tr("완료 %lld", count))
                 }
                 .frame(height: 26)
                 .contentShape(.rect)
             }
-            .accessibilityValue(showsCompleted ? "펼침" : "접힘")
+            .accessibilityValue(showsCompleted ? L10n.tr("펼침") : L10n.tr("접힘"))
             Spacer()
             if showsCompleted {
-                Button("모두 비우기") { module.clearCompleted(in: section) }
-                    .accessibilityLabel("완료한 항목 모두 비우기")
+                Button(L10n.tr("모두 비우기")) { module.clearCompleted(in: section) }
+                    .accessibilityLabel(L10n.tr("완료한 항목 모두 비우기"))
             }
         }
         .buttonStyle(.plain)
@@ -131,7 +131,7 @@ private struct TaskCard: View {
                 // 저장한 뒤 사라지는 입력 칸이 값을 한 번 더 쓰므로, 끝난 편집을 되살리지 않게 한다.
                 draft: Binding(get: { module.editing ?? editing }, set: { if module.editing?.id == $0.id { module.editing = $0 } }),
                 section: section, module: module, showsDetails: true,
-                submitTitle: "저장", submitSymbol: "checkmark", cancel: { module.editing = nil }
+                submitTitle: L10n.tr("저장"), submitSymbol: "checkmark", cancel: { module.editing = nil }
             ) {
                 if let draft = module.editing, module.commit(draft, in: section) { module.editing = nil }
             }
@@ -162,7 +162,7 @@ private struct TaskRow: View {
         self.module = module
         (title, detail, due, isCompleted) = (entry.title, entry.project, entry.due, entry.isCompleted)
         showsDDay = section == .deadlines
-        checkLabel = "\(entry.title) \(entry.isCompleted ? "완료 취소" : "완료")"
+        checkLabel = entry.isCompleted ? L10n.tr("%@ 완료 취소", entry.title) : L10n.tr("%@ 완료", entry.title)
         check = { module.setCompleted(entry, !entry.isCompleted, in: section) }
         edit = { module.editing = entry }
         delete = { module.delete(entry, in: section) }
@@ -170,9 +170,9 @@ private struct TaskRow: View {
 
     init(module: TasksModule, reminder: ReminderItem) {
         self.module = module
-        (title, detail, due, isCompleted) = (reminder.title, "미리 알림 · \(reminder.list)", module.dueDay(reminder), false)
+        (title, detail, due, isCompleted) = (reminder.title, L10n.tr("미리 알림 · %@", reminder.list), module.dueDay(reminder), false)
         showsDDay = false
-        checkLabel = "\(reminder.title) 미리 알림 완료"
+        checkLabel = L10n.tr("%@ 미리 알림 완료", reminder.title)
         isBusy = module.completing.contains(reminder.id)
         check = { module.complete(reminder) }
     }
@@ -224,8 +224,8 @@ private struct TaskRow: View {
     private var actions: some View {
         if let edit, let delete {
             HStack(spacing: 0) {
-                Button(action: edit) { Image(systemName: "pencil") }.accessibilityLabel("\(title) 수정")
-                Button(action: delete) { Image(systemName: "trash") }.accessibilityLabel("\(title) 삭제")
+                Button(action: edit) { Image(systemName: "pencil") }.accessibilityLabel(L10n.tr("%@ 수정", title))
+                Button(action: delete) { Image(systemName: "trash") }.accessibilityLabel(L10n.tr("%@ 삭제", title))
             }
             .buttonStyle(IconButtonStyle(size: 26, quiet: true))
             .focused($focused)
@@ -239,7 +239,7 @@ private struct TaskRow: View {
             if !detail.isEmpty { Text(verbatim: detail) }
             if let due {
                 if !detail.isEmpty { Text(verbatim: "·") }
-                Text(verbatim: (due.year == module.today.year ? "" : "\(due.year)년 ") + "\(due.month)월 \(due.day)일").fixedSize()
+                Text(verbatim: due.dateText(relativeTo: module.today)).fixedSize()
                 // 데드라인은 옆의 D-day가 남은 날을 말하므로 지난 것만 글로 덧붙인다.
                 if !isCompleted, isOverdue || !showsDDay {
                     Text(verbatim: "·")
@@ -281,8 +281,8 @@ private struct TaskForm: View {
                 if let cancel {
                     Button(action: cancel) { Image(systemName: "xmark") }
                         .buttonStyle(IconButtonStyle(size: 28, quiet: true))
-                        .accessibilityLabel("취소")
-                        .help("취소")
+                        .accessibilityLabel(L10n.tr("취소"))
+                        .help(L10n.tr("취소"))
                 }
             }
             if showsDetails { details }
@@ -292,16 +292,16 @@ private struct TaskForm: View {
     }
 
     private var titlePrompt: String {
-        cancel != nil ? "제목" : section == .checklist ? "할 일 추가" : "데드라인 추가"
+        cancel != nil ? L10n.tr("제목") : section == .checklist ? L10n.tr("할 일 추가") : L10n.tr("데드라인 추가")
     }
 
     private var details: some View {
         HStack(spacing: 6) {
             if section == .deadlines {
-                TextField("프로젝트", text: $draft.project, prompt: Text("프로젝트").foregroundStyle(Theme.tertiary))
+                TextField(L10n.tr("프로젝트", en: "Project"), text: $draft.project, prompt: Text(L10n.tr("프로젝트", en: "Project")).foregroundStyle(Theme.tertiary))
                     .notchField().onSubmit(submit)
             } else {
-                Toggle("기한", isOn: Binding(
+                Toggle(L10n.tr("기한"), isOn: Binding(
                     get: { draft.due != nil }, set: { draft.due = $0 ? module.today : nil }))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
@@ -312,7 +312,7 @@ private struct TaskForm: View {
             }
             if let due = draft.due {
                 // 팝오버를 쓰는 모양은 패널의 키보드 포커스를 빼앗아 노치를 닫는다.
-                DatePicker("날짜", selection: Binding(
+                DatePicker(L10n.tr("날짜"), selection: Binding(
                     get: { due.noon(in: module.timeZone()) },
                     set: { draft.due = CalendarDay($0, in: module.timeZone()) }
                 ), displayedComponents: .date)
@@ -338,13 +338,13 @@ struct TasksSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("미리 알림을 체크리스트에 함께 표시", isOn: Binding(
+                Toggle(L10n.tr("미리 알림을 체크리스트에 함께 표시"), isOn: Binding(
                     get: { module.remindersEnabled }, set: { module.setRemindersEnabled($0) }))
                 .disabled(!module.isRunning)
             } footer: {
                 Text(module.isRunning
-                    ? "미리 알림은 저장하지 않고 표시만 하며, 완료 표시 외에는 바꾸지 않습니다"
-                    : "할 일 모듈을 켜면 바꿀 수 있습니다")
+                    ? L10n.tr("미리 알림은 저장하지 않고 표시만 하며, 완료 표시 외에는 바꾸지 않습니다")
+                    : L10n.tr("할 일 모듈을 켜면 바꿀 수 있습니다"))
             }
             if module.remindersEnabled, module.isRunning {
                 if let text = module.reminderMessage {
@@ -352,14 +352,14 @@ struct TasksSettings: View {
                         Text(verbatim: text).foregroundStyle(.secondary)
                         Spacer()
                         if module.reminderAccess == .notDetermined {
-                            Button("권한 요청") { module.requestReminderAccess() }
+                            Button(L10n.tr("권한 요청")) { module.requestReminderAccess() }
                         } else if module.canOpenReminderSettings {
-                            Button("권한 설정 열기") { module.openPrivacySettings() }
+                            Button(L10n.tr("권한 설정 열기")) { module.openPrivacySettings() }
                         }
                     }
                 }
                 if !module.reminderLists.isEmpty {
-                    Section("표시할 목록") {
+                    Section(L10n.tr("표시할 목록")) {
                         ForEach(module.reminderLists) { list in
                             Toggle(isOn: Binding(
                                 get: { module.chosenLists.contains(list.id) },
@@ -375,7 +375,7 @@ struct TasksSettings: View {
                         }
                     }
                 } else if module.reminderAccess == .granted {
-                    Text("미리 알림 목록이 없습니다").foregroundStyle(.secondary)
+                    Text(L10n.tr("미리 알림 목록이 없습니다")).foregroundStyle(.secondary)
                 }
             }
         }
