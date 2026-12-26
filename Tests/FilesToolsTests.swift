@@ -309,6 +309,35 @@ struct FilesToolsTests {
         #expect(code == ECANCELED && downloads.names.isEmpty)
     }
 
+    /// 강제 종료로 남은 숨김 파일은 다음 저장 때 치우되, 이 앱이 만든 오래된 파일이라고 확신할 수 있는 것만 지운다.
+    @Test func onlyOldLeftoversOfThisAppAreRemoved() async throws {
+        let a = try pdf("a.pdf", pages: 1), id = UUID().uuidString
+        func add(_ name: String, days: Double = 2) throws {
+            let file = try folder.file(name)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -days * 86_400)], ofItemAtPath: file.path)
+        }
+        try add(".MyNotch-\(id)")
+        let kept = [
+            ".MyNotch-\(id.lowercased())x", ".MyNotch-\(UUID().uuidString.lowercased())", ".MyNotch-\(UUID().uuidString).pdf",
+            ".MyNotch-", ".MyNotch-메모", "MyNotch-\(UUID().uuidString)", ".mynotch-\(UUID().uuidString)", ".MyNotch-\(id.dropLast())",
+        ]
+        for name in kept { try add(name) }
+        let fresh = ".MyNotch-\(UUID().uuidString)", nested = ".MyNotch-\(UUID().uuidString)", link = ".MyNotch-\(UUID().uuidString)"
+        try add(fresh, days: 0.9)
+        try add("\(nested)/사용자 파일.txt")
+        let target = try folder.file("원본.txt"), old = Date(timeIntervalSinceNow: -200_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: folder.url.appending(path: nested).path)
+        try FileManager.default.createSymbolicLink(at: folder.url.appending(path: link), withDestinationURL: target)
+        var times = [timeval(tv_sec: Int(old.timeIntervalSince1970), tv_usec: 0), timeval(tv_sec: Int(old.timeIntervalSince1970), tv_usec: 0)]
+        try #require(lutimes(folder.url.appending(path: link).path, &times) == 0)
+
+        ToolOutput.removeLeftovers(in: folder.url, owner: getuid() + 1)
+        #expect(folder.names.contains(".MyNotch-\(id)"))
+        _ = try await run(.rotatePDF(90), [a])
+        #expect(Set(folder.names) == Set(kept + [fresh, nested, link, "원본.txt", "a.pdf", "a (회전).pdf"]))
+        #expect(FileManager.default.fileExists(atPath: folder.url.appending(path: "\(nested)/사용자 파일.txt").path))
+    }
+
     @Test func readOnlyFolderFallsBackToDownloads() async throws {
         let a = try pdf("a.pdf", pages: 1)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.url.path)
@@ -376,13 +405,19 @@ struct FilesToolsTests {
 
     /// 앱은 `stop()`이 끝나면 바로 종료된다. 그 순간에 남은 파일이 없어야 한다.
     @Test func stopRemovesUnfinishedResultsBeforeReturning() async throws {
-        let temporary = try TemporaryFolder()
-        let a = try pdf("a.pdf", pages: 300)
+        // 첫 파일의 결과가 임시 폴더에 생긴 뒤, 읽기를 열면 멈추는 파이프로 작업을 중간에 붙잡는다.
+        let temporary = try TemporaryFolder(), pipes = try TemporaryFolder()
+        let a = try pdf("a.pdf", pages: 3), pipe = pipes.url.appending(path: "b.pdf")
+        try #require(mkfifo(pipe.path, 0o600) == 0)
         let tools = FileTools(fallback: downloads.url, temporary: temporary.url)
-        tools.run(.splitPDF(nil), on: [a]) { _ in }
-        try await waitUntil { !temporary.names.isEmpty }
-        tools.stop()
-        #expect(temporary.names.isEmpty && folder.names == ["a.pdf"] && downloads.names.isEmpty)
+        tools.run(.splitPDF(nil), on: [a, pipe]) { _ in }
+        try await waitUntil { FileManager.default.subpaths(atPath: temporary.url.path)?.contains { $0.hasSuffix("a 3.pdf") } == true }
+        // `stop()`이 취소한 뒤에야 파이프를 놓아준다. 그동안 메인 스레드는 `stop()` 안에 있다.
+        withObservationTracking { _ = tools.phase } onChange: {
+            Thread.detachNewThread { close(open(pipe.path, O_WRONLY)) }
+        }
+        tools.stop(timeout: .seconds(60))
+        #expect(temporary.names.isEmpty && folder.names == ["a.pdf"] && pipes.names == ["b.pdf"] && downloads.names.isEmpty)
         try await waitUntil { !tools.isBusy }
         #expect(tools.phase == .idle)
     }
@@ -512,6 +547,89 @@ struct FilesToolsTests {
                     #expect(try await failure(operation, [cut]).contains("손상"), "\(percent) \(name)")
                 }
                 await #expect(throws: ToolError.self, "\(percent) \(name)") { try await ImageTools.recognizeText(cut) }
+            }
+        }
+    }
+
+    /// 압축하지 않은 회색 TIFF. 목차가 앞에 있어 뒤가 잘려도 ImageIO는 온전한 것처럼 읽는다. `lengths`는 조각마다 적을 길이다.
+    private func tiff(bigEndian: Bool, tiled: Bool = false, lengths: UInt32? = nil) -> Data {
+        // 64x48을 16행짜리 strip 셋이나 32x16짜리 tile 여섯으로 나눈다. 모든 조각의 합은 같다.
+        let pieces = tiled ? 6 : 3, bytes = 64 * 48 / pieces
+        var data = Data(bigEndian ? "MM".utf8 : "II".utf8)
+        func add(_ value: UInt32, _ count: Int) {
+            let bytes = (0..<count).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+            data += bigEndian ? bytes.reversed() : bytes
+        }
+        let shape: [(UInt32, UInt32)] = tiled ? [(322, 32), (323, 16)] : [(278, 16)]
+        let tags: [(UInt32, UInt32)] = [(256, 64), (257, 48), (258, 8), (259, 1), (262, 1), (277, 1)] + shape
+        let arrays = UInt32(8 + 2 + (tags.count + 2) * 12 + 4), pixels = arrays + UInt32(pieces * 8)
+        add(42, 2); add(8, 4); add(UInt32(tags.count + 2), 2)
+        for (tag, value) in tags { add(tag, 2); add(4, 2); add(1, 4); add(value, 4) }
+        for (tag, offset) in [(UInt32(tiled ? 324 : 273), arrays), (UInt32(tiled ? 325 : 279), arrays + UInt32(pieces * 4))] {
+            add(tag, 2); add(4, 2); add(UInt32(pieces), 4); add(offset, 4)
+        }
+        add(0, 4)
+        for index in 0..<pieces { add(pixels + UInt32(index * bytes), 4) }
+        for _ in 0..<pieces { add(lengths ?? UInt32(bytes), 4) }
+        return data + Data(repeating: 200, count: 64 * 48)
+    }
+
+    /// 압축하지 않은 24비트 BMP. 가로 63픽셀이라 행마다 채움이 3바이트 있다. `fileSize`는 헤더에 적을 파일 크기다.
+    private func bmp(height: Int32 = 48, fileSize: UInt32 = 0, old: Bool = false) -> Data {
+        var data = Data("BM".utf8)
+        func add(_ value: Int, _ count: Int) { data += (0..<count).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+        add(Int(fileSize), 4); add(0, 4); add(14 + (old ? 12 : 40), 4)
+        if old {
+            add(12, 4); add(63, 2); add(Int(height), 2); add(1, 2); add(24, 2)
+        } else {
+            add(40, 4); add(63, 4); add(Int(height), 4); add(1, 2); add(24, 2)
+            for _ in 0..<6 { add(0, 4) }
+        }
+        return data + Data(repeating: 200, count: 192 * 48)
+    }
+
+    @Test func uncompressedImagesWithMissingPixelsAreRejected() async throws {
+        let samples: [(name: String, data: Data, padding: Int)] = [
+            ("little.tiff", tiff(bigEndian: false), 0), ("big.tiff", tiff(bigEndian: true), 0),
+            ("tile.tiff", tiff(bigEndian: false, tiled: true), 0), ("tileBig.tiff", tiff(bigEndian: true, tiled: true), 0),
+            // 조각의 길이를 0이나 너무 큰 값으로 적은 파일도 픽셀은 온전하다.
+            ("zero.tiff", tiff(bigEndian: false, lengths: 0), 0), ("huge.tiff", tiff(bigEndian: true, lengths: .max), 0),
+            // 파일 크기를 0이나 틀린 값으로 적은 BMP, 위에서 아래로 저장한 BMP, 옛 헤더.
+            ("a.bmp", bmp(), 3), ("b.bmp", bmp(fileSize: 7), 3), ("c.bmp", bmp(fileSize: .max), 3), ("d.bmp", bmp(height: -48), 3),
+            ("e.bmp", bmp(old: true), 3),
+        ]
+        for (name, data, padding) in samples {
+            let whole = folder.url.appending(path: name)
+            // 뒤에 다른 데이터가 붙었거나 마지막 행의 채움만 없는 파일은 온전하다.
+            for data in [data, data + Data(count: 100), data.dropLast(padding)] {
+                try data.write(to: whole)
+                let image = try load(try await run(.convertImage(.png), [whole])[0]).image
+                #expect(image.width == (name.hasSuffix("bmp") ? 63 : 64) && image.height == 48, "\(name)")
+            }
+            for missing in [padding + 1, data.count / 20, data.count / 2] {
+                let cut = folder.url.appending(path: "cut-\(name)")
+                try data.dropLast(missing).write(to: cut)
+                #expect(try await failure(.convertImage(.png), [cut]).contains("손상"), "\(missing) \(name)")
+            }
+        }
+    }
+
+    /// 헤더의 어느 값이 손상돼도 넘침이나 범위 밖 읽기로 앱이 멈추지 않아야 한다.
+    @Test func damagedImageHeadersNeverCrash() throws {
+        let file = folder.url.appending(path: "x")
+        for data in [tiff(bigEndian: false), tiff(bigEndian: true, tiled: true), bmp(), bmp(old: true)] {
+            for offset in 0..<180 {
+                for (value, count) in [(UInt8.max, 1), (.max, 4), (.max, 8), (0x80, 1), (0, 4)] as [(UInt8, Int)] {
+                    var damaged = Data(data.prefix(400))
+                    damaged.replaceSubrange(offset..<offset + count, with: Data(repeating: value, count: count))
+                    try damaged.write(to: file)
+                    _ = try ImageTools.isTruncatedTIFF(ByteReader(file), pages: 3)
+                    _ = try ImageTools.isTruncatedBMP(ByteReader(file))
+                }
+            }
+            for length in 0..<180 {
+                try data.prefix(length).write(to: file)
+                #expect(try data[0] == 0x42 ? ImageTools.isTruncatedBMP(ByteReader(file)) : ImageTools.isTruncatedTIFF(ByteReader(file), pages: 1))
             }
         }
     }

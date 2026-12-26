@@ -28,13 +28,18 @@ nonisolated struct ToolOutput {
     /// 원본 폴더에 쓸 수 없으면 `fallback`에 놓는다.
     static func publish(_ outputs: [ToolOutput], fallback: URL) throws -> [URL] {
         var published: [URL] = []
+        var cleaned: Set<URL> = []
+        func place(_ output: ToolOutput, in folder: URL) throws -> URL {
+            if cleaned.insert(folder).inserted { removeLeftovers(in: folder) }
+            return try output.place(in: folder)
+        }
         do {
             for output in outputs {
                 try Task.checkCancellation()
                 do {
-                    published.append(try output.place(in: output.original.deletingLastPathComponent()))
+                    published.append(try place(output, in: output.original.deletingLastPathComponent()))
                 } catch let error as POSIXError where [.EACCES, .EPERM, .EROFS].contains(error.code) {
-                    published.append(try output.place(in: fallback))
+                    published.append(try place(output, in: fallback))
                 }
             }
             try Task.checkCancellation()
@@ -71,14 +76,29 @@ nonisolated struct ToolOutput {
         return [EXDEV, ENOTSUP, EINVAL].contains(code) ? copyExclusively(source, to: destination) : code
     }
 
+    private static let leftoverPrefix = ".MyNotch-"
+
+    /// 강제 종료로 남은 복사본을 치운다. 이 앱이 만드는 이름과 정확히 같고 하루가 지난 내 일반 파일만 지운다.
+    /// 폴더는 사용자가 넣은 파일이 있을 수 있어 그대로 둔다. 하루를 기다리는 것은 다른 복사가 아직 쓰고 있을 수 있기 때문이다.
+    static func removeLeftovers(in folder: URL, now: Date = .now, owner: uid_t = getuid()) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(leftoverPrefix) {
+            let id = String(name.dropFirst(leftoverPrefix.count)), path = folder.appending(path: name).path
+            var info = stat()
+            guard UUID(uuidString: id)?.uuidString == id, lstat(path, &info) == 0,
+                  info.st_mode & S_IFMT == S_IFREG, info.st_uid == owner,
+                  now.timeIntervalSince1970 - Double(info.st_mtimespec.tv_sec) > 86_400 else { continue }
+            unlink(path)
+        }
+    }
+
     /// 다 복사한 뒤에만 `destination`이라는 이름이 생긴다. 복사 중에 앱이 끝나도 잘린 결과가 완성본처럼 보이지 않는다.
-    /// ponytail: 복사 중에 앱이 강제로 종료되거나 볼륨이 응답하지 않는 채로 종료되면 숨김 파일 `.MyNotch-…`가 남는다. 문제가 되면 다음 저장 때 오래된 것을 치운다.
+    /// 복사 중에 앱이 강제로 종료되면 숨김 파일이 남는다. 다음에 같은 폴더에 저장할 때 `removeLeftovers`가 치운다.
     static func copyExclusively(_ source: URL, to destination: URL) -> Int32 {
         // 이미 있는 이름이나 쓸 수 없는 이름이면 복사하기 전에 알 수 있다.
         var info = stat()
         if lstat(destination.path, &info) == 0 { return EEXIST }
         guard errno == ENOENT else { return errno }
-        let temporary = destination.deletingLastPathComponent().appending(path: ".MyNotch-\(UUID().uuidString)")
+        let temporary = destination.deletingLastPathComponent().appending(path: leftoverPrefix + UUID().uuidString)
         var code = copy(source, to: temporary)
         if code == 0 { code = rename(temporary, toUnused: destination) }
         if code != 0 { try? FileManager.default.removeItem(at: temporary) }
