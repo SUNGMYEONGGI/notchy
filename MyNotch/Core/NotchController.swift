@@ -12,6 +12,8 @@ final class NotchController: NSResponder {
     private(set) var frame = CGRect.zero
     private(set) var windowFrame = CGRect.zero
     private(set) var animation: Animation?
+    /// 끌고 있는 파일의 위치. 창의 좌상단이 원점이다.
+    private(set) var dragLocation: CGPoint?
     /// 메뉴에서 직접 숨긴 상태. 앱을 다시 실행하면 보인다.
     var isHidden = false { didSet { update(animated: false) } }
 
@@ -325,6 +327,13 @@ final class NotchController: NSResponder {
         return true
     }
 
+    /// `point`는 창 좌표(좌하단 원점). 멈춰 있어도 계속 불리므로 바뀐 때만 알린다.
+    func dragMoved(to point: CGPoint) {
+        guard state.isDropping else { return }
+        let location = CGPoint(x: point.x, y: windowFrame.height - point.y)
+        if dragLocation != location { dragLocation = location }
+    }
+
     func dragCancelled() {
         guard state.isDropping else { return }
         send(.dragCancelled)
@@ -348,6 +357,7 @@ final class NotchController: NSResponder {
         let next = previous.next(event)
         guard next != previous else { return }
         state = next
+        if !next.isDropping { dragLocation = nil }
         if next == .hovering { startHoverWatch() } else { stopHoverWatch() }
         panel.acceptsKey = next == .pinned || next == .dropping(from: .pinned)
         // 드래그가 취소돼 원래 보던 화면으로 돌아온 것은 새로 연 것이 아니다.
@@ -380,7 +390,9 @@ final class NotchController: NSResponder {
 
     private var currentWings: [Wing] {
         // 알림은 놓치면 안 되므로 정보 표시를 꺼도 보여 준다.
-        Wing.choose(notice: notices.current, modules: settings.showsCompact ? registry.enabled.compactMap(\.compact) : [])
+        Wing.choose(
+            notice: notices.current, modules: settings.showsCompact ? registry.enabled.compactMap(\.compact) : [],
+            showsCharacter: settings.showsCharacter)
     }
 
     private var collapsedFrame: CGRect? {
@@ -416,6 +428,7 @@ final class NotchController: NSResponder {
         stopHoverWatch()
         settleTask?.cancel()
         state = .idle
+        dragLocation = nil
         panel.acceptsKey = false
         panel.orderOut(nil)
         frame = .zero

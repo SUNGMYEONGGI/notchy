@@ -305,7 +305,10 @@ final class PanelTests {
         controller.dismiss()
         try await waitUntil { controller.state == .idle }
         #expect(controller.dragEntered())
+        controller.dragMoved(to: CGPoint(x: 40, y: 10))
+        #expect(controller.dragLocation == CGPoint(x: 40, y: controller.windowFrame.height - 10), "좌상단 원점으로 바꾼다")
         #expect(controller.drop([file]))
+        #expect(controller.dragLocation == nil)
         try await waitUntil { files.calls.count == 7 }
         #expect(files.calls == ["open", "appear", "open", "appear", "receive", "open", "appear"])
     }

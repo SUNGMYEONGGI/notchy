@@ -12,6 +12,8 @@ Repository: `notchy` · App name: `MyNotch` (working title) · Showcase: https:/
 
 The tab bar on the left side of the notch shows up to 10 modules and puts the rest in the `…` menu. You can reorder or disable modules in Settings. Both English and Korean UI languages are supported (`Settings > General > Language`: Match System, English, Korean).
 
+The notch has a character: a pair of eyes that replaces the icon in alerts, the timer, file drops, and empty screens. It follows the file you drag, squints while you focus, and dozes during breaks. Turn it off under `Settings > Appearance`; it holds still when animations are off or Reduce Motion is on.
+
 | Module | Features |
 |---|---|
 | Home | Summary cards for Media, Timer, Calendar, Tasks, System, Usage, and Life. Click a card title to open its tab. |

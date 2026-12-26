@@ -106,7 +106,12 @@ struct NotchView: View {
     private var headline: some View {
         if let notice = controller.notices.current {
             HStack(spacing: 5) {
-                Image(systemName: notice.symbol).foregroundStyle(notice.priority == .alert ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                if controller.settings.showsCharacter, let mood = notice.mood {
+                    NotchFace(mood: mood, width: Wing.faceWidth, gaze: CGSize(width: 0.8, height: 0))
+                        .accessibilityRepresentation { Image(systemName: notice.symbol) }
+                } else {
+                    Image(systemName: notice.symbol).foregroundStyle(notice.priority == .alert ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                }
                 if let level = notice.level { Meter(progress: level).frame(width: Wing.meterWidth) }
                 Text(verbatim: notice.text)
             }
@@ -239,9 +244,15 @@ struct NotchView: View {
     // MARK: 드롭과 접힌 상태
 
     private var dropTarget: some View {
-        ModuleMessage(
-            symbol: "tray.and.arrow.down.fill", title: L10n.tr("여기에 놓기"),
-            detail: L10n.tr("%@에 추가되고, 원본은 제자리에 그대로 있습니다", controller.registry.fileDropModule?.title ?? ""))
+        VStack(spacing: 12) {
+            let showsFace = controller.settings.showsCharacter
+            if showsFace { DropFace(controller: controller) }
+            ModuleMessage(
+                symbol: showsFace ? nil : "tray.and.arrow.down.fill", title: L10n.tr("여기에 놓기"),
+                detail: L10n.tr("%@에 추가되고, 원본은 제자리에 그대로 있습니다", controller.registry.fileDropModule?.title ?? ""))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.tint.opacity(0.10), in: .rect(cornerRadius: 20, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -257,6 +268,9 @@ struct NotchView: View {
                 Image(decorative: image, scale: 2).resizable().interpolation(.high).scaledToFill()
                     .frame(width: Wing.imageWidth, height: Wing.imageWidth)
                     .clipShape(.rect(cornerRadius: 4.5, style: .continuous))
+            } else if let mood = wing.content.mood {
+                NotchFace(mood: mood, width: Wing.faceWidth, gaze: CGSize(width: 0.8, height: 0))
+                    .accessibilityRepresentation { Image(systemName: wing.content.symbol) }
             } else {
                 Image(systemName: wing.content.symbol)
                     .foregroundStyle(.tint)

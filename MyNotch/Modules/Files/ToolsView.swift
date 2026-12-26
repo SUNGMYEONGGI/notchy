@@ -91,7 +91,7 @@ struct ToolsView: View {
                 }
             } else {
                 ModuleMessage(
-                    symbol: "archivebox.fill", title: L10n.tr("ZIP 파일 하나로 압축", en: "Compress into one ZIP"),
+                    symbol: "archivebox.fill", showsFace: false, title: L10n.tr("ZIP 파일 하나로 압축", en: "Compress into one ZIP"),
                     detail: L10n.tr("같은 종류끼리 고르면 다른 도구도 보입니다", en: "Select files of the same kind to see more tools")
                 ) {
                     Button(L10n.tr("압축하기", en: "Compress")) { run(.zip) }

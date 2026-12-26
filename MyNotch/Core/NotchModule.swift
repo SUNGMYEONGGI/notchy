@@ -53,6 +53,8 @@ struct CompactContent: Equatable {
     var level: Double?
     /// 있으면 기호 자리에 작은 그림을 그린다.
     var image: CGImage?
+    /// 있으면 기호 대신 노치 캐릭터의 표정을 그린다. 설정에서 캐릭터를 끄면 기호로 돌아간다.
+    var mood: FaceMood?
     /// 글자 뒤에 움직이는 이퀄라이저 막대를 그린다.
     var isPlaying = false
     /// 메뉴 막대를 가리므로 이보다 넓히지 않는다. 기본값에는 글자가 8자 안팎까지 들어간다.

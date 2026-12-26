@@ -215,6 +215,14 @@ private struct AppearanceSettings: View {
                 }
             }
             Section {
+                Toggle(L10n.tr("노치 캐릭터 표시", en: "Show the notch character"), isOn: $settings.showsCharacter)
+            } footer: {
+                Text(L10n.tr(
+                    "알림, 타이머, 파일 놓기, 빈 화면에 기호 대신 노치의 눈이 나타납니다.",
+                    en: "The notch shows its eyes instead of an icon in alerts, the timer, file drops, and empty screens."))
+                    .foregroundStyle(.secondary)
+            }
+            Section {
                 Picker(L10n.tr("애니메이션 속도"), selection: $settings.animationSpeed) {
                     ForEach(AnimationSpeed.allCases, id: \.self) { Text($0.title) }
                 }
