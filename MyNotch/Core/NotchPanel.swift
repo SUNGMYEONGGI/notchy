@@ -76,7 +76,9 @@ final class NotchDropView: NSView {
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        controller.state.isDropping ? operation(sender) : []
+        guard controller.state.isDropping else { return [] }
+        controller.dragMoved(to: sender.draggingLocation)
+        return operation(sender)
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) { controller.dragCancelled() }

@@ -10,7 +10,8 @@ nonisolated let galleryFolder = ProcessInfo.processInfo.environment["MYNOTCH_GAL
 func snapshot(
     _ name: String, _ modules: [any NotchModule], notices: NoticeCenter = NoticeCenter(),
     size: PanelSize = .standard, drop: Bool = false, wait: Duration = .milliseconds(300),
-    folder: URL? = galleryFolder, language: AppLanguage? = nil, pill: Bool = false, expands: Bool = true
+    folder: URL? = galleryFolder, language: AppLanguage? = nil, pill: Bool = false, expands: Bool = true,
+    dragTo: CGPoint? = nil
 ) async throws {
     let folder = try #require(folder)
     let settings = AppSettings(defaults: MemoryDefaults())
@@ -42,6 +43,7 @@ func snapshot(
     pointer = CGPoint(x: -9000 + 756, y: -9000 + 970)
     if drop { _ = controller.dragEntered() } else if expands { controller.pointerEntered() }
     try await waitUntil { controller.state.isExpanded == (drop || expands) }
+    if let dragTo { controller.dragMoved(to: dragTo) }
     try await Task.sleep(for: wait)
 
     let view = try #require(controller.panel.contentView)
@@ -95,6 +97,22 @@ struct ShellGallery {
         try await snapshot("shell-notice", [], notices: notices, size: .small)
         try await snapshot("home-empty", [HomeModule()])
         try await snapshot("shell-large", [], size: .large)
+    }
+
+    /// 노치 캐릭터의 표정과 쓰이는 자리.
+    @Test func character() async throws {
+        for (index, mood) in FaceMood.allCases.enumerated() {
+            let module = FakeModule("timer")
+            module.compact = CompactContent(symbol: "timer", text: "24:59", mood: mood)
+            try await snapshot("face-\(index)-\(mood)", [module], pill: true, expands: false)
+        }
+        let notices = NoticeCenter()
+        notices.post(Notice(id: "c", symbol: "checkmark.circle.fill", text: "빌드 완료", duration: 60))
+        try await snapshot("face-notice", [], notices: notices, pill: true, expands: false)
+        try await snapshot("face-notice-open", [NotesModule(notices: notices, directory: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory))], notices: notices)
+        for (index, point) in [CGPoint(x: 40, y: 40), CGPoint(x: 700, y: 60), CGPoint(x: 360, y: 20)].enumerated() {
+            try await snapshot("face-drop-\(index)", [], drop: true, dragTo: point)
+        }
     }
 
     @Test func pill() async throws {
