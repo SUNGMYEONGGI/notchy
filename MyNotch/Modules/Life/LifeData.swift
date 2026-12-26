@@ -12,7 +12,9 @@ nonisolated struct LifeData: Codable, Equatable, Sendable {
 // MARK: 날짜
 
 nonisolated enum LifeDates {
-    static let weekdays = ["일", "월", "화", "수", "목", "금", "토"]
+    static var weekdays: [String] {
+        L10n.isEnglish ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["일", "월", "화", "수", "목", "금", "토"]
+    }
 
     static func add(_ days: Int, to day: CalendarDay) -> CalendarDay {
         CalendarDay(day.noon(in: .gmt) + TimeInterval(days * 86_400), in: .gmt)
@@ -29,7 +31,21 @@ nonisolated enum LifeDates {
         return (0..<7).map { add($0, to: start) }
     }
 
-    static func text(_ day: CalendarDay) -> String { "\(day.month)월 \(day.day)일" }
+    static func text(_ day: CalendarDay) -> String {
+        guard L10n.isEnglish else { return "\(day.month)월 \(day.day)일" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.timeZone = .gmt
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: day.noon(in: .gmt))
+    }
+
+    static func monthName(_ month: Int) -> String {
+        guard L10n.isEnglish else { return "\(month)월" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        return formatter.monthSymbols[max(0, min(11, month - 1))]
+    }
 }
 
 nonisolated struct SpendingMonth: Hashable, Comparable {
@@ -64,7 +80,7 @@ nonisolated struct Habit: Codable, Equatable, Identifiable, Sendable {
     var checks: Set<CalendarDay> = []
 
     var targetText: String { Self.targetText(target) }
-    static func targetText(_ target: Int) -> String { target == 7 ? "매일" : "주 \(target)일" }
+    static func targetText(_ target: Int) -> String { target == 7 ? L10n.tr("매일") : L10n.tr("주 %lld일", target) }
 
     func count(in week: [CalendarDay]) -> Int { week.count(where: checks.contains) }
 
@@ -86,7 +102,8 @@ nonisolated struct Habit: Codable, Equatable, Identifiable, Sendable {
 
     func streakText(today: CalendarDay, firstWeekday: Int) -> String? {
         let streak = streak(today: today, firstWeekday: firstWeekday)
-        return streak == 0 ? nil : "\(streak)\(target == 7 ? "일" : "주") 연속"
+        guard streak > 0 else { return nil }
+        return target == 7 ? L10n.tr("%lld일 연속", streak) : L10n.tr("%lld주 연속", streak)
     }
 }
 
@@ -109,6 +126,8 @@ nonisolated struct Expense: Codable, Equatable, Identifiable, Sendable {
     static let subscriptionCategory = "구독"
     static let categories = ["식비", "교통", "쇼핑", "생활", "건강", "문화", subscriptionCategory, "기타"]
 
+    static func displayName(_ category: String) -> String { L10n.tr(category) }
+
     static func symbol(_ category: String) -> String {
         switch category {
         case "식비": "fork.knife"
@@ -124,10 +143,11 @@ nonisolated struct Expense: Codable, Equatable, Identifiable, Sendable {
 
     /// 엑셀이 한글을 알아보도록 BOM을 붙인다.
     static func csv(_ expenses: [Expense]) -> String {
+        let header = L10n.isEnglish ? ["Date", "Amount", "Category", "Note"] : ["날짜", "금액", "분류", "메모"]
         let rows = expenses.sorted { $0.day < $1.day }.map {
-            [String(format: "%04d-%02d-%02d", $0.day.year, $0.day.month, $0.day.day), "\($0.amount)", field($0.category), field($0.note)]
+            [String(format: "%04d-%02d-%02d", $0.day.year, $0.day.month, $0.day.day), "\($0.amount)", field(displayName($0.category)), field($0.note)]
         }
-        return "\u{FEFF}" + ([["날짜", "금액", "분류", "메모"]] + rows).map { $0.joined(separator: ",") + "\r\n" }.joined()
+        return "\u{FEFF}" + ([header] + rows).map { $0.joined(separator: ",") + "\r\n" }.joined()
     }
 
     /// 스프레드시트가 수식으로 실행할 수 있는 글자로 시작하면 작은따옴표를 앞에 붙인다.
@@ -142,6 +162,7 @@ nonisolated struct Expense: Codable, Equatable, Identifiable, Sendable {
 nonisolated struct Subscription: Codable, Equatable, Identifiable, Sendable {
     enum Cycle: String, Codable, CaseIterable, Sendable {
         case monthly = "매월", yearly = "매년"
+        var title: String { L10n.tr(rawValue) }
     }
 
     var id = UUID()
@@ -176,7 +197,9 @@ nonisolated struct Subscription: Codable, Equatable, Identifiable, Sendable {
         SpendingMonth(index: SpendingMonth(due).index + cycles * (cycle == .monthly ? 1 : 12)).day(day)
     }
 
-    var cycleText: String { cycle == .monthly ? "매월 \(day)일" : "매년 \(month)월 \(day)일" }
+    var cycleText: String {
+        cycle == .monthly ? L10n.tr("매월 %lld일", day) : L10n.tr("매년 %lld월 %lld일", month, day)
+    }
 
     /// 매년 결제는 12로 나눠 한 달 몫으로 더한다.
     static func monthlyTotal(_ subscriptions: [Subscription]) -> Int {
@@ -188,8 +211,8 @@ nonisolated struct Subscription: Codable, Equatable, Identifiable, Sendable {
 nonisolated enum Won {
     static let limit = 1_000_000_000_000
 
-    static func text(_ amount: Int) -> String { number(amount) + "원" }
-    static func number(_ amount: Int) -> String { amount.formatted(.number.locale(Locale(identifier: "ko_KR"))) }
+    static func text(_ amount: Int) -> String { L10n.isEnglish ? "₩" + number(amount) : number(amount) + "원" }
+    static func number(_ amount: Int) -> String { amount.formatted(.number.locale(L10n.locale)) }
 
     /// "12000", "12,000원", "1만2천", "3만 5,000". 자릿수가 어긋난 쉼표나 소수점은 잘못 적었을 수 있어 받지 않는다.
     static func parse(_ text: String) -> Int? {

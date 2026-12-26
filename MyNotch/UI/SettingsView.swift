@@ -16,14 +16,14 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $pane) {
-                Label("일반", systemImage: "gearshape").tag(Pane.general)
-                Label("모듈", systemImage: "square.grid.2x2").tag(Pane.modules)
-                Label("외형", systemImage: "paintbrush").tag(Pane.appearance)
-                Label("앱별 탭", systemImage: "macwindow.on.rectangle").tag(Pane.context)
-                Label("단축키", systemImage: "keyboard").tag(Pane.shortcuts)
-                Label("데이터", systemImage: "externaldrive").tag(Pane.data)
+                Label(L10n.tr("일반"), systemImage: "gearshape").tag(Pane.general)
+                Label(L10n.tr("모듈"), systemImage: "square.grid.2x2").tag(Pane.modules)
+                Label(L10n.tr("외형"), systemImage: "paintbrush").tag(Pane.appearance)
+                Label(L10n.tr("앱별 탭"), systemImage: "macwindow.on.rectangle").tag(Pane.context)
+                Label(L10n.tr("단축키"), systemImage: "keyboard").tag(Pane.shortcuts)
+                Label(L10n.tr("데이터"), systemImage: "externaldrive").tag(Pane.data)
                 if !configurable.isEmpty {
-                    Section("모듈 설정") {
+                    Section(L10n.tr("모듈 설정")) {
                         ForEach(configurable, id: \.id) { module in
                             Label(module.title, systemImage: module.symbol).tag(Pane.module(module.id))
                         }
@@ -36,6 +36,8 @@ struct SettingsView: View {
             detail
         }
         .frame(width: 680, height: 460)
+        .id(settings.language)
+        .environment(\.locale, settings.language.locale)
     }
 
     /// 꺼진 모듈은 데이터를 읽지 않은 상태라 설정도 보여 주지 않는다.
@@ -45,22 +47,22 @@ struct SettingsView: View {
     private var detail: some View {
         switch pane {
         case .general, nil:
-            GeneralSettings(settings: settings, loginItem: loginItem).navigationTitle("일반")
+            GeneralSettings(settings: settings, loginItem: loginItem).navigationTitle(L10n.tr("일반"))
         case .modules:
-            ModuleSettings(registry: registry).navigationTitle("모듈")
+            ModuleSettings(registry: registry).navigationTitle(L10n.tr("모듈"))
         case .appearance:
-            AppearanceSettings(settings: settings).navigationTitle("외형")
+            AppearanceSettings(settings: settings).navigationTitle(L10n.tr("외형"))
         case .context:
-            ContextSettings(context: context, registry: registry).navigationTitle("앱별 탭")
+            ContextSettings(context: context, registry: registry).navigationTitle(L10n.tr("앱별 탭"))
         case .shortcuts:
-            ShortcutSettings(hotKeys: hotKeys, registry: registry).navigationTitle("단축키")
+            ShortcutSettings(hotKeys: hotKeys, registry: registry).navigationTitle(L10n.tr("단축키"))
         case .data:
-            DataSettings().navigationTitle("데이터")
+            DataSettings().navigationTitle(L10n.tr("데이터"))
         case .module(let id):
             if let module = configurable.first(where: { $0.id == id }), let view = module.settingsView {
                 view.id(id).navigationTitle(module.title)
             } else {
-                ContentUnavailableView("꺼진 모듈입니다", systemImage: "square.dashed", description: Text("모듈 화면에서 다시 켤 수 있습니다"))
+                ContentUnavailableView(L10n.tr("꺼진 모듈입니다"), systemImage: "square.dashed", description: Text(L10n.tr("모듈 화면에서 다시 켤 수 있습니다")))
             }
         }
     }
@@ -72,22 +74,25 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("실행") {
+            Section(L10n.tr("실행")) {
+                Picker(L10n.tr("언어"), selection: $settings.language) {
+                    ForEach(AppLanguage.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
                 LoginItemMenu(loginItem: loginItem)
-                Toggle("Dock에 표시", isOn: $settings.showsInDock)
+                Toggle(L10n.tr("Dock에 표시"), isOn: $settings.showsInDock)
             }
-            Section("노치") {
-                Toggle("접힌 상태에 정보 표시", isOn: $settings.showsCompact)
-                delay("펼치기 전 대기", $settings.openDelay)
-                delay("닫기 전 대기", $settings.closeDelay)
+            Section(L10n.tr("노치")) {
+                Toggle(L10n.tr("접힌 상태에 정보 표시"), isOn: $settings.showsCompact)
+                delay(L10n.tr("펼치기 전 대기"), $settings.openDelay)
+                delay(L10n.tr("닫기 전 대기"), $settings.closeDelay)
             }
             Section {
-                Toggle("전체화면에서 숨기기", isOn: $settings.hidesInFullScreen)
-                Toggle("화면 공유와 녹화에서 제외 요청", isOn: $settings.hidesFromCapture)
+                Toggle(L10n.tr("전체화면에서 숨기기"), isOn: $settings.hidesInFullScreen)
+                Toggle(L10n.tr("화면 공유와 녹화에서 제외 요청"), isOn: $settings.hidesFromCapture)
             } header: {
-                Text("숨기기")
+                Text(L10n.tr("숨기기"))
             } footer: {
-                Text("제외 요청은 보장되지 않습니다. 캡처하는 앱과 macOS 버전에 따라 노치 내용이 그대로 보일 수 있고, MyNotch는 화면 공유가 시작됐는지 알 수 없습니다. 확실히 가리려면 공유하기 전에 메뉴 막대의 MyNotch 메뉴에서 \"노치 숨기기\"를 누르세요.")
+                Text(L10n.tr("제외 요청은 보장되지 않습니다. 캡처하는 앱과 macOS 버전에 따라 노치 내용이 그대로 보일 수 있고, MyNotch는 화면 공유가 시작됐는지 알 수 없습니다. 확실히 가리려면 공유하기 전에 메뉴 막대의 MyNotch 메뉴에서 \"노치 숨기기\"를 누르세요."))
                     .foregroundStyle(.secondary)
             }
         }
@@ -109,7 +114,7 @@ private struct GeneralSettings: View {
             HStack {
                 Slider(value: value, in: AppSettings.delayRange, step: 0.05) { Text(title) }
                     .labelsHidden()
-                Text("\(value.wrappedValue, format: .number.precision(.fractionLength(2)))초")
+                Text(L10n.tr("%.2f초", value.wrappedValue))
                     .monospacedDigit()
                     .frame(width: 48, alignment: .trailing)
             }
@@ -140,14 +145,14 @@ private struct ModuleSettings: View {
                 return .handled
             }
             HStack {
-                Button("위로") { moveSelection(by: -1) }
+                Button(L10n.tr("위로")) { moveSelection(by: -1) }
                     .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                     .disabled(!canMove(by: -1))
-                Button("아래로") { moveSelection(by: 1) }
+                Button(L10n.tr("아래로")) { moveSelection(by: 1) }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                     .disabled(!canMove(by: 1))
                 Spacer()
-                Text("끌어서 순서 변경 · 선택 후 스페이스로 켜고 끄기, ⌥⌘↑↓로 이동")
+                Text(L10n.tr("끌어서 순서 변경 · 선택 후 스페이스로 켜고 끄기, ⌥⌘↑↓로 이동"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -178,14 +183,14 @@ private struct AppearanceSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("펼친 크기", selection: $settings.panelSize) {
+                Picker(L10n.tr("펼친 크기"), selection: $settings.panelSize) {
                     ForEach(PanelSize.allCases, id: \.self) { Text($0.title) }
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("패널을 키우면 모듈 화면도 함께 커집니다. 둘레 여백은 같습니다.").foregroundStyle(.secondary)
+                Text(L10n.tr("패널을 키우면 모듈 화면도 함께 커집니다. 둘레 여백은 같습니다.")).foregroundStyle(.secondary)
             }
-            Picker("강조 색", selection: $settings.accent) {
+            Picker(L10n.tr("강조 색"), selection: $settings.accent) {
                 ForEach(AccentChoice.allCases, id: \.self) { choice in
                     Label {
                         Text(choice.title)
@@ -195,12 +200,12 @@ private struct AppearanceSettings: View {
                 }
             }
             Section {
-                Picker("애니메이션 속도", selection: $settings.animationSpeed) {
+                Picker(L10n.tr("애니메이션 속도"), selection: $settings.animationSpeed) {
                     ForEach(AnimationSpeed.allCases, id: \.self) { Text($0.title) }
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("시스템 설정의 \"동작 줄이기\"가 켜져 있으면 애니메이션을 쓰지 않습니다.").foregroundStyle(.secondary)
+                Text(L10n.tr("시스템 설정의 \"동작 줄이기\"가 켜져 있으면 애니메이션을 쓰지 않습니다.")).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

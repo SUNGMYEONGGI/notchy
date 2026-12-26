@@ -68,14 +68,14 @@ final class AudioController {
     /// 사용자가 직접 골랐을 때만 부른다.
     func select(_ device: AudioDevice) {
         run(.select(device.id)) { [weak self] status in
-            self?.error = status == noErr ? nil : "\(device.name)(으)로 바꾸지 못했습니다"
+            self?.error = status == noErr ? nil : L10n.tr("%@(으)로 바꾸지 못했습니다", device.name)
         }
     }
 
     func setMuted(_ muted: Bool) {
         guard let device = state?.current else { return }
         run(.mute(muted, device)) { [weak self] status in
-            self?.error = status == noErr ? nil : "음소거를 바꾸지 못했습니다"
+            self?.error = status == noErr ? nil : L10n.tr("음소거를 바꾸지 못했습니다")
         }
     }
 
@@ -111,7 +111,7 @@ final class AudioController {
         run(.volume(sent.volume, sent.device)) { [weak self] status in
             guard let self else { return }
             isSendingVolume = false
-            error = status == noErr ? nil : "볼륨을 바꾸지 못했습니다"
+            error = status == noErr ? nil : L10n.tr("볼륨을 바꾸지 못했습니다")
             if let adjusting, adjusting != sent {
                 sendVolume()
             } else if !isDragging {

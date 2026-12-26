@@ -18,7 +18,7 @@ struct DeveloperSystem {
     var chooseFolders: @MainActor (_ message: String) async -> [URL] = { message in
         let panel = NSOpenPanel()
         (panel.canChooseFiles, panel.canChooseDirectories, panel.allowsMultipleSelection) = (false, true, true)
-        (panel.message, panel.prompt) = (message, "추가")
+        (panel.message, panel.prompt) = (message, L10n.tr("추가"))
         // Dock에 없는 앱은 먼저 활성화해야 창이 앞에 뜬다.
         NSApp.activate()
         return await panel.begin() == .OK ? panel.urls : []
@@ -34,9 +34,9 @@ final class DeveloperModule: NotchModule {
         case repositories, ports, terminal, docker
         var title: String {
             switch self {
-            case .repositories: "저장소"
-            case .ports: "포트"
-            case .terminal: "터미널"
+            case .repositories: L10n.tr("저장소")
+            case .ports: L10n.tr("포트")
+            case .terminal: L10n.tr("터미널")
             case .docker: "Docker"
             }
         }
@@ -55,7 +55,7 @@ final class DeveloperModule: NotchModule {
     }
 
     let id = "developer"
-    let title = "개발"
+    var title: String { L10n.tr("개발") }
     let symbol = "chevron.left.forwardslash.chevron.right"
 
     var part = Part.repositories {
@@ -132,8 +132,8 @@ final class DeveloperModule: NotchModule {
     private func load() {
         let value = store.load()
         switch store.problem {
-        case .unreadable: loadProblem = "저장된 목록을 읽지 못했습니다. 파일은 그대로 있습니다"
-        case .corrupt: loadProblem = "저장된 목록이 손상돼 파일을 따로 보관하고 새로 시작했습니다"
+        case .unreadable: loadProblem = L10n.tr("저장된 목록을 읽지 못했습니다. 파일은 그대로 있습니다")
+        case .corrupt: loadProblem = L10n.tr("저장된 목록이 손상돼 파일을 따로 보관하고 새로 시작했습니다")
         case nil: loadProblem = nil
         }
         saved = value ?? Saved()
@@ -153,7 +153,7 @@ final class DeveloperModule: NotchModule {
         do {
             try store.save(next)
         } catch {
-            message = "저장하지 못해 목록을 바꾸지 않았습니다"
+            message = L10n.tr("저장하지 못해 목록을 바꾸지 않았습니다")
             return false
         }
         saved = next
@@ -167,7 +167,7 @@ final class DeveloperModule: NotchModule {
         isChoosing = true
         Task {
             let isRepository = list == \.repositories
-            let urls = await system.chooseFolders(isRepository ? "상태를 볼 Git 저장소 폴더를 고르세요" : "터미널로 열 폴더를 고르세요")
+            let urls = await system.chooseFolders(isRepository ? L10n.tr("상태를 볼 Git 저장소 폴더를 고르세요") : L10n.tr("터미널로 열 폴더를 고르세요"))
             isChoosing = false
             let added = urls.map(\.standardizedFileURL.path)
             guard !added.isEmpty, change({ saved in saved[keyPath: list] += added.filter { !saved[keyPath: list].contains($0) } }) else { return }
@@ -187,7 +187,7 @@ final class DeveloperModule: NotchModule {
     /// 주소가 형식에 맞지 않으면 `false`.
     func addHost(_ address: String, name: String = "") -> Bool {
         guard let host = SSHHost(address: address, name: name) else {
-            message = "주소를 user@host:port 형식으로 적어 주세요. 비밀번호는 넣지 않습니다"
+            message = L10n.tr("주소를 user@host:port 형식으로 적어 주세요. 비밀번호는 넣지 않습니다")
             return false
         }
         return change { $0.hosts.append(host) }
@@ -277,12 +277,12 @@ final class DeveloperModule: NotchModule {
         let label = "\(request.port.name)(\(process.pid))"
         // 확인하는 사이 PID가 다른 프로세스로 넘어갔을 수 있어, 보내기 직전에 시작 시각까지 비교한다.
         guard system.identity(process.pid) == process else {
-            message = "\(label)은(는) 이미 끝나 신호를 보내지 않았습니다"
+            message = L10n.tr("%@은(는) 이미 끝나 신호를 보내지 않았습니다", label)
             return refresh()
         }
         let error = system.signal(process.pid, request.isForced ? SIGKILL : SIGTERM)
         guard error == 0 || error == ESRCH else {
-            message = "\(label)을(를) 종료하지 못했습니다: \(String(cString: strerror(error)))"
+            message = L10n.tr("%@을(를) 종료하지 못했습니다: %@", label, String(cString: strerror(error)))
             return
         }
         run(.ports) { [self] in
@@ -298,7 +298,7 @@ final class DeveloperModule: NotchModule {
             guard isAlive, part == .ports, case .success(let ports) = result, ports.contains(where: { $0.id == request.port.id }) else { return }
             // 이미 강제로 끝내려 했다면 더 할 수 있는 일이 없다.
             if request.isForced {
-                message = "\(label)이(가) 아직 끝나지 않았습니다"
+                message = L10n.tr("%@이(가) 아직 끝나지 않았습니다", label)
             } else if confirming == nil {
                 confirming = Termination(port: request.port, isForced: true)
             }
@@ -308,17 +308,17 @@ final class DeveloperModule: NotchModule {
     // MARK: 터미널
 
     func openTerminal(at path: String) {
-        guard let app = terminal.flatMap(system.application) else { return message = "터미널 앱을 찾지 못했습니다" }
+        guard let app = terminal.flatMap(system.application) else { return message = L10n.tr("터미널 앱을 찾지 못했습니다") }
         perform { [system] in
             // 등록한 뒤 폴더 자리에 스크립트 파일이 생기면 터미널이 그것을 실행한다.
-            guard await Self.isFolder(path) else { throw DeveloperProblem("폴더를 찾지 못했습니다: \((path as NSString).lastPathComponent)") }
+            guard await Self.isFolder(path) else { throw DeveloperProblem(L10n.tr("폴더를 찾지 못했습니다: %@", (path as NSString).lastPathComponent)) }
             try await system.open(URL(filePath: path, directoryHint: .isDirectory), app)
         }
     }
 
     func connect(_ host: SSHHost) {
-        guard let app = terminal.flatMap(system.application) else { return message = "터미널 앱을 찾지 못했습니다" }
-        guard let url = host.url else { return message = "\(host.name)의 주소가 올바르지 않아 열지 않았습니다" }
+        guard let app = terminal.flatMap(system.application) else { return message = L10n.tr("터미널 앱을 찾지 못했습니다") }
+        guard let url = host.url else { return message = L10n.tr("%@의 주소가 올바르지 않아 열지 않았습니다", host.name) }
         perform { [system] in try await system.open(url, app) }
     }
 
@@ -328,7 +328,7 @@ final class DeveloperModule: NotchModule {
         message = nil
         Task {
             do { try await work() } catch {
-                message = (error as? DeveloperProblem)?.errorDescription ?? "열지 못했습니다: \(error.localizedDescription)"
+                message = (error as? DeveloperProblem)?.errorDescription ?? L10n.tr("열지 못했습니다: %@", error.localizedDescription)
             }
         }
     }

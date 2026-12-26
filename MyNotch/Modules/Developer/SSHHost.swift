@@ -41,5 +41,5 @@ nonisolated struct SSHHost: Codable, Hashable, Identifiable, Sendable {
 enum TerminalApp: String, CaseIterable, Identifiable {
     case terminal = "com.apple.Terminal", iTerm = "com.googlecode.iterm2"
     var id: Self { self }
-    var name: String { self == .terminal ? "터미널" : "iTerm" }
+    var name: String { self == .terminal ? L10n.tr("터미널") : "iTerm" }
 }

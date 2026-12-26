@@ -7,7 +7,7 @@ struct Note: Codable, Identifiable, Equatable {
     var pinned = false
 
     var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
-    var title: String { lines.first ?? "새 메모" }
+    var title: String { lines.first ?? L10n.tr("새 메모") }
     /// 제목 다음 줄. 없으면 빈 문자열.
     var preview: String { lines.dropFirst().first ?? "" }
 
@@ -40,15 +40,15 @@ final class NotesModule: NotchModule {
 
         var text: String {
             switch self {
-            case .unreadable: "메모 파일을 읽지 못했습니다. 지금 쓴 글은 저장되지 않습니다"
-            case .corrupt: "메모 파일이 손상되어 따로 보관하고 새로 시작했습니다"
-            case .saveFailed: "저장하지 못했습니다. 앱을 끄면 바뀐 내용이 사라집니다"
+            case .unreadable: L10n.tr("메모 파일을 읽지 못했습니다. 지금 쓴 글은 저장되지 않습니다")
+            case .corrupt: L10n.tr("메모 파일이 손상되어 따로 보관하고 새로 시작했습니다")
+            case .saveFailed: L10n.tr("저장하지 못했습니다. 앱을 끄면 바뀐 내용이 사라집니다")
             }
         }
     }
 
     let id = "notes"
-    let title = "메모"
+    var title: String { L10n.tr("메모") }
     let symbol = "note.text"
 
     /// 화면에 보이는 순서. 입력 중에는 바꾸지 않고 `arrange()`에서만 다시 정렬한다.
@@ -227,7 +227,7 @@ final class NotesModule: NotchModule {
         problem = new
         notices.post(Notice(
             id: id, symbol: "exclamationmark.triangle.fill",
-            text: new == .saveFailed ? "메모 저장 실패" : "메모 읽기 실패", priority: .alert))
+            text: new == .saveFailed ? L10n.tr("메모 저장 실패") : L10n.tr("메모 읽기 실패"), priority: .alert))
     }
 
     // MARK: 내보내기
@@ -248,9 +248,9 @@ final class NotesModule: NotchModule {
     func exportFromNotch(_ note: Note, to url: URL) async {
         do {
             try await export(note, to: url)
-            notices.post(Notice(id: id, symbol: "checkmark.circle.fill", text: "메모 내보냄"))
+            notices.post(Notice(id: id, symbol: "checkmark.circle.fill", text: L10n.tr("메모 내보냄")))
         } catch {
-            notices.post(Notice(id: id, symbol: "exclamationmark.triangle.fill", text: "메모 내보내기 실패", priority: .alert))
+            notices.post(Notice(id: id, symbol: "exclamationmark.triangle.fill", text: L10n.tr("메모 내보내기 실패"), priority: .alert))
         }
     }
 }

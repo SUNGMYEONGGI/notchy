@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MyNotch — Native MacBook Notch Utility</title>
-<meta name="description" content="A personal local-first macOS app that brings music, files and PDFs, clipboard history, timers, calendar, tasks, workspaces, developer and research tools, usage stats, habits, and safe automation into your MacBook notch.">
-<meta property="og:title" content="MyNotch — Native MacBook Notch Utility">
-<meta property="og:description" content="16 local modules, $0 paid APIs, 0.06% idle CPU. Native SwiftUI + AppKit MacBook notch utility.">
+<title>MyNotch: MacBook Notch Utility</title>
+<meta name="description" content="A personal macOS app built with SwiftUI and AppKit. 16 local modules inside your MacBook notch: music, files, clipboard, timers, calendar, tasks, workspaces, developer and research tools, usage logs, life tracking, and automation.">
+<meta property="og:title" content="MyNotch: MacBook Notch Utility">
+<meta property="og:description" content="16 local modules in SwiftUI and AppKit. $0 paid APIs, 0.06% idle CPU, English and Korean UI.">
 <meta property="og:image" content="screens/home.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
@@ -18,7 +19,7 @@
 <body>
 <header class="nav">
   <div class="rail nav-in">
-    <a class="brand" href="./"><img src="icon.svg" width="28" height="28" alt="">MyNotch</a>
+    <a class="brand" href="./"><img src="icon.png" width="28" height="28" alt="">MyNotch</a>
     <nav aria-label="Main navigation">
       <a href="#demo">Demo</a>
       <a href="#architecture">Architecture</a>
@@ -40,8 +41,8 @@
 <main class="rail">
   <section class="hero">
     <a class="pill" href="#architecture"><span class="pill-dot"></span>16 Local Modules · $0 Paid APIs · 0.06% Idle CPU</a>
-    <h1>Every daily tool,<br>inside your MacBook notch.</h1>
-    <p class="lede">Music, files &amp; PDFs, clipboard history, timers, calendar, and tasks alongside workspaces, developer and research tools, usage stats, habits, and safe automation—all running natively inside your MacBook notch without switching apps.</p>
+    <h1>16 daily tools,<br>inside the MacBook notch.</h1>
+    <p class="lede">Open Spotify controls, files, PDFs, clipboard history, timers, calendar, tasks, workspaces, dev and research tools, usage stats, habits, and automation from the top of your screen. Built in SwiftUI and AppKit for local use, in English and Korean.</p>
     <div class="cta">
       <a class="btn primary" href="#install">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
@@ -49,7 +50,7 @@
       </a>
       <a class="btn" href="https://github.com/SUNGMYEONGGI/notchy">View on GitHub</a>
     </div>
-    <p class="release" id="release">Apple Silicon MacBook (notch) · macOS 27 or later · Native SwiftUI + AppKit</p>
+    <p class="release" id="release">Apple Silicon MacBook (notch) · macOS 27 or later · SwiftUI + AppKit</p>
     <div class="cast" id="cast" aria-label="Jump to module preview"></div>
   </section>
 
@@ -58,7 +59,7 @@
     <div class="app">
       <div class="app-bar">
         <i></i><i></i><i></i>
-        <span class="title">MyNotch · Live App Renders</span>
+        <span class="title">MyNotch · App Renders</span>
         <div class="bar-actions">
           <button type="button" class="chip-btn" id="auto-play" aria-pressed="false">Auto-cycle</button>
           <button type="button" class="chip-btn" id="toggle-notch">Collapse</button>
@@ -71,7 +72,7 @@
         </div>
         <div class="notch-stage">
           <button type="button" class="notch-compact" id="notch-compact" aria-label="Expand notch">
-            <span class="wing"><i class="wing-dot" style="background:#54e085"></i>Night Letter</span>
+            <span class="wing"><i class="wing-dot" style="background:#54e085"></i>Midnight Signal</span>
             <span class="wing-gap"></span>
             <span class="wing time"><i class="wing-dot" style="background:#ff805c"></i>24:12</span>
           </button>
@@ -79,7 +80,7 @@
             <img id="notch-screen" src="screens/home.webp" width="1392" height="664" alt="MyNotch Home module screenshot">
           </div>
         </div>
-        <div class="dock-hint">Click the collapsed notch to expand it, or select any tab below to preview all 16 modules</div>
+        <div class="dock-hint">Click the collapsed notch to expand it, or pick any tab below to preview all 16 modules</div>
       </div>
       <div class="switcher-wrap">
         <div class="mod-tabs" id="mod-tabs" role="tablist" aria-label="Module selector"></div>
@@ -89,14 +90,14 @@
   </section>
 
   <section class="logos" aria-label="Local macOS frameworks and tools integrated">
-    <p>No cloud backend or paid APIs—built directly on public macOS frameworks and local tools</p>
+    <p>Built on public macOS frameworks and local tools, with no cloud backend</p>
     <div class="marquee" id="marquee"></div>
   </section>
 
   <section class="sdk" id="architecture">
     <div class="head">
-      <h2>Light on idle, strict on execution</h2>
-      <p>All 16 modules implement an isolated <code>NotchModule</code> contract. Disabled modules tear down their observers and timers immediately to stay off the CPU, and every external executable runs through a shared allowlist and secret-redaction layer.</p>
+      <h2>Low idle cost and explicit safeguards</h2>
+      <p>Each module implements an isolated <code>NotchModule</code> protocol. When you turn a module off, it stops its observers and timers. External commands run through a shared allowlist and secret redactor.</p>
     </div>
     <div class="beams" id="beams">
       <svg class="beam-svg" aria-hidden="true"></svg>
@@ -106,14 +107,14 @@
         <div class="node" data-id="event">App, Folder &amp; Device Events</div>
       </div>
       <div class="col">
-        <div class="node sdk-node" data-id="engine" data-from="hover hotkey"><b>NotchEngine · ContextSwitcher</b><small>State machine, per-app tabs, focus policy</small></div>
-        <div class="node sdk-node" data-id="runner" data-from="event"><b>ProcessRunner · ScriptLibrary</b><small>Absolute-path allowlist, no shell</small></div>
+        <div class="node sdk-node" data-id="engine" data-from="hover hotkey"><b>NotchEngine · ContextSwitcher</b><small>State machine, app tabs, focus rules</small></div>
+        <div class="node sdk-node" data-id="runner" data-from="event"><b>ProcessRunner · ScriptLibrary</b><small>Path allowlist, no shell</small></div>
       </div>
       <div class="col">
         <div class="node hub" data-id="core" data-from="engine runner">
           <span class="hub-dots" id="hub-dots" aria-hidden="true"></span>
           <b>MyNotch Core</b>
-          <small>16 isolated modules · NoticeCenter</small>
+          <small>16 modules · NoticeCenter</small>
         </div>
       </div>
       <div class="col">
@@ -127,26 +128,26 @@
       <dl class="sdk-points">
         <div>
           <dt>0.06% idle CPU, 63–78 MB RSS</dt>
-          <dd>Measured over a 10-minute idle soak on the Release build with all 16 modules enabled. Event notifications, monotonic clocks, and generous timer <code>tolerance</code> take priority over polling.</dd>
+          <dd>Measured over a 10-minute idle soak on the Release build with all 16 modules on. MyNotch uses system notifications, monotonic clocks, and timer <code>tolerance</code> rather than tight polling.</dd>
         </div>
         <div>
-          <dt>Non-destructive files &amp; safe persistence</dt>
-          <dd>Shelf files, research PDFs, and <code>.tex</code> projects are stored as bookmarks only. <code>JSONStore</code> refuses to overwrite unreadable files and preserves corrupt data as <code>.corrupt-*</code>.</dd>
+          <dt>Bookmark storage and safe writes</dt>
+          <dd>Shelf items, research PDFs, and <code>.tex</code> files store bookmarks only. <code>JSONStore</code> skips overwriting unreadable files and moves corrupt data to <code>.corrupt-*</code>.</dd>
         </div>
         <div>
-          <dt>Shell-free runner &amp; automation guardrails</dt>
-          <dd>Registered scripts are verified for ownership and <code>go-w</code> permissions, invoked with argument arrays only, and terminated by process group on cancel. Cooldowns, dry-run, confirmation gates, and 3-failure auto-pause ship built in.</dd>
+          <dt>Shell-free runner and automation limits</dt>
+          <dd><code>ScriptLibrary</code> checks ownership and <code>go-w</code> bits before invoking argument arrays, and kills the process group on cancel. Rules include cooldowns, dry-run, confirmation prompts, and 3-failure auto-pause.</dd>
         </div>
       </dl>
       <div class="log" aria-label="Sample local safety event log">
-        <div class="log-head"><b>Local Safety Event Log (sample)</b><span class="live"><i></i>local</span></div>
+        <div class="log-head"><b>Local Safety Log (sample)</b><span class="live"><i></i>local</span></div>
         <ol id="log"></ol>
       </div>
     </div>
   </section>
 
   <section class="features" id="features">
-    <div class="head"><h2>16 modules inside one notch</h2></div>
+    <div class="head"><h2>16 modules in one panel</h2></div>
     <div class="bento">
       <article class="cell wide">
         <div class="mini">
@@ -164,8 +165,8 @@
           <div class="mini-row"><b>1h 33m focused</b><em class="good">6 completed</em></div>
           <div class="mini-row"><b>⌘1–⌘9 · ⌘0 tab shortcuts</b><em>Overflow … menu after 10</em></div>
         </div>
-        <h3>Home summary &amp; 10 daily essentials</h3>
-        <p>Keep music, timer, notes, calendar, tasks, clipboard, system stats, and audio controls in one glanceable dashboard—even calendar alerts fire when the notch is hidden.</p>
+        <h3>Home &amp; 10 core utilities</h3>
+        <p>Check music, timer, notes, calendar, tasks, clipboard, system stats, and audio in one view. Calendar alerts fire even while you keep the notch hidden.</p>
       </article>
       <article class="cell">
         <div class="mini">
@@ -173,8 +174,8 @@
           <div class="mini-row"><b>scan-receipt.png</b><em>OCR · Resize</em></div>
           <div class="mini-row"><b>Originals untouched</b><em class="good">Save copy</em></div>
         </div>
-        <h3>Files Shelf · PDF · OCR</h3>
-        <p>Stage files by drag and drop, drag them back out anywhere, and run PDF merge/split/rotate/extract plus image conversion and Vision OCR.</p>
+        <h3>Files · PDF · OCR</h3>
+        <p>Drop files to hold them, drag them back out, merge or split PDFs, convert images, and run Vision OCR without touching originals.</p>
       </article>
       <article class="cell">
         <div class="mini">
@@ -182,8 +183,8 @@
           <div class="mini-row"><b>Dev Workspace</b><em>Restore 2 windows</em></div>
           <div class="mini-row"><b>Per-app tab rules</b><em>Xcode → Developer</em></div>
         </div>
-        <h3>Workspace · Quick Launcher</h3>
-        <p>Open app/folder/URL bundles together, optionally restore window layouts with Accessibility permission, and search instantly by substring or Hangul initial consonants (<code>chosung</code>).</p>
+        <h3>Workspace · Launcher</h3>
+        <p>Open app, folder, and URL bundles together. Restore window frames with Accessibility access, and search by substring or Hangul <code>chosung</code>.</p>
       </article>
       <article class="cell">
         <div class="mini">
@@ -192,7 +193,7 @@
           <div class="mini-row"><b>Docker socket</b><em>unix:// only</em></div>
         </div>
         <h3>Developer · Git · Ports · Docker</h3>
-        <p>Inspect read-only Git status with repo command hooks disabled, confirm port termination by PID start time, jump to terminals/SSH, and check local Docker containers.</p>
+        <p>Read Git status with repo command hooks disabled, confirm port kills by PID start time, open terminal or SSH sessions, and inspect local Docker.</p>
       </article>
       <article class="cell">
         <div class="mini">
@@ -201,7 +202,7 @@
           <div class="mini-row"><b>thesis_main.tex</b><em class="err">2 errors</em></div>
         </div>
         <h3>Research · Papers · LaTeX</h3>
-        <p>Track time-zone and AoE deadlines, PDF bookmarks, BibTeX/Zotero imports, and sandboxed <code>latexmk</code>/<code>tectonic</code> builds with structured log parsing.</p>
+        <p>Track time-zone and AoE deadlines, PDF bookmarks, BibTeX/Zotero imports, and <code>latexmk</code> or <code>tectonic</code> builds with parsed logs.</p>
       </article>
       <article class="cell">
         <div class="mini">
@@ -212,7 +213,7 @@
           <div class="mini-row"><b>62% habits · Budget OK</b><em>EMOM/AMRAP</em></div>
         </div>
         <h3>Usage · Life</h3>
-        <p>Aggregate active apps, focus sessions, and completed tasks without capturing keystrokes, export CSV reports, and track habits, budgets, subscriptions, and workouts.</p>
+        <p>Log active apps, focus sessions, and completed tasks without keystrokes. Export CSV reports, track habits, budgets, subscriptions, and workouts.</p>
       </article>
       <article class="cell wide">
         <div class="mini">
@@ -227,19 +228,19 @@
           <div class="mini-row"><b>Schedule · App focus · Folder · Device events</b><em class="good">Redactor · 100 logs</em></div>
         </div>
         <h3>Automation &amp; script guardrails</h3>
-        <p>The shared <code>ScriptLibrary</code> executes only user- or system-owned executables without a shell, storing the latest 100 secret-redacted log entries locally.</p>
+        <p><code>ScriptLibrary</code> runs executables owned by you or the system without a shell and keeps the latest 100 redacted log entries on disk.</p>
       </article>
     </div>
   </section>
 
   <section class="local">
-    <h2>Every byte stays on this Mac</h2>
-    <p>Data lives solely in <code>~/Library/Application Support/MyNotch</code> (<code>0700</code> folders, <code>0600</code> files). There are no accounts, cloud sync, or telemetry—networking is used only if you enable optional album artwork.</p>
+    <h2>Data stays on your Mac</h2>
+    <p>MyNotch stores files in <code>~/Library/Application Support/MyNotch</code> (<code>0700</code> folders, <code>0600</code> files). It has no account, sync service, or telemetry. Network access runs only when you enable Spotify album artwork.</p>
     <div class="metrics">
-      <div class="metric"><strong>$0</strong><span>Required paid APIs or plans</span></div>
-      <div class="metric"><strong>0.06%</strong><span>16-module 10-min idle CPU</span></div>
-      <div class="metric"><strong>63–78 MB</strong><span>16-module 10-min RSS</span></div>
-      <div class="metric"><strong>470</strong><span>Tests across 65 suites</span></div>
+      <div class="metric"><strong>$0</strong><span>Required paid APIs</span></div>
+      <div class="metric"><strong>0.06%</strong><span>16-module idle CPU (10m)</span></div>
+      <div class="metric"><strong>63–78 MB</strong><span>16-module RSS (10m)</span></div>
+      <div class="metric"><strong>470+</strong><span>Automated unit tests</span></div>
     </div>
   </section>
 
@@ -247,8 +248,8 @@
     <div class="inst">
       <div class="inst-left">
         <p class="eyebrow">Install</p>
-        <h2>Build once from Terminal<br>and install on your MacBook.</h2>
-        <p class="inst-lede">Instead of a paid Apple Developer Program or notarization, sign locally with your Apple Development certificate and install straight into <code>/Applications</code>.</p>
+        <h2>Build from Terminal<br>and install in /Applications.</h2>
+        <p class="inst-lede">Sign on your Mac with an Apple Development certificate and skip paid notarization.</p>
         <a class="btn primary" href="https://github.com/SUNGMYEONGGI/notchy">
           Get source on GitHub
         </a>
@@ -300,57 +301,58 @@
           <h3>Build &amp; install</h3>
           <div class="cmd"><code>git clone https://github.com/SUNGMYEONGGI/notchy.git &amp;&amp; cd notchy &amp;&amp; Scripts/install.sh</code><button type="button" class="copy">Copy</button></div>
           <div class="cmd"><code>open /Applications/MyNotch.app</code><button type="button" class="copy">Copy</button></div>
-          <p><code>Scripts/install.sh</code> verifies the app isn't running, builds the Release configuration, replaces the old bundle cleanly, and verifies the code signature.</p>
+          <p><code>Scripts/install.sh</code> checks that the app is closed, builds Release, replaces the existing bundle, and runs <code>codesign --verify --strict</code>.</p>
         </div>
         <div class="block">
           <div class="why">
-            <b>Why local signing (<code>Config/Local.xcconfig</code>)?</b>
-            <p>Ad-hoc builds generate a new <code>cdhash</code> every rebuild, so macOS can treat updates as a different app and re-prompt for permissions. Adding a free Apple Development certificate in gitignored <code>Config/Local.xcconfig</code> keeps the designated requirement stable across rebuilds.</p>
+            <b>Why use local signing (<code>Config/Local.xcconfig</code>)?</b>
+            <p>Ad-hoc builds change <code>cdhash</code> on each rebuild, so macOS can ask for permissions again. Put a free Apple Development certificate in gitignored <code>Config/Local.xcconfig</code> to keep the designated requirement identical.</p>
           </div>
           <ol class="steps" id="steps">
-            <li><button type="button" data-step="1"><span>Clone the repo and optionally set your team ID in <b>Config/Local.xcconfig</b>.</span></button></li>
-            <li><button type="button" data-step="2"><span>Run <b>Scripts/install.sh</b> to install the Release build into <code>/Applications</code>.</span></button></li>
-            <li><button type="button" data-step="3"><span>Launch the app and toggle <b>Launch at Login</b> in the menu bar. Permissions are requested per feature only.</span></button></li>
-            <li><button type="button" data-step="4"><span>Hover over the notch or press your global shortcut to access all <b>16 modules</b>.</span></button></li>
+            <li><button type="button" data-step="1"><span>Clone the repo and add your team ID to <b>Config/Local.xcconfig</b>.</span></button></li>
+            <li><button type="button" data-step="2"><span>Run <b>Scripts/install.sh</b> to put the Release build in <code>/Applications</code>.</span></button></li>
+            <li><button type="button" data-step="3"><span>Open the app and toggle <b>Launch at Login</b> from the menu bar.</span></button></li>
+            <li><button type="button" data-step="4"><span>Hover over the notch or press your shortcut to open all <b>16 modules</b>.</span></button></li>
           </ol>
         </div>
         <div class="block">
           <h3>Measure idle performance</h3>
           <div class="cmd"><code>Scripts/soak.sh 10 30</code><button type="button" class="copy">Copy</button></div>
-          <p>Logs CPU, RSS memory, wake events, and crashes for the installed app to CSV under <code>~/Library/Logs/MyNotch</code>. Run <code>Scripts/soak.sh 480 60</code> for an 8-hour soak.</p>
+          <p>Writes CPU, RSS memory, wake count, and crash status to CSV under <code>~/Library/Logs/MyNotch</code>. Pass <code>480 60</code> for an 8-hour run.</p>
         </div>
         <div class="block">
           <h3>Requirements</h3>
-          <p>Apple Silicon MacBook with a notch, macOS 27 or later, and Xcode 27. Intel Macs and a pill fallback mode for non-notched external displays are tracked as v1.1 issues.</p>
+          <p>Apple Silicon MacBook with a notch, macOS 27 or later, and Xcode 27. Non-notched external display support is tracked as a v1.1 issue.</p>
         </div>
       </div>
     </div>
   </section>
 
   <section class="faq" id="faq">
-    <div class="head"><h2>Frequently asked questions</h2></div>
+    <div class="head"><h2>FAQ</h2></div>
     <div class="qs">
-      <details><summary>Is it really free and offline-first?</summary><p>Yes. There are no paid APIs, subscriptions, servers, or accounts. Aside from optional Spotify album artwork fetching (off by default), every feature runs fully offline on your Mac.</p></details>
-      <details><summary>Which permissions are requested, and when?</summary><p>The Home tab asks for no permissions. Spotify Automation (Media), Calendar, Reminders (optional under Tasks), Notifications (Timer &amp; Calendar), Paste from Other Apps (when enabling Clipboard recording), and Accessibility (optional Workspace window layouts) are requested only on first use; declining leaves every other module working.</p></details>
-      <details><summary>Does it record keystrokes or window titles?</summary><p>No. Global shortcuts use the Carbon API so macOS delivers only the key combinations you register. Usage tracking checks only the frontmost app's Bundle ID and elapsed idle time since your last input.</p></details>
-      <details><summary>How do backup and restore work?</summary><p>Under Settings › Data, export <code>~/Library/Application Support/MyNotch</code> and app preferences into a single <code>0700</code> folder. Restoring applies before modules load on the next launch and keeps existing data in a sibling pre-restore folder (<code>"복원 전"</code>).</p></details>
-      <details><summary>Where can I see planned features and known issues?</summary><p>External-monitor pill fallback, multi-player adapters (e.g., Apple Music), ZIP and media conversion, Downloads rule organizer, recent screenshot sharing, and the 8-hour soak/real-use checklist are tracked in <a href="https://github.com/SUNGMYEONGGI/notchy/issues">GitHub Issues</a>.</p></details>
+      <details><summary>Does it cost anything or require an account?</summary><p>No. You need no paid API, subscription, account, or backend server. Network requests run only if you turn on Spotify album artwork (off by default).</p></details>
+      <details><summary>Does it support English and Korean?</summary><p>Yes. Pick Match System, English, or Korean under Settings › General › Language. Switching updates the notch panel, settings window, and menu bar items without restarting.</p></details>
+      <details><summary>Which permissions does it ask for?</summary><p>Home asks for none. Media (Spotify Automation), Calendar, Reminders (optional in Tasks), Notifications (Timer and Calendar), Paste from Other Apps (Clipboard Start Recording), and Accessibility (optional Workspace window restore) prompt on first use. Declining one leaves the rest working.</p></details>
+      <details><summary>Does it record keystrokes or window titles?</summary><p>No. Global shortcuts use the Carbon API, so macOS delivers only the keys you register. Usage reads the frontmost app's Bundle ID and idle time since the last input.</p></details>
+      <details><summary>How do backup and restore work?</summary><p>Under Settings › Data, export <code>~/Library/Application Support/MyNotch</code> and app preferences into one <code>0700</code> folder. Restoring runs before modules load on the next launch and keeps current data in a sibling folder labeled <code>"복원 전"</code>.</p></details>
+      <details><summary>Where can I see planned features and bugs?</summary><p>Open <a href="https://github.com/SUNGMYEONGGI/notchy/issues">GitHub Issues</a> to track external-monitor fallback, Apple Music adapters, ZIP/media tools, Downloads cleanup, screenshot sharing, and the v1.0 soak checklist.</p></details>
     </div>
   </section>
 
   <section class="final">
     <div class="glow" aria-hidden="true"></div>
     <div class="cast small" id="cast2" aria-hidden="true"></div>
-    <h2>Keep your flow inside the notch</h2>
+    <h2>Build it and try the notch</h2>
     <div class="cta">
-      <a class="btn primary" href="#install">See install guide</a>
+      <a class="btn primary" href="#install">Install guide</a>
       <a class="btn" href="https://github.com/SUNGMYEONGGI/notchy">GitHub Repository</a>
     </div>
   </section>
 </main>
 
 <footer class="rail">
-  <span>MyNotch (notchy) · Personal native macOS utility</span>
+  <span>MyNotch (notchy) · Personal macOS utility</span>
   <a href="https://github.com/SUNGMYEONGGI/notchy/issues">Issues</a>
   <a href="https://github.com/SUNGMYEONGGI/notchy/tree/main/Docs/ADR">Architecture ADRs</a>
   <a href="https://github.com/SUNGMYEONGGI/notchy/blob/main/README.md">README</a>

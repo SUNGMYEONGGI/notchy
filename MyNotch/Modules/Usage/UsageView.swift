@@ -26,22 +26,22 @@ struct UsageView: View {
     private func toolbar(_ summary: ActivityLog.Summary) -> some View {
         let isEmpty = summary.focus == 0 && summary.tasks == 0 && summary.apps.isEmpty
         return HStack(spacing: 6) {
-            Segments(label: "기간", options: [(.day, "일간"), (.week, "주간")], selection: $module.period)
+            Segments(label: L10n.tr("기간"), options: [(.day, L10n.tr("일간")), (.week, L10n.tr("주간"))], selection: $module.period)
             Spacer(minLength: 0)
-            icon("이전", "chevron.left", quiet: true) { module.go(-1) }.disabled(!module.canGoBack)
+            icon(L10n.tr("이전"), "chevron.left", quiet: true) { module.go(-1) }.disabled(!module.canGoBack)
             Text(verbatim: UsageText.title(days, today: module.today))
                 .font(.system(size: 12.5, weight: .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            icon("다음", "chevron.right", quiet: true) { module.go(1) }.disabled(!module.canGoForward)
+            icon(L10n.tr("다음"), "chevron.right", quiet: true) { module.go(1) }.disabled(!module.canGoForward)
             Spacer(minLength: 0)
             if module.isRecording || module.log.hasApps {
-                icon(module.isRecording ? "앱 기록 일시 중지" : "앱 기록 다시 시작", module.isRecording ? "pause.fill" : "play.fill",
+                icon(module.isRecording ? L10n.tr("앱 기록 일시 중지") : L10n.tr("앱 기록 다시 시작"), module.isRecording ? "pause.fill" : "play.fill",
                      prominent: !module.isRecording) { module.isRecording.toggle() }
             }
-            icon("CSV로 내보내기", "square.and.arrow.up") { export() }.disabled(isEmpty)
-            icon(module.period == .day ? "이날 기록 지우기" : "기록은 일간 화면에서 하루씩 지울 수 있습니다", "trash") { confirmsDelete = true }
+            icon(L10n.tr("CSV로 내보내기"), "square.and.arrow.up") { export() }.disabled(isEmpty)
+            icon(module.period == .day ? L10n.tr("이날 기록 지우기") : L10n.tr("기록은 일간 화면에서 하루씩 지울 수 있습니다"), "trash") { confirmsDelete = true }
                 .disabled(isEmpty || module.period == .week)
         }
         .frame(height: 28)
@@ -58,10 +58,10 @@ struct UsageView: View {
 
     private var deleteConfirmation: some View {
         HStack(spacing: 8) {
-            Text(verbatim: "\(UsageText.date(days[0])) 기록을 모두 지울까요? 되돌릴 수 없습니다").font(.notchBody)
+            Text(verbatim: L10n.tr("%@ 기록을 모두 지울까요? 되돌릴 수 없습니다", UsageText.date(days[0]))).font(.notchBody)
             Spacer(minLength: 0)
-            Button("취소") { confirmsDelete = false }.buttonStyle(PillButtonStyle())
-            Button("지우기") {
+            Button(L10n.tr("취소")) { confirmsDelete = false }.buttonStyle(PillButtonStyle())
+            Button(L10n.tr("지우기", en: "Clear")) {
                 module.delete(days[0])
                 confirmsDelete = false
             }
@@ -77,7 +77,7 @@ struct UsageView: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.tint).accessibilityHidden(true)
             Text(verbatim: problem)
             Spacer(minLength: 0)
-            Button("확인", action: module.log.dismissProblem).buttonStyle(PillButtonStyle())
+            Button(L10n.tr("확인"), action: module.log.dismissProblem).buttonStyle(PillButtonStyle())
         }
         .font(.system(size: 11.5, weight: .medium))
         .lineLimit(1)
@@ -90,7 +90,7 @@ struct UsageView: View {
     private func export() {
         let days = days, panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "사용 기록 \(UsageText.fileName(days)).csv"
+        panel.nameFieldStringValue = L10n.tr("사용 기록 %@.csv", UsageText.fileName(days))
         NSApp.activate()
         panel.begin { [module] response in
             guard response == .OK, let url = panel.url else { return }
@@ -102,9 +102,9 @@ struct UsageView: View {
 
     private func totals(_ summary: ActivityLog.Summary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            total("집중 시간", symbol: "timer") { UsageDuration(seconds: summary.focus, size: 27) }
+            total(L10n.tr("집중 시간"), symbol: "timer") { UsageDuration(seconds: summary.focus, size: 27) }
             Spacer(minLength: 6)
-            total("완료한 할 일", symbol: "checkmark.circle") { UsageNumber(parts: [("\(summary.tasks)", "개")], size: 27) }
+            total(L10n.tr("완료한 할 일"), symbol: "checkmark.circle") { UsageNumber(parts: [("\(summary.tasks)", L10n.tr("개"))], size: 27) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -131,9 +131,9 @@ struct UsageView: View {
             emptyApps.padding(.horizontal, 12).card()
         } else {
             let apps = summary.topApps, longest = apps[0].seconds
-            TitledCard(title: "앱 사용", symbol: "macwindow") {
+            TitledCard(title: L10n.tr("앱 사용"), symbol: "macwindow") {
                 // 주간에는 막대그래프 위에 합계가 있다.
-                Text(verbatim: module.period == .day ? UsageText.duration(summary.appTime) : "\(apps.count)개")
+                Text(verbatim: module.period == .day ? UsageText.duration(summary.appTime) : L10n.isEnglish ? (apps.count == 1 ? "1 app" : "\(apps.count) apps") : L10n.tr("%lld개", apps.count))
                     .font(.notchNumber)
                     .foregroundStyle(Theme.secondary)
             } content: {
@@ -150,19 +150,19 @@ struct UsageView: View {
     @ViewBuilder
     private var emptyApps: some View {
         if !days.contains(module.today) {
-            ModuleMessage(title: "앱 사용 기록이 없습니다", detail: "이 기간에는 앱 사용 시간을 기록하지 않았습니다")
+            ModuleMessage(title: L10n.tr("앱 사용 기록이 없습니다"), detail: L10n.tr("이 기간에는 앱 사용 시간을 기록하지 않았습니다"))
         } else if module.isRecording {
-            ModuleMessage(title: "앱 사용 시간을 기록하고 있습니다", detail: "앱을 쓰면 여기에 쌓입니다")
+            ModuleMessage(title: L10n.tr("앱 사용 시간을 기록하고 있습니다"), detail: L10n.tr("앱을 쓰면 여기에 쌓입니다"))
         } else if module.log.hasApps {
-            ModuleMessage(title: "앱 기록을 멈췄습니다", detail: "지금 쓰는 앱은 기록하지 않습니다") {
-                Button("기록 다시 시작") { module.isRecording = true }
+            ModuleMessage(title: L10n.tr("앱 기록을 멈췄습니다"), detail: L10n.tr("지금 쓰는 앱은 기록하지 않습니다")) {
+                Button(L10n.tr("기록 다시 시작")) { module.isRecording = true }
             }
         } else {
             ModuleMessage(
-                title: "앱별 사용 시간을 기록할까요?",
-                detail: "앱 식별자와 시간만 이 Mac에 저장합니다\n창 제목, 화면 내용, 입력한 글자는 읽지 않습니다"
+                title: L10n.tr("앱별 사용 시간을 기록할까요?"),
+                detail: L10n.tr("앱 식별자와 시간만 이 Mac에 저장합니다\n창 제목, 화면 내용, 입력한 글자는 읽지 않습니다")
             ) {
-                Button("기록 시작") { module.isRecording = true }
+                Button(L10n.tr("기록 시작")) { module.isRecording = true }
             }
         }
     }
@@ -198,7 +198,7 @@ private struct WeekChart: View {
     var body: some View {
         let times = days.map { module.log.summary([$0]).appTime }
         let longest = max(times.max() ?? 0, 1)
-        TitledCard(title: "하루 사용", symbol: "calendar") {
+        TitledCard(title: L10n.tr("하루 사용"), symbol: "calendar") {
             Text(verbatim: UsageText.duration(times.reduce(0, +))).font(.notchNumber).foregroundStyle(Theme.secondary)
         } content: {
             HStack(spacing: 4) {
@@ -230,9 +230,9 @@ private struct WeekChart: View {
         .buttonStyle(.plain)
         .disabled(day > module.today)
         .help("\(UsageText.date(day)) · \(UsageText.duration(time))")
-        .accessibilityLabel(UsageText.date(day) + (isToday ? ", 오늘" : ""))
+        .accessibilityLabel(UsageText.date(day) + (isToday ? L10n.tr(", 오늘") : ""))
         .accessibilityValue(UsageText.duration(time))
-        .accessibilityHint("그날 기록 보기")
+        .accessibilityHint(L10n.tr("그날 기록 보기"))
     }
 }
 
@@ -263,29 +263,52 @@ private struct UsageDuration: View {
 }
 
 enum UsageText {
+    private static let englishMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    private static let englishWeekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
     static func parts(_ seconds: TimeInterval) -> [(number: String, unit: String)] {
         let minutes = Int(seconds / 60)
-        if seconds > 0, minutes == 0 { return [("1", "분 미만")] }
-        if minutes < 60 { return [("\(minutes)", "분")] }
-        return [("\(minutes / 60)", "시간")] + (minutes % 60 == 0 ? [] : [("\(minutes % 60)", "분")])
+        if seconds > 0, minutes == 0 {
+            return L10n.isEnglish ? [("<1", "m")] : [("1", L10n.tr("분 미만"))]
+        }
+        if minutes < 60 { return [("\(minutes)", L10n.tr("분", en: "m"))] }
+        return [("\(minutes / 60)", L10n.tr("시간"))] + (minutes % 60 == 0 ? [] : [("\(minutes % 60)", L10n.tr("분", en: "m"))])
     }
 
     static func duration(_ seconds: TimeInterval) -> String {
         parts(seconds).map { $0.number + $0.unit }.joined(separator: " ")
     }
 
-    static func weekday(_ day: CalendarDay) -> String { ["일", "월", "화", "수", "목", "금", "토"][day.weekday - 1] }
-    static func date(_ day: CalendarDay) -> String { "\(day.month)월 \(day.day)일 \(weekday(day))요일" }
+    static func weekday(_ day: CalendarDay) -> String {
+        [L10n.tr("일", en: "Su"), L10n.tr("월", en: "Mo"), L10n.tr("화", en: "Tu"), L10n.tr("수", en: "We"), L10n.tr("목", en: "Th"), L10n.tr("금", en: "Fr"), L10n.tr("토", en: "Sa")][day.weekday - 1]
+    }
+    static func date(_ day: CalendarDay) -> String {
+        if L10n.isEnglish {
+            return "\(englishWeekdays[day.weekday - 1]), \(englishMonths[day.month - 1]) \(day.day)"
+        }
+        return L10n.tr("%lld월 %lld일 %@요일", day.month, day.day, weekday(day))
+    }
 
     static func title(_ days: [CalendarDay], today: CalendarDay) -> String {
         let first = days[0], last = days.last!
-        let year = first.year == today.year || last.year == today.year ? "" : "\(first.year)년 "
+        let year = first.year == today.year || last.year == today.year ? "" : L10n.tr("%lld년 ", first.year)
         if days.count == 1 {
             let distance = first.days(until: today)
-            return (distance == 0 ? "오늘 · " : distance == 1 ? "어제 · " : year) + date(first)
+            return (distance == 0 ? L10n.tr("오늘 · ") : distance == 1 ? L10n.tr("어제 · ") : year) + date(first)
         }
-        let range = "\(first.month)월 \(first.day)일 – " + (first.month == last.month ? "" : "\(last.month)월 ") + "\(last.day)일"
-        return (days.contains(today) ? "이번 주 · " : year) + range
+        let range: String
+        if L10n.isEnglish {
+            let firstMonth = englishMonths[first.month - 1]
+            let lastMonth = englishMonths[last.month - 1]
+            range = first.month == last.month
+                ? "\(firstMonth) \(first.day)–\(last.day)"
+                : "\(firstMonth) \(first.day) – \(lastMonth) \(last.day)"
+        } else {
+            range = first.month == last.month
+                ? L10n.tr("%lld월 %lld일 – %lld일", first.month, first.day, last.day)
+                : L10n.tr("%lld월 %lld일 – %lld월 %lld일", first.month, first.day, last.month, last.day)
+        }
+        return (days.contains(today) ? L10n.tr("이번 주 · ") : year) + range
     }
 
     static func fileName(_ days: [CalendarDay]) -> String {
@@ -301,15 +324,15 @@ struct UsageHomeCard: View {
     var body: some View {
         let summary = module.log.summary([module.today])
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: "오늘 집중").font(.notchLabel).foregroundStyle(Theme.secondary)
+            Text(verbatim: L10n.tr("오늘 집중")).font(.notchLabel).foregroundStyle(Theme.secondary)
             UsageDuration(seconds: summary.focus, size: 24)
             Spacer(minLength: 4)
             if module.log.problem != nil {
-                Label("저장 문제가 있습니다", systemImage: "exclamationmark.triangle.fill").font(.notchLabel)
+                Label(L10n.tr("저장 문제가 있습니다"), systemImage: "exclamationmark.triangle.fill").font(.notchLabel)
             } else if let top = summary.topApps.first {
                 AppRow(app: top.id, seconds: top.seconds, share: top.seconds / summary.appTime)
             } else {
-                Text(verbatim: module.isRecording ? "앱 사용 시간을 기록하는 중" : "앱 기록을 멈췄습니다")
+                Text(verbatim: module.isRecording ? L10n.tr("앱 사용 시간을 기록하는 중") : L10n.tr("앱 기록을 멈췄습니다"))
                     .font(.notchLabel).foregroundStyle(Theme.secondary)
             }
         }

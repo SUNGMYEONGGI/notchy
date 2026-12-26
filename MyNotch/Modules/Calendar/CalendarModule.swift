@@ -43,7 +43,7 @@ nonisolated struct CalendarSource: Sendable {
 @Observable
 final class CalendarModule: NotchModule {
     let id = "calendar"
-    let title = "일정"
+    var title: String { L10n.tr("일정") }
     let symbol = "calendar"
 
     static let leadChoices = [5, 10, 15, 30, 60]
@@ -188,7 +188,7 @@ final class CalendarModule: NotchModule {
             do { try await source.requestAccess() } catch { failed = true }
             isRequesting = false
             guard isRunning else { return }
-            problem = failed ? "권한을 요청하지 못했습니다" : nil
+            problem = failed ? L10n.tr("권한을 요청하지 못했습니다") : nil
             refresh()
             // 두 권한 창이 겹치지 않도록 캘린더를 허용한 다음에 묻는다.
             if await source.access() == .granted { requestNotifications() }
@@ -262,12 +262,13 @@ final class CalendarModule: NotchModule {
         defaults.set(notified, forKey: key)
 
         let minutes = Int((first.start.timeIntervalSince(now) / 60).rounded(.up))
-        let others = new.count > 1 ? " 외 \(new.count - 1)건" : ""
-        let text = "\(minutes)분 후 \(first.title)\(others)"
+        let text = new.count > 1
+            ? L10n.tr("%lld분 후 %@ 외 %lld건", minutes, first.title, new.count - 1)
+            : L10n.tr("%lld분 후 %@", minutes, first.title)
         notices.post(Notice(id: id, symbol: symbol, text: text, priority: .alert, duration: 8))
         // 노치는 숨겨져 있거나 덮개가 닫혀 안 보일 수 있다. 둘 다 소리가 없어 함께 보낸다.
         Task {
-            do { try await notifications.notify(id, text, "\(timeText(first.start)) 시작") } catch { notificationsAllowed = false }
+            do { try await notifications.notify(id, text, L10n.tr("%@ 시작", en: "Starts at %@", timeText(first.start))) } catch { notificationsAllowed = false }
         }
     }
 
@@ -281,15 +282,15 @@ final class CalendarModule: NotchModule {
 
     func join(_ event: CalendarEvent) {
         guard let url = event.meetingURL else { return }
-        problem = open(url) ? nil : "회의 링크를 열지 못했습니다"
+        problem = open(url) ? nil : L10n.tr("회의 링크를 열지 못했습니다")
     }
 
     func openPrivacySettings() {
-        problem = open(PrivacyPane.calendars.url) ? nil : "시스템 설정을 열지 못했습니다"
+        problem = open(PrivacyPane.calendars.url) ? nil : L10n.tr("시스템 설정을 열지 못했습니다")
     }
 
     func openNotificationSettings() {
-        problem = open(SystemNotifications.settingsURL) ? nil : "시스템 설정을 열지 못했습니다"
+        problem = open(SystemNotifications.settingsURL) ? nil : L10n.tr("시스템 설정을 열지 못했습니다")
     }
 
     func timeText(_ date: Date) -> String {
@@ -301,7 +302,9 @@ final class CalendarModule: NotchModule {
     static func span(_ seconds: TimeInterval) -> String {
         let minutes = max(1, Int((seconds / 60).rounded(.up)))
         let (large, small) = minutes < 1440 ? (minutes / 60, minutes % 60) : (minutes / 1440, minutes % 1440 / 60)
-        let units = minutes < 1440 ? ("시간", "분") : ("일", "시간")
-        return [large > 0 ? "\(large)\(units.0)" : nil, small > 0 ? "\(small)\(units.1)" : nil].compactMap(\.self).joined(separator: " ")
+        return [
+            large > 0 ? (minutes < 1440 ? L10n.tr("%lld시간", large) : L10n.tr("%lld일", en: "%lldd", large)) : nil,
+            small > 0 ? (minutes < 1440 ? L10n.tr("%lld분", small) : L10n.tr("%lld시간", small)) : nil,
+        ].compactMap(\.self).joined(separator: " ")
     }
 }

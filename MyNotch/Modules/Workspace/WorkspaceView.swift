@@ -56,8 +56,8 @@ struct WorkspaceView: View {
     private var toolbar: some View {
         HStack(spacing: 8) {
             Segments(
-                label: "보기",
-                options: [(WorkspaceModule.Part.profiles, "프로필"), (.launcher, "실행기")],
+                label: L10n.tr("보기"),
+                options: [(WorkspaceModule.Part.profiles, L10n.tr("프로필")), (.launcher, L10n.tr("실행기"))],
                 selection: $module.part)
             switch module.part {
             case .profiles:
@@ -73,18 +73,18 @@ struct WorkspaceView: View {
     private var profilesToolbar: some View {
         Spacer(minLength: 0)
         if module.openingProfile != nil {
-            Text("여는 중…")
+            Text(L10n.tr("여는 중…"))
                 .font(.notchLabel)
                 .foregroundStyle(Theme.secondary)
-            Button("취소") { module.cancelOpening() }
+            Button(L10n.tr("취소")) { module.cancelOpening() }
                 .buttonStyle(PillButtonStyle())
-                .accessibilityLabel("프로필 열기 취소")
+                .accessibilityLabel(L10n.tr("프로필 열기 취소"))
         } else if !module.profiles.isEmpty {
-            Text(verbatim: "\(module.profiles.count)개")
+            Text(verbatim: L10n.tr("%lld개", module.profiles.count))
                 .font(.notchNumber)
                 .foregroundStyle(Theme.secondary)
                 .padding(.trailing, 4)
-                .accessibilityLabel("프로필 \(module.profiles.count)개")
+                .accessibilityLabel(L10n.tr("프로필 %lld개", module.profiles.count))
         }
     }
 
@@ -93,7 +93,7 @@ struct WorkspaceView: View {
         if module.showsHistory {
             historyToolbar
         } else {
-            LauncherSearchField(module: module, prompt: "앱, 프로필, 스크립트 검색")
+            LauncherSearchField(module: module, prompt: L10n.tr("앱, 프로필, 스크립트 검색"))
         }
         if !module.scripts.history.isEmpty || module.showsHistory {
             let hasRunning = module.scripts.history.contains { $0.status == .running }
@@ -111,28 +111,28 @@ struct WorkspaceView: View {
                 }
             }
             .buttonStyle(IconButtonStyle(prominent: module.showsHistory))
-            .accessibilityLabel(module.showsHistory ? "실행기로 돌아가기" : "실행 기록")
+            .accessibilityLabel(module.showsHistory ? L10n.tr("실행기로 돌아가기") : L10n.tr("실행 기록", en: "History"))
             .accessibilityAddTraits(module.showsHistory ? .isSelected : [])
-            .help(module.showsHistory ? "실행기로 돌아가기" : "실행 기록")
+            .help(module.showsHistory ? L10n.tr("실행기로 돌아가기") : L10n.tr("실행 기록", en: "History"))
         }
     }
 
     @ViewBuilder
     private var historyToolbar: some View {
         if confirmsClearHistory {
-            Text("기록을 지울까요?")
+            Text(L10n.tr("기록을 지울까요?"))
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
             Spacer(minLength: 0)
-            Button("취소") { confirmsClearHistory = false }
+            Button(L10n.tr("취소")) { confirmsClearHistory = false }
                 .buttonStyle(PillButtonStyle())
-            Button("지우기", role: .destructive) {
+            Button(L10n.tr("지우기", en: "Clear"), role: .destructive) {
                 module.scripts.clearHistory()
                 confirmsClearHistory = false
             }
             .buttonStyle(PillButtonStyle(prominent: true))
         } else {
-            Text(verbatim: "실행 기록 \(module.scripts.history.count)")
+            Text(verbatim: L10n.tr("실행 기록 %lld", module.scripts.history.count))
                 .font(.notchLabel)
                 .monospacedDigit()
                 .foregroundStyle(Theme.secondary)
@@ -142,8 +142,8 @@ struct WorkspaceView: View {
             Button { confirmsClearHistory = true } label: { Image(systemName: "trash") }
                 .buttonStyle(IconButtonStyle())
                 .disabled(!canClear)
-                .accessibilityLabel("실행 기록 비우기")
-                .help("실행 기록 비우기")
+                .accessibilityLabel(L10n.tr("실행 기록 비우기"))
+                .help(L10n.tr("실행 기록 비우기"))
         }
     }
 
@@ -167,8 +167,8 @@ struct WorkspaceView: View {
         if module.profiles.isEmpty {
             ModuleMessage(
                 symbol: "square.stack.3d.up.fill",
-                title: "작업 공간 프로필이 없습니다",
-                detail: "설정 > 작업 공간에서 앱, 폴더, 주소를 묶어 두세요")
+                title: L10n.tr("작업 공간 프로필이 없습니다"),
+                detail: L10n.tr("설정 > 작업 공간에서 앱, 폴더, 주소를 묶어 두세요"))
             .card()
         } else {
             let columns = module.profiles.count == 1
@@ -199,14 +199,14 @@ struct WorkspaceView: View {
         let selectedID = module.pending == nil ? module.selected(in: results)?.id : nil
         if results.isEmpty {
             if module.isScanning {
-                ModuleMessage(symbol: "app.dashed", title: "앱 목록을 찾는 중입니다")
+                ModuleMessage(symbol: "app.dashed", title: L10n.tr("앱 목록을 찾는 중입니다"))
             } else if !module.query.isEmpty {
-                ModuleMessage(symbol: "magnifyingglass", title: "검색 결과가 없습니다", detail: "다른 이름이나 초성으로 찾아보세요")
+                ModuleMessage(symbol: "magnifyingglass", title: L10n.tr("검색 결과가 없습니다"), detail: L10n.tr("다른 이름이나 초성으로 찾아보세요"))
             } else {
                 ModuleMessage(
                     symbol: "command",
-                    title: "실행할 항목이 없습니다",
-                    detail: "설정 > 작업 공간에서 프로필, 바로가기, 스크립트를 추가하세요")
+                    title: L10n.tr("실행할 항목이 없습니다"),
+                    detail: L10n.tr("설정 > 작업 공간에서 프로필, 바로가기, 스크립트를 추가하세요"))
             }
         } else {
             ScrollViewReader { proxy in
@@ -240,8 +240,8 @@ struct WorkspaceView: View {
         if module.scripts.history.isEmpty {
             ModuleMessage(
                 symbol: "clock.arrow.circlepath",
-                title: "실행 기록이 없습니다",
-                detail: "실행한 스크립트 결과가 여기에 남습니다")
+                title: L10n.tr("실행 기록이 없습니다"),
+                detail: L10n.tr("실행한 스크립트 결과가 여기에 남습니다"))
         } else {
             ScrollView {
                 LazyVStack(spacing: 2) {
@@ -260,16 +260,16 @@ struct WorkspaceView: View {
     private var banners: some View {
         if let problem = module.storeProblem {
             StatusStrip(symbol: "exclamationmark.triangle.fill", text: problem, tint: .orange) {
-                Button("다시 확인") { module.dismissStoreProblem() }
+                Button(L10n.tr("다시 확인")) { module.dismissStoreProblem() }
                     .buttonStyle(PillButtonStyle())
-                    .accessibilityLabel("작업 공간 파일 문제 다시 확인")
+                    .accessibilityLabel(L10n.tr("작업 공간 파일 문제 다시 확인"))
             }
         }
         if let problem = module.scripts.problem {
             StatusStrip(symbol: "exclamationmark.triangle.fill", text: problem, tint: .orange) {
-                Button("확인") { module.scripts.dismissProblem() }
+                Button(L10n.tr("확인")) { module.scripts.dismissProblem() }
                     .buttonStyle(PillButtonStyle())
-                    .accessibilityLabel("스크립트 문제 확인")
+                    .accessibilityLabel(L10n.tr("스크립트 문제 확인"))
             }
         }
         if let feedback = module.feedback {
@@ -281,7 +281,7 @@ struct WorkspaceView: View {
                 Button { module.dismissFeedback() } label: { Image(systemName: "xmark") }
                     .buttonStyle(IconButtonStyle(size: 22, quiet: true))
                     .padding(.trailing, 3)
-                    .accessibilityLabel("안내 닫기")
+                    .accessibilityLabel(L10n.tr("안내 닫기"))
             }
         } else if let run = module.lastRun {
             LastRunStrip(run: run, canOpenHistory: !module.scripts.history.isEmpty) {
@@ -327,21 +327,21 @@ private struct ProfileCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if isOpening {
-                    Button("중단") { module.cancelOpening() }
+                    Button(L10n.tr("중단")) { module.cancelOpening() }
                         .buttonStyle(PillButtonStyle(prominent: true))
-                        .accessibilityLabel("\(profile.name) 열기 중단")
+                        .accessibilityLabel(L10n.tr("%@ 열기 중단", profile.name))
                 } else {
                     Button { module.run(profile) } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 8.5, weight: .bold))
                                 .foregroundStyle(.tint)
-                            Text("열기")
+                            Text(L10n.tr("열기"))
                         }
                     }
                     .buttonStyle(PillButtonStyle())
                     .disabled(isBlocked || profile.targets.isEmpty)
-                    .accessibilityLabel("\(profile.name) 열기")
+                    .accessibilityLabel(L10n.tr("%@ 열기", profile.name))
                 }
             }
             HStack(spacing: 8) {
@@ -357,8 +357,8 @@ private struct ProfileCard: View {
                         }
                         .buttonStyle(IconButtonStyle(size: 22, quiet: true))
                         .disabled(module.openingProfile != nil || appCount == 0)
-                        .help("현재 창 위치 저장")
-                        .accessibilityLabel("\(profile.name) 현재 창 위치 저장")
+                        .help(L10n.tr("현재 창 위치 저장"))
+                        .accessibilityLabel(L10n.tr("%@ 현재 창 위치 저장", profile.name))
                     }
                 }
             }
@@ -377,17 +377,17 @@ private struct ProfileCard: View {
     }
 
     private var summary: String {
-        guard !profile.targets.isEmpty else { return "항목 없음" }
+        guard !profile.targets.isEmpty else { return L10n.tr("항목 없음") }
         let names = profile.targets.prefix(3).map(\.name).joined(separator: ", ")
-        let extra = profile.targets.count > 3 ? " 외 \(profile.targets.count - 3)" : ""
-        return "항목 \(profile.targets.count)개 · \(names)\(extra)"
+        let extra = profile.targets.count > 3 ? L10n.tr(" 외 %lld", profile.targets.count - 3) : ""
+        return L10n.tr("항목 %lld개 · %@%@", profile.targets.count, names, extra)
     }
 
     private var counts: some View {
         HStack(spacing: 8) {
-            if appCount > 0 { countLabel("app", appCount, "앱") }
-            if pathCount > 0 { countLabel("folder.fill", pathCount, "폴더·파일") }
-            if urlCount > 0 { countLabel("globe", urlCount, "웹 주소") }
+            if appCount > 0 { countLabel("app", appCount, L10n.tr("앱")) }
+            if pathCount > 0 { countLabel("folder.fill", pathCount, L10n.tr("폴더·파일")) }
+            if urlCount > 0 { countLabel("globe", urlCount, L10n.tr("웹 주소")) }
         }
         .font(.notchLabel)
         .foregroundStyle(Theme.secondary)
@@ -401,12 +401,12 @@ private struct ProfileCard: View {
             Text(verbatim: "\(count)").monospacedDigit()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label) \(count)개")
+        .accessibilityLabel(L10n.tr("%@ %lld개", label, count))
     }
 
     private var windowBadge: some View {
         let needsTrust = !module.isTrusted
-        let text = needsTrust ? "권한 필요" : (savedWindowCount > 0 ? "창 \(savedWindowCount)" : "창 배치")
+        let text = needsTrust ? L10n.tr("권한 필요") : (savedWindowCount > 0 ? L10n.tr("창 %lld", savedWindowCount) : L10n.tr("창 배치"))
         return HStack(spacing: 3) {
             Image(systemName: needsTrust ? "lock.fill" : "macwindow")
                 .font(.system(size: 9))
@@ -421,7 +421,7 @@ private struct ProfileCard: View {
         .frame(height: 20)
         .background(needsTrust ? Color.orange.opacity(0.14) : Theme.raised, in: .capsule)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(needsTrust ? "창 위치 복원에 손쉬운 사용 권한 필요" : "저장된 창 \(savedWindowCount)개")
+        .accessibilityLabel(needsTrust ? L10n.tr("창 위치 복원에 손쉬운 사용 권한 필요") : L10n.tr("저장된 창 %lld개", savedWindowCount))
     }
 }
 
@@ -447,7 +447,7 @@ private struct LauncherSearchField: View {
                         .foregroundStyle(Theme.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("검색어 지우기")
+                .accessibilityLabel(L10n.tr("검색어 지우기"))
             }
         }
         .notchField()
@@ -508,7 +508,7 @@ private struct LauncherRow: View {
             .buttonStyle(.plain)
             .disabled(isActive)
             .accessibilityLabel(entry.name)
-            .accessibilityValue(isActive ? "실행 중" : entry.detail)
+            .accessibilityValue(isActive ? L10n.tr("실행 중") : entry.detail)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             trailing
         }
@@ -556,23 +556,23 @@ private struct LauncherRow: View {
     private var trailing: some View {
         if let scriptID = runningScriptID {
             HStack(spacing: 6) {
-                Text("실행 중")
+                Text(L10n.tr("실행 중"))
                     .font(.notchLabel)
                     .foregroundStyle(.tint)
                 Button { module.scripts.cancel(scriptID) } label: { Image(systemName: "stop.fill") }
                     .buttonStyle(IconButtonStyle(size: 24))
-                    .accessibilityLabel("\(entry.name) 실행 취소")
-                    .help("실행 취소")
+                    .accessibilityLabel(L10n.tr("%@ 실행 취소", en: "Cancel %@", entry.name))
+                    .help(L10n.tr("실행 취소"))
             }
         } else if isOpeningProfile {
             HStack(spacing: 6) {
-                Text("여는 중")
+                Text(L10n.tr("여는 중"))
                     .font(.notchLabel)
                     .foregroundStyle(.tint)
                 Button { module.cancelOpening() } label: { Image(systemName: "xmark") }
                     .buttonStyle(IconButtonStyle(size: 24))
-                    .accessibilityLabel("\(entry.name) 열기 취소")
-                    .help("열기 취소")
+                    .accessibilityLabel(L10n.tr("%@ 열기 취소", entry.name))
+                    .help(L10n.tr("열기 취소"))
             }
         } else if isSelected || isHovering {
             Image(systemName: "return")
@@ -591,13 +591,13 @@ private struct LauncherRow: View {
 
     private var kindLabel: String {
         switch entry.action {
-        case .profile: "프로필"
-        case .script: "스크립트"
+        case .profile: L10n.tr("프로필")
+        case .script: L10n.tr("스크립트", en: "Script")
         case .open(let target):
             switch target.kind {
-            case .app: "앱"
-            case .path: "경로"
-            case .url: "주소"
+            case .app: L10n.tr("앱")
+            case .path: L10n.tr("경로")
+            case .url: L10n.tr("주소")
             }
         }
     }
@@ -614,7 +614,7 @@ private struct PendingScriptBanner: View {
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: "‘\(script.name)’ 실행할까요?")
+                Text(verbatim: L10n.tr("‘%@’ 실행할까요?", script.name))
                     .font(.system(size: 12.5, weight: .semibold))
                     .lineLimit(1)
                 Text(verbatim: (script.path as NSString).abbreviatingWithTildeInPath)
@@ -623,7 +623,7 @@ private struct PendingScriptBanner: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if !script.arguments.isEmpty {
-                    Text(verbatim: "인자: \(script.arguments.joined(separator: " "))")
+                    Text(verbatim: L10n.tr("인자: %@", script.arguments.joined(separator: " ")))
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
@@ -632,9 +632,9 @@ private struct PendingScriptBanner: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-                Button("취소") { answer(false) }
+                Button(L10n.tr("취소")) { answer(false) }
                     .buttonStyle(PillButtonStyle())
-                Button("실행") { answer(true) }
+                Button(L10n.tr("실행", en: "Run")) { answer(true) }
                     .buttonStyle(PillButtonStyle(prominent: true))
             }
         }
@@ -710,8 +710,8 @@ private struct ScriptHistoryRow: View {
             if isRunning {
                 Button { module.scripts.cancel(run.scriptID) } label: { Image(systemName: "stop.fill") }
                     .buttonStyle(IconButtonStyle(size: 26))
-                    .accessibilityLabel("\(run.name) 실행 취소")
-                    .help("실행 취소")
+                    .accessibilityLabel(L10n.tr("%@ 실행 취소", en: "Cancel %@", run.name))
+                    .help(L10n.tr("실행 취소"))
             }
         }
         .padding(.horizontal, 6)
@@ -757,7 +757,7 @@ private struct ScriptHistoryRow: View {
     }
 
     private var timeText: String {
-        run.start.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "ko_KR")))
+        run.start.formatted(.dateTime.month().day().hour().minute().locale(L10n.locale))
     }
 }
 
@@ -820,14 +820,14 @@ private struct LastRunStrip: View {
             tint: isFailure ? .orange : nil
         ) {
             if canOpenHistory {
-                Button("기록") { openHistory() }
+                Button(L10n.tr("기록", en: "History")) { openHistory() }
                     .buttonStyle(PillButtonStyle())
-                    .accessibilityLabel("스크립트 실행 기록 보기")
+                    .accessibilityLabel(L10n.tr("스크립트 실행 기록 보기"))
             }
             Button(action: dismiss) { Image(systemName: "xmark") }
                 .buttonStyle(IconButtonStyle(size: 22, quiet: true))
                 .padding(.trailing, 3)
-                .accessibilityLabel("실행 결과 닫기")
+                .accessibilityLabel(L10n.tr("실행 결과 닫기"))
         }
     }
 }

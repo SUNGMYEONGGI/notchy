@@ -7,28 +7,28 @@ struct MediaView: View {
     var body: some View {
         switch player.status {
         case .unknown:
-            ModuleMessage(symbol: "music.note", title: "Spotify 확인 중", detail: "권한을 묻는 창이 나타나면 허용해 주세요")
+            ModuleMessage(symbol: "music.note", title: L10n.tr("Spotify 확인 중"), detail: L10n.tr("권한을 묻는 창이 나타나면 허용해 주세요"))
         case .notRunning:
-            ModuleMessage(symbol: "music.note", title: "Spotify가 실행 중이 아닙니다", detail: "Spotify를 열면 여기에 바로 나타납니다")
+            ModuleMessage(symbol: "music.note", title: L10n.tr("Spotify가 실행 중이 아닙니다"), detail: L10n.tr("Spotify를 열면 여기에 바로 나타납니다"))
         case .permissionDenied:
             ModuleMessage(
-                symbol: "lock.fill", title: "Spotify 제어 권한이 꺼져 있습니다",
-                detail: "자동화 설정에서 MyNotch의 Spotify 항목을 켜 주세요"
+                symbol: "lock.fill", title: L10n.tr("Spotify 제어 권한이 꺼져 있습니다"),
+                detail: L10n.tr("자동화 설정에서 MyNotch의 Spotify 항목을 켜 주세요")
             ) {
-                Button("자동화 설정 열기") {
+                Button(L10n.tr("자동화 설정 열기")) {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Automation")!)
                 }
             }
         case .stopped:
-            ModuleMessage(symbol: "music.note", title: "재생 중인 곡이 없습니다") { PlaybackControls(player: player, isPlaying: false) }
+            ModuleMessage(symbol: "music.note", title: L10n.tr("재생 중인 곡이 없습니다")) { PlaybackControls(player: player, isPlaying: false) }
         case .track(let title, let artist, let isPlaying):
             track(title, artist, isPlaying)
         case .failed(let code):
             ModuleMessage(
-                symbol: "exclamationmark.triangle.fill", title: "Spotify 상태를 읽지 못했습니다",
-                detail: "오류 코드 \(String(code))"
+                symbol: "exclamationmark.triangle.fill", title: L10n.tr("Spotify 상태를 읽지 못했습니다"),
+                detail: L10n.tr("오류 코드 %@", String(code))
             ) {
-                Button("다시 시도") { player.refresh(askUser: true) }
+                Button(L10n.tr("다시 시도")) { player.refresh(askUser: true) }
             }
         }
     }
@@ -98,9 +98,9 @@ struct PlaybackControls: View {
 
     var body: some View {
         HStack(spacing: spacing) {
-            skip("이전 곡", "backward.fill", player.previous)
+            skip(L10n.tr("이전 곡"), "backward.fill", player.previous)
             PlayButton(player: player, isPlaying: isPlaying, size: (size * 1.35).rounded())
-            skip("다음 곡", "forward.fill", player.next)
+            skip(L10n.tr("다음 곡"), "forward.fill", player.next)
         }
     }
 
@@ -118,7 +118,7 @@ struct PlayButton: View {
     let size: CGFloat
 
     var body: some View {
-        let label = isPlaying ? "일시정지" : "재생"
+        let label = isPlaying ? L10n.tr("일시정지") : L10n.tr("재생")
         Button(action: player.playPause) { Image(systemName: isPlaying ? "pause.fill" : "play.fill") }
             .buttonStyle(IconButtonStyle(size: size))
             .help(label)
@@ -158,8 +158,8 @@ struct PlaybackProgress: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("재생 위치")
-        .accessibilityValue("\(duration.playbackTime) 중 \(elapsed.playbackTime)")
+        .accessibilityLabel(L10n.tr("재생 위치"))
+        .accessibilityValue(L10n.tr("%@ 중 %@", duration.playbackTime, elapsed.playbackTime))
     }
 }
 
@@ -209,9 +209,9 @@ struct MediaSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("앨범 커버 표시", isOn: $artwork.isEnabled)
+                Toggle(L10n.tr("앨범 커버 표시"), isOn: $artwork.isEnabled)
             } footer: {
-                Text("켜면 음악 화면이나 홈 카드를 볼 때 Spotify의 이미지 서버(i.scdn.co)에서 지금 곡의 커버를 내려받습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다.")
+                Text(L10n.tr("켜면 음악 화면이나 홈 카드를 볼 때 Spotify의 이미지 서버(i.scdn.co)에서 지금 곡의 커버를 내려받습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다."))
                     .foregroundStyle(.secondary)
             }
         }

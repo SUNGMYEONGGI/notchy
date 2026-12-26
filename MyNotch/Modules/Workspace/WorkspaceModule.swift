@@ -29,10 +29,10 @@ final class WorkspaceModule: NotchModule {
         var recents: [String] = []
     }
 
-    static let source = "실행기"
+    static var source: String { L10n.tr("실행기") }
 
     let id = "workspace"
-    let title = "작업 공간"
+    var title: String { L10n.tr("작업 공간") }
     let symbol = "square.stack.3d.up.fill"
     let scripts: ScriptLibrary
 
@@ -143,8 +143,8 @@ final class WorkspaceModule: NotchModule {
         // 저장하지 못한 채 메모리에 남은 변경은 없다. `commit`은 저장한 뒤에만 바꾼다.
         saved = store.load() ?? Saved()
         storeProblem = switch store.problem {
-        case .unreadable: "작업 공간 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"
-        case .corrupt: "작업 공간 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+        case .unreadable: L10n.tr("작업 공간 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
+        case .corrupt: L10n.tr("작업 공간 파일이 손상되어 따로 보관하고 새로 시작했습니다")
         case nil: nil
         }
     }
@@ -166,7 +166,7 @@ final class WorkspaceModule: NotchModule {
             saved = changed
             return true
         } catch {
-            if store.problem != .unreadable { storeProblem = "작업 공간을 저장하지 못했습니다. 디스크 공간을 확인해 주세요" }
+            if store.problem != .unreadable { storeProblem = L10n.tr("작업 공간을 저장하지 못했습니다. 디스크 공간을 확인해 주세요") }
             return false
         }
     }
@@ -211,25 +211,25 @@ final class WorkspaceModule: NotchModule {
                 if Task.isCancelled { return }
             }
             var problems: [String] = []
-            if !failed.isEmpty { problems.append("열지 못함: \(failed.map(\.name).joined(separator: ", "))") }
+            if !failed.isEmpty { problems.append(L10n.tr("열지 못함: %@", failed.map(\.name).joined(separator: ", "))) }
             if profile.placesWindows, !profile.windows.isEmpty {
                 refreshTrust()
                 if isTrusted {
                     let unplaced = await restore(profile.windows.filter { windows in !failed.contains { $0.value == windows.bundleID } })
                     if Task.isCancelled { return }
                     let names = profile.targets.filter { $0.kind == .app && unplaced.contains($0.value) }.map(\.name)
-                    if !names.isEmpty { problems.append("창 위치를 되돌리지 못함: \(names.joined(separator: ", "))") }
+                    if !names.isEmpty { problems.append(L10n.tr("창 위치를 되돌리지 못함: %@", names.joined(separator: ", "))) }
                 } else {
-                    problems.append("손쉬운 사용 권한이 없어 창 위치는 그대로 두었습니다")
+                    problems.append(L10n.tr("손쉬운 사용 권한이 없어 창 위치는 그대로 두었습니다"))
                 }
             }
             openingProfile = nil
             finish(problems.isEmpty
-                ? Feedback(text: "‘\(profile.name)’ 프로필을 열었습니다")
+                ? Feedback(text: L10n.tr("‘%@’ 프로필을 열었습니다", profile.name))
                 : Feedback(text: problems.joined(separator: " · "), isFailure: true))
             notices.post(Notice(
                 id: "workspace.profile", symbol: problems.isEmpty ? symbol : "exclamationmark.triangle.fill",
-                text: problems.isEmpty ? "열기 완료" : "일부 실패", priority: problems.isEmpty ? .status : .alert))
+                text: problems.isEmpty ? L10n.tr("열기 완료") : L10n.tr("일부 실패"), priority: problems.isEmpty ? .status : .alert))
         }
     }
 
@@ -238,7 +238,7 @@ final class WorkspaceModule: NotchModule {
         guard openingProfile != nil else { return }
         openTask?.cancel()
         openingProfile = nil
-        finish(Feedback(text: "프로필 열기를 멈췄습니다"))
+        finish(Feedback(text: L10n.tr("프로필 열기를 멈췄습니다")))
     }
 
     private func finish(_ feedback: Feedback?) { (self.feedback, lastRun) = (feedback, nil) }
@@ -257,14 +257,14 @@ final class WorkspaceModule: NotchModule {
 
     func openAccessibilitySettings() {
         let address = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
-        launch(OpenTarget(kind: .url, value: address, name: "시스템 설정"))
+        launch(OpenTarget(kind: .url, value: address, name: L10n.tr("시스템 설정")))
     }
 
     /// 프로필의 앱 중 창이 있는 것의 위치를 지금 것으로 바꾼다. 꺼져 있는 앱은 전에 저장한 위치를 남긴다.
     func captureWindows(of profile: WorkspaceProfile) async -> (profile: WorkspaceProfile, message: Feedback) {
         var profile = profile
         refreshTrust()
-        guard isTrusted else { return (profile, Feedback(text: "손쉬운 사용 권한이 필요합니다", isFailure: true)) }
+        guard isTrusted else { return (profile, Feedback(text: L10n.tr("손쉬운 사용 권한이 필요합니다"), isFailure: true)) }
         var count = 0
         var missing: [String] = []
         for target in profile.targets where target.kind == .app {
@@ -277,9 +277,9 @@ final class WorkspaceModule: NotchModule {
             profile.windows.removeAll { $0.bundleID == target.value }
             profile.windows.append(AppWindows(bundleID: target.value, frames: frames))
         }
-        let note = missing.isEmpty ? "" : "창을 찾지 못함: \(missing.joined(separator: ", "))"
-        guard count > 0 else { return (profile, Feedback(text: missing.isEmpty ? "프로필에 앱이 없습니다" : note, isFailure: true)) }
-        return (profile, Feedback(text: ["창 \(count)개의 위치를 기억했습니다", note].filter { !$0.isEmpty }.joined(separator: " · ")))
+        let note = missing.isEmpty ? "" : L10n.tr("창을 찾지 못함: %@", missing.joined(separator: ", "))
+        guard count > 0 else { return (profile, Feedback(text: missing.isEmpty ? L10n.tr("프로필에 앱이 없습니다") : note, isFailure: true)) }
+        return (profile, Feedback(text: [L10n.tr("창 %lld개의 위치를 기억했습니다", count), note].filter { !$0.isEmpty }.joined(separator: " · ")))
     }
 
     func saveWindows(of profile: WorkspaceProfile) async {
@@ -316,9 +316,9 @@ final class WorkspaceModule: NotchModule {
 
     /// 검색어가 없으면 최근 항목부터 모두, 있으면 잘 맞는 순서로.
     var results: [LauncherEntry] {
-        let own = saved.profiles.map { LauncherEntry(id: "profile:\($0.id)", name: $0.name, detail: "프로필 · 항목 \($0.targets.count)개", action: .profile($0.id)) }
+        let own = saved.profiles.map { LauncherEntry(id: "profile:\($0.id)", name: $0.name, detail: L10n.tr("프로필 · 항목 %lld개", $0.targets.count), action: .profile($0.id)) }
             + saved.items.map { LauncherEntry($0) }
-            + scripts.scripts.map { LauncherEntry(id: "script:\($0.id)", name: $0.name, detail: $0.confirms ? "스크립트 · 확인 후 실행" : "스크립트", action: .script($0.id)) }
+            + scripts.scripts.map { LauncherEntry(id: "script:\($0.id)", name: $0.name, detail: $0.confirms ? L10n.tr("스크립트 · 확인 후 실행") : L10n.tr("스크립트", en: "Script"), action: .script($0.id)) }
         let ownIDs = Set(own.map(\.id))
         let recents = Dictionary(uniqueKeysWithValues: saved.recents.enumerated().map { ($1, $0) })
         let key = SearchKey(query)
@@ -357,7 +357,7 @@ final class WorkspaceModule: NotchModule {
     private func launch(_ target: OpenTarget) {
         Task {
             do { try await open(target) } catch {
-                finish(Feedback(text: (error as? OpenTarget.Failure)?.localizedDescription ?? "\(target.name)을(를) 열지 못했습니다", isFailure: true))
+                finish(Feedback(text: (error as? OpenTarget.Failure)?.localizedDescription ?? L10n.tr("%@을(를) 열지 못했습니다", target.name), isFailure: true))
             }
         }
     }
@@ -375,7 +375,7 @@ final class WorkspaceModule: NotchModule {
                 let isSuccess = run.status == .success
                 notices.post(Notice(
                     id: "workspace.script", symbol: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                    text: isSuccess ? "실행 완료" : "실행 실패", priority: isSuccess ? .status : .alert))
+                    text: isSuccess ? L10n.tr("실행 완료") : L10n.tr("실행 실패"), priority: isSuccess ? .status : .alert))
             } catch {
                 finish(Feedback(text: error.localizedDescription, isFailure: true))
             }

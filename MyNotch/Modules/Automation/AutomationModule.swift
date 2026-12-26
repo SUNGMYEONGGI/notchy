@@ -10,10 +10,10 @@ final class AutomationModule: NotchModule {
     private static let confirmNoticeID = "automation.confirm"
     private static let pausedNoticeID = "automation.paused"
     private static let cooldownLogInterval: TimeInterval = 10
-    private static let directScriptSource = "자동화"
+    private static var directScriptSource: String { L10n.tr("자동화") }
 
     let id = "automation"
-    let title = "자동화"
+    var title: String { L10n.tr("자동화") }
     let symbol = "bolt.fill"
 
     let notices: NoticeCenter
@@ -59,8 +59,8 @@ final class AutomationModule: NotchModule {
     @ObservationIgnored private var lastCooldownLog: [UUID: TimeInterval] = [:]
 
     var compact: CompactContent? {
-        if !pending.isEmpty { return CompactContent(symbol: "exclamationmark.triangle.fill", text: "확인 \(pending.count)") }
-        if !runningRules.isEmpty { return CompactContent(symbol: "bolt.fill", text: "실행 \(runningRules.count)") }
+        if !pending.isEmpty { return CompactContent(symbol: "exclamationmark.triangle.fill", text: L10n.tr("확인 %lld", pending.count)) }
+        if !runningRules.isEmpty { return CompactContent(symbol: "bolt.fill", text: L10n.tr("실행 %lld", runningRules.count)) }
         return nil
     }
 
@@ -222,7 +222,7 @@ final class AutomationModule: NotchModule {
 
     func runNow(_ id: UUID) {
         guard let rule = rules.first(where: { $0.id == id }) else { return }
-        trigger(rule, reason: "수동 실행", ignoreCooldown: true)
+        trigger(rule, reason: L10n.tr("수동 실행"), ignoreCooldown: true)
     }
 
     func cancel(_ ruleID: UUID) {
@@ -249,7 +249,7 @@ final class AutomationModule: NotchModule {
             startedAt: now(),
             endedAt: now(),
             status: .cancelled,
-            detail: "실행 확인을 취소했습니다"
+            detail: L10n.tr("실행 확인을 취소했습니다")
         ))
     }
 
@@ -260,19 +260,19 @@ final class AutomationModule: NotchModule {
         var isReady = true
 
         if !isAutomationEnabled {
-            warnings.append("전체 자동화가 중지되어 있습니다")
+            warnings.append(L10n.tr("전체 자동화가 중지되어 있습니다"))
         }
         if rule.isAutoPaused {
-            warnings.append("연속 실패로 자동 중지된 규칙입니다")
+            warnings.append(L10n.tr("연속 실패로 자동 중지된 규칙입니다"))
         } else if !rule.isEnabled {
-            warnings.append("비활성화된 규칙입니다")
+            warnings.append(L10n.tr("비활성화된 규칙입니다"))
         }
 
         if rule.cooldownSeconds > 0, let last = lastTriggered[rule.id] {
             let elapsed = uptime() - last
             if elapsed < TimeInterval(rule.cooldownSeconds) {
                 let remaining = Int(ceil(TimeInterval(rule.cooldownSeconds) - elapsed))
-                warnings.append("쿨다운 대기 중 (\(remaining)초 남음)")
+                warnings.append(L10n.tr("쿨다운 대기 중 (%lld초 남음)", remaining))
             }
         }
 
@@ -280,26 +280,26 @@ final class AutomationModule: NotchModule {
         switch rule.trigger {
         case .schedule(let hour, let minute, let weekdays):
             if let next = ScheduleMath.nextFireDate(hour: hour, minute: minute, weekdays: weekdays, after: now(), in: calendar()) {
-                triggerPart = "다음 예정 \(Self.shortDateTime(next, calendar: calendar()))"
+                triggerPart = L10n.tr("다음 예정 %@", Self.shortDateTime(next, calendar: calendar()))
             } else {
                 isReady = false
-                warnings.append("다음 실행 시각을 계산할 수 없습니다")
+                warnings.append(L10n.tr("다음 실행 시각을 계산할 수 없습니다"))
             }
         case .appActivated(let bundleID):
             if bundleID.isEmpty {
                 isReady = false
-                warnings.append("감시할 앱이 지정되지 않았습니다")
+                warnings.append(L10n.tr("감시할 앱이 지정되지 않았습니다"))
             } else if NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) == nil {
-                warnings.append("앱을 찾지 못했습니다 (\(bundleID))")
+                warnings.append(L10n.tr("앱을 찾지 못했습니다 (%@)", bundleID))
             }
         case .folderChanged(let path, _):
             var isDirectory: ObjCBool = false
             if path.isEmpty || !FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) {
                 isReady = false
-                warnings.append("폴더를 찾지 못했습니다")
+                warnings.append(L10n.tr("폴더를 찾지 못했습니다"))
             } else if !isDirectory.boolValue {
                 isReady = false
-                warnings.append("선택한 경로가 폴더가 아닙니다")
+                warnings.append(L10n.tr("선택한 경로가 폴더가 아닙니다"))
             }
         case .device:
             break
@@ -309,19 +309,19 @@ final class AutomationModule: NotchModule {
         case .notice(let text):
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 isReady = false
-                warnings.append("알림 문구가 비어 있습니다")
+                warnings.append(L10n.tr("알림 문구가 비어 있습니다"))
             }
         case .open(let target):
             switch target.kind {
             case .app:
                 if NSWorkspace.shared.urlForApplication(withBundleIdentifier: target.value) == nil {
                     isReady = false
-                    warnings.append("열 앱을 찾지 못했습니다 (\(target.name))")
+                    warnings.append(L10n.tr("열 앱을 찾지 못했습니다 (%@)", target.name))
                 }
             case .path:
                 if !FileManager.default.fileExists(atPath: target.value) {
                     isReady = false
-                    warnings.append("열 파일이나 폴더를 찾지 못했습니다")
+                    warnings.append(L10n.tr("열 파일이나 폴더를 찾지 못했습니다"))
                 }
             case .url:
                 guard let url = URL(string: target.value),
@@ -329,14 +329,14 @@ final class AutomationModule: NotchModule {
                       !["file", "javascript", "data"].contains(scheme),
                       !["http", "https"].contains(scheme) || !(url.host() ?? "").isEmpty else {
                     isReady = false
-                    warnings.append("열 수 없는 주소입니다")
+                    warnings.append(L10n.tr("열 수 없는 주소입니다"))
                     break
                 }
             }
         case .runScript(let scriptID):
             guard let script = scripts.scripts.first(where: { $0.id == scriptID }) else {
                 isReady = false
-                warnings.append("등록된 스크립트를 찾지 못했습니다")
+                warnings.append(L10n.tr("등록된 스크립트를 찾지 못했습니다"))
                 break
             }
             do {
@@ -346,24 +346,24 @@ final class AutomationModule: NotchModule {
                 warnings.append(error.localizedDescription)
             }
             if script.confirms {
-                warnings.append("스크립트 실행 전 확인이 필요합니다")
+                warnings.append(L10n.tr("스크립트 실행 전 확인이 필요합니다"))
             }
         }
 
         if rule.requiresConfirmation {
-            warnings.append("규칙 실행 전 확인이 필요합니다")
+            warnings.append(L10n.tr("규칙 실행 전 확인이 필요합니다"))
         }
 
         let summary = isReady
-            ? "실행 가능 · \(triggerPart) → \(rule.action.summary(scripts: scripts.scripts))"
-            : "점검 필요 · \(warnings.first ?? "설정을 확인해 주세요")"
+            ? L10n.tr("실행 가능 · %@ → %@", triggerPart, rule.action.summary(scripts: scripts.scripts))
+            : L10n.tr("점검 필요 · %@", warnings.first ?? L10n.tr("설정을 확인해 주세요"))
         let detail = warnings.isEmpty ? summary : "\(summary) (\(warnings.joined(separator: ", ")))"
         let result = DryRunResult(isReady: isReady, summary: summary, warnings: warnings)
 
         appendLog(AutomationLog(
             ruleID: rule.id,
             ruleName: rule.name,
-            triggerSummary: "테스트",
+            triggerSummary: L10n.tr("테스트"),
             startedAt: now(),
             endedAt: now(),
             status: .dryRun,
@@ -413,7 +413,7 @@ final class AutomationModule: NotchModule {
                 appendLog(AutomationLog(
                     ruleID: nil,
                     ruleName: script.name,
-                    triggerSummary: "수동 실행",
+                    triggerSummary: L10n.tr("수동 실행"),
                     startedAt: startedAt,
                     endedAt: run.end ?? now(),
                     status: status,
@@ -423,7 +423,7 @@ final class AutomationModule: NotchModule {
                 appendLog(AutomationLog(
                     ruleID: nil,
                     ruleName: script.name,
-                    triggerSummary: "수동 실행",
+                    triggerSummary: L10n.tr("수동 실행"),
                     startedAt: startedAt,
                     endedAt: now(),
                     status: .failed,
@@ -505,7 +505,7 @@ final class AutomationModule: NotchModule {
         guard isAutomationEnabled else { return }
         for rule in rules where rule.isEnabled {
             if case .appActivated(let target) = rule.trigger, target == bundleID {
-                trigger(rule, reason: "\(AutomationAppName.displayName(for: bundleID)) 전환")
+                trigger(rule, reason: L10n.tr("%@ 전환", AutomationAppName.displayName(for: bundleID)))
             }
         }
     }
@@ -529,8 +529,8 @@ final class AutomationModule: NotchModule {
                 : files.filter { filter.contains(URL(filePath: $0).pathExtension.lowercased()) }
             guard !matched.isEmpty else { continue }
             let sample = matched.prefix(3).joined(separator: ", ")
-            let suffix = matched.count > 3 ? " 외 \(matched.count - 3)개" : ""
-            trigger(rule, reason: "변경 · \(sample)\(suffix)")
+            let summary = matched.count > 3 ? L10n.tr("%@ 외 %lld개", sample, matched.count - 3) : sample
+            trigger(rule, reason: L10n.tr("변경 · %@", summary))
         }
     }
 
@@ -552,7 +552,7 @@ final class AutomationModule: NotchModule {
                 startedAt: now(),
                 endedAt: now(),
                 status: .skippedDuplicate,
-                detail: "이미 실행 중이어서 건너뛰었습니다"
+                detail: L10n.tr("이미 실행 중이어서 건너뛰었습니다")
             ))
             return
         }
@@ -572,7 +572,7 @@ final class AutomationModule: NotchModule {
                         startedAt: now(),
                         endedAt: now(),
                         status: .skippedCooldown,
-                        detail: "쿨다운 \(remaining)초 남아 건너뛰었습니다"
+                        detail: L10n.tr("쿨다운 %lld초 남아 건너뛰었습니다", remaining)
                     ))
                 }
                 return
@@ -598,7 +598,7 @@ final class AutomationModule: NotchModule {
                 triggerSummary: reason,
                 startedAt: now(),
                 status: .waitingConfirmation,
-                detail: "사용자 확인을 기다리고 있습니다"
+                detail: L10n.tr("사용자 확인을 기다리고 있습니다")
             ))
             return
         }
@@ -636,13 +636,13 @@ final class AutomationModule: NotchModule {
 
     private func execute(_ rule: AutomationRule, confirmed: Bool) async -> ExecutionOutcome {
         if Task.isCancelled {
-            return ExecutionOutcome(status: .cancelled, detail: "취소했습니다")
+            return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다"))
         }
         switch rule.action {
         case .notice(let text):
             let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else {
-                return ExecutionOutcome(status: .failed, detail: "알림 문구가 비어 있습니다")
+                return ExecutionOutcome(status: .failed, detail: L10n.tr("알림 문구가 비어 있습니다"))
             }
             let redacted = Redactor.redact(clean)
             notices.post(Notice(
@@ -657,11 +657,11 @@ final class AutomationModule: NotchModule {
         case .open(let target):
             do {
                 try await open(target)
-                return ExecutionOutcome(status: .success, detail: "열기 완료 · \(target.name)")
+                return ExecutionOutcome(status: .success, detail: L10n.tr("열기 완료 · %@", target.name))
             } catch is CancellationError {
-                return ExecutionOutcome(status: .cancelled, detail: "취소했습니다")
+                return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다"))
             } catch {
-                if Task.isCancelled { return ExecutionOutcome(status: .cancelled, detail: "취소했습니다") }
+                if Task.isCancelled { return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다")) }
                 return ExecutionOutcome(status: .failed, detail: error.localizedDescription)
             }
 
@@ -678,9 +678,9 @@ final class AutomationModule: NotchModule {
                     return ExecutionOutcome(status: .failed, detail: "\(run.status.text) · \(detail)")
                 }
             } catch is CancellationError {
-                return ExecutionOutcome(status: .cancelled, detail: "취소했습니다")
+                return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다"))
             } catch {
-                if Task.isCancelled { return ExecutionOutcome(status: .cancelled, detail: "취소했습니다") }
+                if Task.isCancelled { return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다")) }
                 return ExecutionOutcome(status: .failed, detail: error.localizedDescription)
             }
         }
@@ -711,11 +711,11 @@ final class AutomationModule: NotchModule {
                 if failures >= AutomationRule.maxConsecutiveFailures {
                     changed[index].isEnabled = false
                     finalStatus = .autoPaused
-                    finalDetail = "연속 \(failures)회 실패해 자동 중지했습니다 · \(outcome.detail)"
+                    finalDetail = L10n.tr("연속 %lld회 실패해 자동 중지했습니다 · %@", failures, outcome.detail)
                     notices.post(Notice(
                         id: Self.pausedNoticeID,
                         symbol: "pause.circle.fill",
-                        text: "자동 중지 · \(changed[index].name)",
+                        text: L10n.tr("자동 중지 · %@", changed[index].name),
                         priority: .alert,
                         duration: 8
                     ))
@@ -745,7 +745,9 @@ final class AutomationModule: NotchModule {
 
     private func updateConfirmNotice() {
         if let first = pending.first {
-            let text = pending.count > 1 ? "확인 필요 · \(first.ruleName) 외 \(pending.count - 1)건" : "확인 필요 · \(first.ruleName)"
+            let text = pending.count > 1
+                ? L10n.tr("확인 필요 · %@ 외 %lld건", first.ruleName, pending.count - 1)
+                : L10n.tr("확인 필요 · %@", first.ruleName)
             notices.post(Notice(
                 id: Self.confirmNoticeID,
                 symbol: "exclamationmark.triangle.fill",
@@ -794,8 +796,8 @@ final class AutomationModule: NotchModule {
             return true
         } catch {
             problem = ruleStore.problem == .unreadable
-                ? "자동화 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"
-                : "자동화 규칙을 저장하지 못했습니다. 디스크 공간을 확인해 주세요"
+                ? L10n.tr("자동화 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
+                : L10n.tr("자동화 규칙을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
             return false
         }
     }
@@ -807,8 +809,8 @@ final class AutomationModule: NotchModule {
             logs = candidate
         } catch {
             problem = logStore.problem == .unreadable
-                ? "자동화 기록 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"
-                : "자동화 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요"
+                ? L10n.tr("자동화 기록 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
+                : L10n.tr("자동화 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
         }
     }
 
@@ -822,13 +824,13 @@ final class AutomationModule: NotchModule {
     private func reportProblems() {
         var messages: [String] = []
         switch ruleStore.problem {
-        case .unreadable: messages.append("자동화 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
-        case .corrupt: messages.append("자동화 파일이 손상되어 따로 보관하고 새로 시작했습니다")
+        case .unreadable: messages.append(L10n.tr("자동화 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"))
+        case .corrupt: messages.append(L10n.tr("자동화 파일이 손상되어 따로 보관하고 새로 시작했습니다"))
         case nil: break
         }
         switch logStore.problem {
-        case .unreadable: messages.append("자동화 기록 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
-        case .corrupt: messages.append("자동화 기록 파일이 손상되어 따로 보관하고 새로 시작했습니다")
+        case .unreadable: messages.append(L10n.tr("자동화 기록 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"))
+        case .corrupt: messages.append(L10n.tr("자동화 기록 파일이 손상되어 따로 보관하고 새로 시작했습니다"))
         case nil: break
         }
         problem = messages.isEmpty ? nil : messages.joined(separator: "\n")

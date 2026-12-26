@@ -8,7 +8,7 @@ struct DeveloperView: View {
             header
             if let text = module.message ?? module.loadProblem {
                 PlanNotice(text) {
-                    Button("안내 닫기", systemImage: "xmark") { module.dismissMessage() }
+                    Button(L10n.tr("안내 닫기"), systemImage: "xmark") { module.dismissMessage() }
                         .labelStyle(.iconOnly)
                         .buttonStyle(IconButtonStyle(size: 26, quiet: true))
                 }
@@ -28,20 +28,20 @@ struct DeveloperView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Segments(label: "개발 도구", options: DeveloperModule.Part.allCases.map { ($0, $0.title) }, selection: $module.part)
+            Segments(label: L10n.tr("개발 도구"), options: DeveloperModule.Part.allCases.map { ($0, $0.title) }, selection: $module.part)
             Spacer(minLength: 8)
             if let summary {
                 Text(verbatim: summary).font(.notchLabel).foregroundStyle(Theme.secondary).lineLimit(1).padding(.trailing, 4)
             }
             if module.part == .repositories, !module.saved.repositories.isEmpty {
-                Button("저장소 추가", systemImage: "plus") { module.addFolders(to: \.repositories) }.help("저장소 추가")
+                Button(L10n.tr("저장소 추가"), systemImage: "plus") { module.addFolders(to: \.repositories) }.help(L10n.tr("저장소 추가"))
             }
             if module.part != .terminal {
                 let isLoading = module.loading.contains(module.part)
-                Button("새로고침", systemImage: "arrow.clockwise") { module.refresh() }
+                Button(L10n.tr("새로고침"), systemImage: "arrow.clockwise") { module.refresh() }
                     .opacity(isLoading ? 0.35 : 1)
-                    .help("새로고침")
-                    .accessibilityValue(isLoading ? "읽는 중" : "")
+                    .help(L10n.tr("새로고침"))
+                    .accessibilityValue(isLoading ? L10n.tr("읽는 중", en: "Loading") : "")
             }
         }
         .labelStyle(.iconOnly)
@@ -52,10 +52,10 @@ struct DeveloperView: View {
     private var summary: String? {
         switch module.part {
         case .ports:
-            if case .success(let ports) = module.ports, !ports.isEmpty { return "\(ports.count)개 열림" }
+            if case .success(let ports) = module.ports, !ports.isEmpty { return L10n.tr("%lld개 열림", ports.count) }
         case .docker:
             if case .success(.containers(let context, let items)) = module.docker {
-                return "\(context) · 실행 중 \(items.count(where: \.isRunning))개"
+                return L10n.tr("%@ · 실행 중 %lld개", context, items.count(where: \.isRunning))
             }
         default: break
         }
@@ -138,7 +138,7 @@ private struct ListCard<Content: View>: View {
 
 private struct Loading: View {
     var body: some View {
-        ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel("읽는 중")
+        ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel(L10n.tr("읽는 중", en: "Loading"))
     }
 }
 
@@ -150,15 +150,15 @@ private struct RepositoriesView: View {
     var body: some View {
         if module.saved.repositories.isEmpty {
             ModuleMessage(
-                symbol: "arrow.triangle.branch", title: "Git 저장소를 등록하세요",
-                detail: "브랜치, 바뀐 파일, 최근 커밋을 읽기만 합니다"
+                symbol: "arrow.triangle.branch", title: L10n.tr("Git 저장소를 등록하세요"),
+                detail: L10n.tr("브랜치, 바뀐 파일, 최근 커밋을 읽기만 합니다")
             ) {
-                Button("저장소 추가…") { module.addFolders(to: \.repositories) }
+                Button(L10n.tr("저장소 추가…")) { module.addFolders(to: \.repositories) }
             }
         } else if module.isGitMissing {
             ModuleMessage(
-                symbol: "wrench.and.screwdriver", title: "Git을 쓸 수 없습니다",
-                detail: "터미널에서 xcode-select --install로 명령어 도구를 설치한 뒤 새로고침하세요")
+                symbol: "wrench.and.screwdriver", title: L10n.tr("Git을 쓸 수 없습니다"),
+                detail: L10n.tr("터미널에서 xcode-select --install로 명령어 도구를 설치한 뒤 새로고침하세요"))
         } else {
             HStack(spacing: 10) {
                 ListCard { ForEach(module.saved.repositories, id: \.self, content: row) }.frame(width: 204)
@@ -179,23 +179,23 @@ private struct RepositoriesView: View {
         } detail: {
             switch module.repositories[path] {
             case .success(let status) where !status.isClean:
-                Circle().fill(.tint).frame(width: 7, height: 7).accessibilityLabel("바뀐 파일 있음")
+                Circle().fill(.tint).frame(width: 7, height: 7).accessibilityLabel(L10n.tr("바뀐 파일 있음"))
             case .failure:
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.orange).accessibilityLabel("읽지 못함")
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.orange).accessibilityLabel(L10n.tr("읽지 못함"))
             default: EmptyView()
             }
         } actions: {
-            Button("\(name) 목록에서 제거", systemImage: "minus") { module.remove(path, from: \.repositories) }
-                .help("목록에서 제거 (폴더는 그대로 있습니다)")
+            Button(L10n.tr("%@ 목록에서 제거", name), systemImage: "minus") { module.remove(path, from: \.repositories) }
+                .help(L10n.tr("목록에서 제거 (폴더는 그대로 있습니다)"))
         }
         .help(path)
     }
 
     private func caption(_ path: String) -> String {
         switch module.repositories[path] {
-        case .success(let status): status.branch ?? "브랜치 없음"
-        case .failure: "읽지 못함"
-        case nil: "읽는 중"
+        case .success(let status): status.branch ?? L10n.tr("브랜치 없음")
+        case .failure: L10n.tr("읽지 못함")
+        case nil: L10n.tr("읽는 중", en: "Loading")
         }
     }
 
@@ -226,14 +226,14 @@ private struct RepositoryDetail: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.triangle.branch").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
                     .accessibilityHidden(true)
-                Text(verbatim: status.branch ?? "브랜치 없음").font(.notchTitle).truncationMode(.middle).help(status.branch ?? "")
+                Text(verbatim: status.branch ?? L10n.tr("브랜치 없음")).font(.notchTitle).truncationMode(.middle).help(status.branch ?? "")
                 remote
                 Spacer(minLength: 0)
                 if let terminal {
                     Button(action: openTerminal) { Image(systemName: "terminal") }
                         .buttonStyle(IconButtonStyle(size: 26))
-                        .accessibilityLabel("\(terminal)에서 열기")
-                        .help("\(terminal)에서 열기")
+                        .accessibilityLabel(L10n.tr("%@에서 열기", terminal))
+                        .help(L10n.tr("%@에서 열기", terminal))
                 }
             }
             .lineLimit(1)
@@ -248,7 +248,7 @@ private struct RepositoryDetail: View {
         if let ahead = status.ahead, let behind = status.behind {
             Group {
                 if ahead == 0, behind == 0 {
-                    Text("원격과 같음")
+                    Text(L10n.tr("원격과 같음"))
                 } else {
                     HStack(spacing: 6) {
                         if ahead > 0 { Text(verbatim: "↑\(ahead)") }
@@ -260,22 +260,22 @@ private struct RepositoryDetail: View {
             .font(.notchLabel.monospacedDigit())
             .foregroundStyle(Theme.secondary)
             .fixedSize()
-            .help("\(status.upstream ?? "원격")과 비교 (마지막으로 받아 온 때 기준)")
+            .help(L10n.tr("%@과 비교 (마지막으로 받아 온 때 기준)", status.upstream ?? L10n.tr("원격")))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ahead == 0 && behind == 0 ? "원격과 같음" : "올릴 커밋 \(ahead)개, 받을 커밋 \(behind)개")
+            .accessibilityLabel(ahead == 0 && behind == 0 ? L10n.tr("원격과 같음") : L10n.tr("올릴 커밋 %lld개, 받을 커밋 %lld개", ahead, behind))
         }
     }
 
     @ViewBuilder
     private var counts: some View {
         if status.isClean {
-            Label("바뀐 파일 없음", systemImage: "checkmark.circle.fill").font(.notchBody).foregroundStyle(Theme.secondary)
+            Label(L10n.tr("바뀐 파일 없음"), systemImage: "checkmark.circle.fill").font(.notchBody).foregroundStyle(Theme.secondary)
         } else {
             HStack(spacing: 18) {
-                if status.conflicts > 0 { count(status.conflicts, "충돌", .orange) }
-                count(status.staged, "스테이지", .white)
-                count(status.changed, "수정", .white)
-                count(status.untracked, "새 파일", .white)
+                if status.conflicts > 0 { count(status.conflicts, L10n.tr("충돌"), .orange) }
+                count(status.staged, L10n.tr("스테이지"), .white)
+                count(status.changed, L10n.tr("수정", en: "Modified"), .white)
+                count(status.untracked, L10n.tr("새 파일"), .white)
             }
         }
     }
@@ -292,7 +292,7 @@ private struct RepositoryDetail: View {
     @ViewBuilder
     private var commits: some View {
         if status.commits.isEmpty {
-            Text("아직 커밋이 없습니다").font(.notchBody).foregroundStyle(Theme.secondary)
+            Text(L10n.tr("아직 커밋이 없습니다")).font(.notchBody).foregroundStyle(Theme.secondary)
             Spacer(minLength: 0)
         } else {
             ScrollView {
@@ -301,7 +301,7 @@ private struct RepositoryDetail: View {
                         HStack(spacing: 8) {
                             Text(verbatim: commit.hash).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.secondary)
                             Text(verbatim: commit.subject).font(.notchBody).frame(maxWidth: .infinity, alignment: .leading).help(commit.subject)
-                            Text(commit.date, format: .relative(presentation: .numeric).locale(Locale(identifier: "ko_KR")))
+                            Text(verbatim: commit.date.formatted(.relative(presentation: .numeric).locale(L10n.locale)))
                                 .font(.notchLabel)
                                 .foregroundStyle(Theme.secondary)
                                 .fixedSize()
@@ -326,9 +326,9 @@ private struct PortsView: View {
         switch module.ports {
         case nil: Loading()
         case .failure(let problem):
-            ModuleMessage(symbol: "exclamationmark.triangle.fill", title: "포트를 읽지 못했습니다", detail: problem.localizedDescription)
+            ModuleMessage(symbol: "exclamationmark.triangle.fill", title: L10n.tr("포트를 읽지 못했습니다"), detail: problem.localizedDescription)
         case .success(let ports) where ports.isEmpty:
-            ModuleMessage(symbol: "network", title: "열린 포트가 없습니다", detail: "내 프로세스가 기다리는 TCP 포트를 보여 줍니다")
+            ModuleMessage(symbol: "network", title: L10n.tr("열린 포트가 없습니다"), detail: L10n.tr("내 프로세스가 기다리는 TCP 포트를 보여 줍니다"))
         case .success(let ports):
             ListCard { ForEach(ports, content: row) }
         }
@@ -342,20 +342,20 @@ private struct PortsView: View {
             HoverRow {
                 HStack(spacing: 10) {
                     number(port)
-                    RowText(title: port.name, detail: "PID \(port.pid) · \(port.addresses.joined(separator: ", "))")
+                    RowText(title: port.name, detail: L10n.tr("PID %d · %@", port.pid, port.addresses.joined(separator: ", ")))
                 }
                 .accessibilityElement(children: .combine)
             } detail: {
                 // 색만으로 구분하지 않도록 글도 함께 적는다.
-                Label(port.isExposed ? "네트워크에 열림" : "이 Mac만", systemImage: port.isExposed ? "network" : "lock.fill")
+                Label(port.isExposed ? L10n.tr("네트워크에 열림") : L10n.tr("이 Mac만"), systemImage: port.isExposed ? "network" : "lock.fill")
                     .font(.notchLabel)
                     .foregroundStyle(port.isExposed ? AnyShapeStyle(.orange) : AnyShapeStyle(Theme.secondary))
                     .fixedSize()
             } actions: {
-                Button("\(port.port) 포트 브라우저로 열기", systemImage: "safari") { module.openInBrowser(port) }
-                    .help(Text(verbatim: "http://localhost:\(port.port) 열기"))
+                Button(L10n.tr("%lld 포트 브라우저로 열기", port.port), systemImage: "safari") { module.openInBrowser(port) }
+                    .help(Text(verbatim: L10n.tr("http://localhost:%lld 열기", port.port)))
                 if port.canTerminate {
-                    Button("\(port.name) 종료…", systemImage: "xmark") { module.askToTerminate(port) }.help("프로세스 종료…")
+                    Button(L10n.tr("%@ 종료…", port.name), systemImage: "xmark") { module.askToTerminate(port) }.help(L10n.tr("프로세스 종료…"))
                 }
             }
         }
@@ -369,12 +369,12 @@ private struct PortsView: View {
         HStack(spacing: 8) {
             number(request.port).padding(.trailing, 2)
             RowText(
-                title: request.isForced ? "\(request.port.name)이(가) 아직 실행 중입니다" : "\(request.port.name)을(를) 종료할까요?",
-                detail: request.isForced ? "강제로 끝내면 저장하지 않은 내용을 잃습니다" : "PID \(request.port.pid) · 저장하지 않은 내용을 잃을 수 있습니다")
+                title: request.isForced ? L10n.tr("%@이(가) 아직 실행 중입니다", request.port.name) : L10n.tr("%@을(를) 종료할까요?", request.port.name),
+                detail: request.isForced ? L10n.tr("강제로 끝내면 저장하지 않은 내용을 잃습니다") : L10n.tr("PID %d · 저장하지 않은 내용을 잃을 수 있습니다", request.port.pid))
             Spacer(minLength: 8)
-            Button(request.isForced ? "강제 종료" : "종료") { module.confirmTermination() }.buttonStyle(PillButtonStyle(prominent: true))
+            Button(request.isForced ? L10n.tr("강제 종료") : L10n.tr("종료")) { module.confirmTermination() }.buttonStyle(PillButtonStyle(prominent: true))
             // 종료 아이콘이 있던 자리라, 두 번 눌러도 바로 종료되지 않도록 취소를 끝에 둔다.
-            Button("취소") { module.cancelTermination() }.buttonStyle(PillButtonStyle())
+            Button(L10n.tr("취소")) { module.cancelTermination() }.buttonStyle(PillButtonStyle())
         }
         .lineLimit(1)
         .padding(.horizontal, 8)
@@ -392,7 +392,7 @@ private struct TerminalView: View {
 
     var body: some View {
         if module.terminals.isEmpty {
-            ModuleMessage(symbol: "terminal", title: "터미널 앱을 찾지 못했습니다", detail: "터미널이나 iTerm을 설치하면 쓸 수 있습니다")
+            ModuleMessage(symbol: "terminal", title: L10n.tr("터미널 앱을 찾지 못했습니다"), detail: L10n.tr("터미널이나 iTerm을 설치하면 쓸 수 있습니다"))
         } else {
             HStack(spacing: 10) {
                 folders
@@ -402,14 +402,14 @@ private struct TerminalView: View {
     }
 
     private var folders: some View {
-        TitledCard(title: "폴더", symbol: "folder") {
-            Button("폴더 추가", systemImage: "plus") { module.addFolders(to: \.folders) }
+        TitledCard(title: L10n.tr("폴더"), symbol: "folder") {
+            Button(L10n.tr("폴더 추가"), systemImage: "plus") { module.addFolders(to: \.folders) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(IconButtonStyle(size: 22))
-                .help("폴더 추가")
+                .help(L10n.tr("폴더 추가"))
         } content: {
             if module.saved.folders.isEmpty {
-                ModuleMessage(title: "등록한 폴더가 없습니다", detail: "추가하면 \(module.terminal?.name ?? "터미널")에서 바로 엽니다")
+                ModuleMessage(title: L10n.tr("등록한 폴더가 없습니다"), detail: L10n.tr("추가하면 %@에서 바로 엽니다", module.terminal?.name ?? L10n.tr("터미널")))
             } else {
                 list {
                     ForEach(module.saved.folders, id: \.self) { path in
@@ -430,20 +430,20 @@ private struct TerminalView: View {
         TitledCard("SSH", symbol: "server.rack") {
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    TextField("SSH 주소", text: $address, prompt: Text(verbatim: "user@host:22 또는 별칭").foregroundStyle(Theme.tertiary))
+                    TextField(L10n.tr("SSH 주소"), text: $address, prompt: Text(verbatim: L10n.tr("user@host:22 또는 별칭")).foregroundStyle(Theme.tertiary))
                         .notchField()
                         .onSubmit(add)
-                    Button("SSH 추가", systemImage: "plus") {
+                    Button(L10n.tr("SSH 추가"), systemImage: "plus") {
                         // 버튼을 눌러도 조합 중인 글자가 입력 칸에 남아 있을 수 있다.
                         NSApp.keyWindow?.makeFirstResponder(nil)
                         add()
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(IconButtonStyle())
-                    .help("SSH 추가")
+                    .help(L10n.tr("SSH 추가"))
                 }
                 if module.saved.hosts.isEmpty {
-                    ModuleMessage(title: "등록한 서버가 없습니다", detail: "비밀번호는 저장하지 않습니다")
+                    ModuleMessage(title: L10n.tr("등록한 서버가 없습니다"), detail: L10n.tr("비밀번호는 저장하지 않습니다"))
                 } else {
                     list {
                         ForEach(module.saved.hosts) { host in
@@ -479,11 +479,11 @@ private struct TerminalView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("\(module.terminal?.name ?? "터미널")에서 엽니다")
+            .accessibilityHint(L10n.tr("%@에서 엽니다", module.terminal?.name ?? L10n.tr("터미널")))
         } detail: {
             EmptyView()
         } actions: {
-            Button("\(title) 목록에서 제거", systemImage: "minus", action: remove).help("목록에서 제거")
+            Button(L10n.tr("%@ 목록에서 제거", title), systemImage: "minus", action: remove).help(L10n.tr("목록에서 제거"))
         }
     }
 }
@@ -497,18 +497,18 @@ private struct DockerView: View {
         switch module.docker {
         case nil: Loading()
         case .failure(let problem):
-            ModuleMessage(symbol: "exclamationmark.triangle.fill", title: "Docker 상태를 읽지 못했습니다", detail: problem.localizedDescription)
+            ModuleMessage(symbol: "exclamationmark.triangle.fill", title: L10n.tr("Docker 상태를 읽지 못했습니다"), detail: problem.localizedDescription)
                 .lineLimit(3)
         case .success(.notInstalled):
-            ModuleMessage(symbol: "shippingbox", title: "Docker가 설치되지 않았습니다", detail: "설치하면 컨테이너 상태를 볼 수 있습니다")
+            ModuleMessage(symbol: "shippingbox", title: L10n.tr("Docker가 설치되지 않았습니다"), detail: L10n.tr("설치하면 컨테이너 상태를 볼 수 있습니다"))
         case .success(.notRunning(let context)):
-            ModuleMessage(symbol: "shippingbox", title: "Docker가 실행 중이 아닙니다", detail: "직접 켠 뒤 새로고침하세요 (컨텍스트 \(context))")
+            ModuleMessage(symbol: "shippingbox", title: L10n.tr("Docker가 실행 중이 아닙니다"), detail: L10n.tr("직접 켠 뒤 새로고침하세요 (컨텍스트 %@)", context))
         case .success(.remote(let context, let host)):
             ModuleMessage(
-                symbol: "network", title: "원격 Docker라 조회하지 않았습니다",
-                detail: "컨텍스트 \(context) · \(host)\n네트워크를 쓰지 않도록 이 Mac의 Docker만 봅니다")
+                symbol: "network", title: L10n.tr("원격 Docker라 조회하지 않았습니다"),
+                detail: L10n.tr("컨텍스트 %@ · %@\n네트워크를 쓰지 않도록 이 Mac의 Docker만 봅니다", context, host))
         case .success(.containers(_, let items)) where items.isEmpty:
-            ModuleMessage(symbol: "shippingbox", title: "컨테이너가 없습니다")
+            ModuleMessage(symbol: "shippingbox", title: L10n.tr("컨테이너가 없습니다"))
         case .success(.containers(_, let items)):
             ListCard { ForEach(items, content: row) }
         }
@@ -531,8 +531,8 @@ private struct DockerView: View {
     }
 
     private func stateName(_ state: String) -> String {
-        ["running": "실행 중", "exited": "종료됨", "paused": "일시 정지", "restarting": "재시작 중",
-         "created": "생성됨", "removing": "제거 중", "dead": "오류"][state] ?? state
+        ["running": L10n.tr("실행 중"), "exited": L10n.tr("종료됨"), "paused": L10n.tr("일시 정지"), "restarting": L10n.tr("재시작 중"),
+         "created": L10n.tr("생성됨"), "removing": L10n.tr("제거 중"), "dead": L10n.tr("오류", en: "Dead")][state] ?? state
     }
 }
 
@@ -547,19 +547,19 @@ struct DeveloperSettings: View {
         Form {
             Section {
                 if module.terminals.isEmpty {
-                    Text("터미널 앱을 찾지 못했습니다").foregroundStyle(.secondary)
+                    Text(L10n.tr("터미널 앱을 찾지 못했습니다")).foregroundStyle(.secondary)
                 } else {
-                    Picker("터미널 앱", selection: Binding(get: { module.terminal }, set: { module.preferredTerminal = $0 })) {
+                    Picker(L10n.tr("터미널 앱"), selection: Binding(get: { module.terminal }, set: { module.preferredTerminal = $0 })) {
                         ForEach(module.terminals) { Text(verbatim: $0.name).tag(Optional($0)) }
                     }
                 }
             } footer: {
-                note("폴더와 SSH 주소를 이 앱에서 엽니다.")
+                note(L10n.tr("폴더와 SSH 주소를 이 앱에서 엽니다."))
             }
             Section {
                 ForEach(module.saved.hosts) { host in
                     LabeledContent {
-                        Button("\(host.name) 제거", systemImage: "minus.circle") { module.remove(host) }
+                        Button(L10n.tr("%@ 제거", host.name), systemImage: "minus.circle") { module.remove(host) }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
                     } label: {
@@ -568,10 +568,10 @@ struct DeveloperSettings: View {
                     }
                     .lineLimit(1)
                 }
-                TextField("이름", text: $name, prompt: Text("비우면 호스트 이름"))
-                TextField("주소", text: $address, prompt: Text(verbatim: "user@host:22"))
+                TextField(L10n.tr("이름"), text: $name, prompt: Text(L10n.tr("비우면 호스트 이름")))
+                TextField(L10n.tr("주소"), text: $address, prompt: Text(verbatim: "user@host:22"))
                     .onSubmit(add)
-                Button("추가") {
+                Button(L10n.tr("추가")) {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     add()
                 }
@@ -579,7 +579,7 @@ struct DeveloperSettings: View {
             } header: {
                 Text("SSH")
             } footer: {
-                note("~/.ssh/config에 적어 둔 별칭만 넣어도 됩니다. 비밀번호와 키는 저장하지 않으며, 인증은 터미널에서 합니다.")
+                note(L10n.tr("~/.ssh/config에 적어 둔 별칭만 넣어도 됩니다. 비밀번호와 키는 저장하지 않으며, 인증은 터미널에서 합니다."))
             }
         }
         .formStyle(.grouped)

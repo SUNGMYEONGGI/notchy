@@ -26,7 +26,7 @@ final class UsageModule: NSObject, NotchModule {
     ]
 
     let id = "usage"
-    let title = "사용 기록"
+    var title: String { L10n.tr("사용 기록") }
     let symbol = "chart.bar.fill"
     let log: ActivityLog
 
@@ -276,9 +276,9 @@ final class UsageModule: NSObject, NotchModule {
         let text = UsageCSV.text((days ?? log.days).map { ($0, log.summary([$0])) }, appName: AppName.of)
         do {
             try await Task.detached { try Data(text.utf8).write(to: url, options: .atomic) }.value
-            notices.post(Notice(id: id, symbol: "checkmark.circle.fill", text: "사용 기록 내보냄"))
+            notices.post(Notice(id: id, symbol: "checkmark.circle.fill", text: L10n.tr("사용 기록 내보냄")))
         } catch {
-            notices.post(Notice(id: id, symbol: "exclamationmark.triangle.fill", text: "사용 기록 내보내기 실패", priority: .alert))
+            notices.post(Notice(id: id, symbol: "exclamationmark.triangle.fill", text: L10n.tr("사용 기록 내보내기 실패"), priority: .alert))
         }
     }
 }
@@ -286,12 +286,12 @@ final class UsageModule: NSObject, NotchModule {
 enum UsageCSV {
     /// 엑셀이 한글을 바로 읽도록 BOM을 붙인다.
     static func text(_ days: [(day: CalendarDay, summary: ActivityLog.Summary)], appName: (String) -> String) -> String {
-        var rows = [["날짜", "종류", "앱", "앱 식별자", "시간(초)", "개수"]]
+        var rows = [[L10n.tr("날짜"), L10n.tr("종류"), L10n.tr("앱"), L10n.tr("앱 식별자"), L10n.tr("시간(초)"), L10n.tr("개수")]]
         for (day, summary) in days {
             let date = String(format: "%04d-%02d-%02d", day.year, day.month, day.day)
-            if summary.focus > 0 { rows.append([date, "집중 시간", "", "", seconds(summary.focus), ""]) }
-            if summary.tasks > 0 { rows.append([date, "완료한 할 일", "", "", "", "\(summary.tasks)"]) }
-            rows += summary.topApps.map { [date, "앱 사용", appName($0.id), $0.id, seconds($0.seconds), ""] }
+            if summary.focus > 0 { rows.append([date, L10n.tr("집중 시간"), "", "", seconds(summary.focus), ""]) }
+            if summary.tasks > 0 { rows.append([date, L10n.tr("완료한 할 일"), "", "", "", "\(summary.tasks)"]) }
+            rows += summary.topApps.map { [date, L10n.tr("앱 사용"), appName($0.id), $0.id, seconds($0.seconds), ""] }
         }
         return "\u{FEFF}" + rows.map { $0.map(field).joined(separator: ",") + "\r\n" }.joined()
     }

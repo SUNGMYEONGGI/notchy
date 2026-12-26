@@ -7,8 +7,8 @@ struct Backup {
         case notABackup, alreadyExists
         var errorDescription: String? {
             switch self {
-            case .notABackup: "MyNotch 백업 폴더가 아닙니다"
-            case .alreadyExists: "같은 이름의 백업이 이미 있습니다"
+            case .notABackup: L10n.tr("MyNotch 백업 폴더가 아닙니다")
+            case .alreadyExists: L10n.tr("같은 이름의 백업이 이미 있습니다")
             }
         }
     }
@@ -21,7 +21,7 @@ struct Backup {
 
     /// `parent` 안에 날짜가 붙은 새 폴더를 만든다. 있던 파일은 건드리지 않는다.
     func export(to parent: URL, settings: [String: Any], now: Date = Date()) throws -> URL {
-        let folder = parent.appending(path: "MyNotch 백업 \(Self.stamp(now))", directoryHint: .isDirectory)
+        let folder = parent.appending(path: L10n.tr("MyNotch 백업 %@", Self.stamp(now)), directoryHint: .isDirectory)
         guard !files.fileExists(atPath: folder.path) else { throw Failure.alreadyExists }
         do {
             // 클립보드와 메모가 들어가므로 다른 사용자가 읽지 못하게 한다.

@@ -20,7 +20,7 @@ nonisolated struct LauncherEntry: Identifiable, Sendable {
 
     init(_ target: OpenTarget) {
         let detail = switch target.kind {
-        case .app: "앱"
+        case .app: L10n.tr("앱")
         case .path: (target.value as NSString).abbreviatingWithTildeInPath
         case .url: target.value
         }
@@ -48,7 +48,7 @@ nonisolated struct LauncherEntry: Identifiable, Sendable {
             guard seen.insert(target.value).inserted else { return }
             let fileName = app.deletingPathExtension().lastPathComponent
             if target.name.hasSuffix(".app") { target.name.removeLast(4) }
-            found.append(LauncherEntry(id: id(target), name: target.name, detail: "앱", action: .open(target), aliases: [fileName]))
+            found.append(LauncherEntry(id: id(target), name: target.name, detail: L10n.tr("앱"), action: .open(target), aliases: [fileName]))
         }
         for folder in folders {
             for url in children(folder) {

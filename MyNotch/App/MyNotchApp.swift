@@ -21,27 +21,31 @@ private struct AppMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        if let notch = delegate.notch {
-            if notch.geometry == nil {
-                Text("노치가 있는 화면을 찾지 못했습니다")
+        let _ = delegate.settings.language
+        Group {
+            if let notch = delegate.notch {
+                if notch.geometry == nil {
+                    Text(L10n.tr("노치가 있는 화면을 찾지 못했습니다"))
+                }
+                // 마우스 없이도 열 수 있는 길이다. 열린 뒤에는 ⌘숫자와 Esc를 쓴다.
+                Button(L10n.tr("노치 펼치기")) { notch.click() }.disabled(!notch.isVisible)
+                Button(notch.isHidden ? L10n.tr("노치 보이기") : L10n.tr("노치 숨기기")) { notch.isHidden.toggle() }
+                if !delegate.context.rules.isEmpty {
+                    Toggle(L10n.tr("앱별 탭 전환"), isOn: Binding { !delegate.context.isPaused } set: { delegate.context.isPaused = !$0 })
+                }
+                Divider()
             }
-            // 마우스 없이도 열 수 있는 길이다. 열린 뒤에는 ⌘숫자와 Esc를 쓴다.
-            Button("노치 펼치기") { notch.click() }.disabled(!notch.isVisible)
-            Button(notch.isHidden ? "노치 보이기" : "노치 숨기기") { notch.isHidden.toggle() }
-            if !delegate.context.rules.isEmpty {
-                Toggle("앱별 탭 전환", isOn: Binding { !delegate.context.isPaused } set: { delegate.context.isPaused = !$0 })
+            LoginItemMenu(loginItem: loginItem)
+            Button(L10n.tr("설정…")) {
+                openSettings()
+                bringSettingsToFront()
             }
+            .keyboardShortcut(",")
             Divider()
+            Button(L10n.tr("MyNotch 종료")) { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
         }
-        LoginItemMenu(loginItem: loginItem)
-        Button("설정…") {
-            openSettings()
-            bringSettingsToFront()
-        }
-        .keyboardShortcut(",")
-        Divider()
-        Button("MyNotch 종료") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
+        .environment(\.locale, delegate.settings.language.locale)
     }
 }
 
@@ -78,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Self.isTesting { Self.restoreBackup() }
         notices = NoticeCenter()
         settings = AppSettings(defaults: .standard)
+        if !Self.isTesting { L10n.language = settings.language }
         context = ContextSwitcher(defaults: .standard)
         hotKeys = HotKeys(defaults: .standard)
         registry = ModuleRegistry(modules: makeModules(notices: notices), defaults: .standard)

@@ -2,7 +2,7 @@ import SwiftUI
 
 extension ResourceMonitor {
     /// 첫 측정을 마치기 전에 값이 없는 것은 오류가 아니다.
-    var missing: String { hasRates ? "읽지 못함" : "측정 중" }
+    var missing: String { hasRates ? L10n.tr("읽지 못함") : L10n.tr("측정 중") }
     var memoryUsage: Double? { usedMemory.map { Double($0) / Double(ProcessInfo.processInfo.physicalMemory) } }
 }
 
@@ -17,14 +17,14 @@ struct ResourceView: View {
                 "CPU", symbol: "cpu", progress: resources.rates.cpu,
                 value: resources.rates.cpu.map { (String(Int(($0 * 100).rounded())), "%") }, missing: resources.missing)
             gauge(
-                "메모리", detail: " / \(Self.memory(Self.totalMemory, digits: 0))GB", symbol: "memorychip",
+                L10n.tr("메모리"), detail: " / \(Self.memory(Self.totalMemory, digits: 0))GB", symbol: "memorychip",
                 progress: resources.memoryUsage,
-                value: resources.usedMemory.map { (Self.memory($0, digits: 1), "GB") }, missing: "읽지 못함")
-                .help("앱 메모리, 와이어드, 압축된 메모리를 더한 값입니다. 파일 캐시는 뺐습니다")
+                value: resources.usedMemory.map { (Self.memory($0, digits: 1), "GB") }, missing: L10n.tr("읽지 못함"))
+                .help(L10n.tr("앱 메모리, 와이어드, 압축된 메모리를 더한 값입니다. 파일 캐시는 뺐습니다"))
             VStack(alignment: .leading, spacing: 0) {
-                SpeedRow(title: "받는 속도", symbol: "arrow.down", bytes: resources.rates.received, missing: resources.missing)
+                SpeedRow(title: L10n.tr("받는 속도"), symbol: "arrow.down", bytes: resources.rates.received, missing: resources.missing)
                 Spacer(minLength: 6)
-                SpeedRow(title: "보내는 속도", symbol: "arrow.up", bytes: resources.rates.sent, missing: resources.missing)
+                SpeedRow(title: L10n.tr("보내는 속도"), symbol: "arrow.up", bytes: resources.rates.sent, missing: resources.missing)
             }
             .tile()
         }
@@ -123,8 +123,8 @@ struct ResourceSettings: View {
     @Bindable var resources: ResourceMonitor
 
     var body: some View {
-        Picker("CPU, 메모리, 네트워크 측정 간격", selection: $resources.interval) {
-            ForEach(ResourceMonitor.intervals, id: \.self) { Text("\($0)초").tag($0) }
+        Picker(L10n.tr("CPU, 메모리, 네트워크 측정 간격"), selection: $resources.interval) {
+            ForEach(ResourceMonitor.intervals, id: \.self) { Text(L10n.tr("%lld초", $0)).tag($0) }
         }
     }
 }

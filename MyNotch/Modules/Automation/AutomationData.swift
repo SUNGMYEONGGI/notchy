@@ -11,11 +11,11 @@ nonisolated enum DeviceEvent: String, Codable, CaseIterable, Hashable, Sendable 
 
     var title: String {
         switch self {
-        case .powerConnected: "전원 연결됨"
-        case .powerDisconnected: "전원 분리됨"
-        case .didWake: "잠자기 해제됨"
-        case .screenUnlocked: "화면 잠금 해제됨"
-        case .volumeMounted: "외장 볼륨 연결됨"
+        case .powerConnected: L10n.tr("전원 연결됨", en: "Power Connected")
+        case .powerDisconnected: L10n.tr("전원 분리됨")
+        case .didWake: L10n.tr("잠자기 해제됨")
+        case .screenUnlocked: L10n.tr("화면 잠금 해제됨")
+        case .volumeMounted: L10n.tr("외장 볼륨 연결됨")
         }
     }
 
@@ -50,10 +50,10 @@ nonisolated enum AutomationTrigger: Codable, Hashable, Sendable {
 
     var kindTitle: String {
         switch self {
-        case .schedule: "일정"
-        case .appActivated: "앱 실행"
-        case .folderChanged: "폴더 변경"
-        case .device: "기기 이벤트"
+        case .schedule: L10n.tr("일정", en: "Schedule")
+        case .appActivated: L10n.tr("앱 실행")
+        case .folderChanged: L10n.tr("폴더 변경")
+        case .device: L10n.tr("기기 이벤트")
         }
     }
 
@@ -63,12 +63,12 @@ nonisolated enum AutomationTrigger: Codable, Hashable, Sendable {
             let time = String(format: "%02d:%02d", min(max(hour, 0), 23), min(max(minute, 0), 59))
             return "\(Self.weekdaySummary(weekdays)) \(time)"
         case .appActivated(let bundleID):
-            return bundleID.isEmpty ? "앱 미지정" : "\(AutomationAppName.displayName(for: bundleID)) 전환"
+            return bundleID.isEmpty ? L10n.tr("앱 미지정") : L10n.tr("%@ 전환", AutomationAppName.displayName(for: bundleID))
         case .folderChanged(let path, let extensions):
             let name = URL(filePath: path).lastPathComponent
             let folder = name.isEmpty ? path : name
             let cleaned = Self.normalizedExtensions(extensions)
-            if cleaned.isEmpty { return "\(folder) 변경" }
+            if cleaned.isEmpty { return L10n.tr("%@ 변경", folder) }
             return "\(folder) (\(cleaned.joined(separator: ", ")))"
         case .device(let event):
             return event.title
@@ -82,22 +82,22 @@ nonisolated enum AutomationTrigger: Codable, Hashable, Sendable {
 
     static func weekdayTitle(_ weekday: Int) -> String {
         switch weekday {
-        case 1: "일"
-        case 2: "월"
-        case 3: "화"
-        case 4: "수"
-        case 5: "목"
-        case 6: "금"
-        case 7: "토"
+        case 1: L10n.tr("일")
+        case 2: L10n.tr("월")
+        case 3: L10n.tr("화")
+        case 4: L10n.tr("수")
+        case 5: L10n.tr("목")
+        case 6: L10n.tr("금")
+        case 7: L10n.tr("토")
         default: ""
         }
     }
 
     static func weekdaySummary(_ days: [Int]) -> String {
         let valid = normalizedWeekdays(days)
-        if valid.isEmpty || valid.count == 7 { return "매일" }
-        if valid == [2, 3, 4, 5, 6] { return "평일" }
-        if valid == [1, 7] { return "주말" }
+        if valid.isEmpty || valid.count == 7 { return L10n.tr("매일") }
+        if valid == [2, 3, 4, 5, 6] { return L10n.tr("평일") }
+        if valid == [1, 7] { return L10n.tr("주말") }
         return valid.map(weekdayTitle).joined(separator: "·")
     }
 
@@ -142,9 +142,9 @@ nonisolated enum AutomationAction: Codable, Hashable, Sendable {
 
     var kindTitle: String {
         switch self {
-        case .notice: "알림 표시"
-        case .open: "대상 열기"
-        case .runScript: "스크립트 실행"
+        case .notice: L10n.tr("알림 표시")
+        case .open: L10n.tr("대상 열기")
+        case .runScript: L10n.tr("스크립트 실행")
         }
     }
 
@@ -152,13 +152,13 @@ nonisolated enum AutomationAction: Codable, Hashable, Sendable {
         switch self {
         case .notice(let text):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "알림 문구 없음" : "알림 · \(trimmed)"
+            return trimmed.isEmpty ? L10n.tr("알림 문구 없음") : L10n.tr("알림 · %@", trimmed)
         case .open(let target):
             let label = target.name.isEmpty ? target.value : target.name
-            return "열기 · \(label)"
+            return L10n.tr("열기 · %@", label)
         case .runScript(let scriptID):
-            guard let script = scripts.first(where: { $0.id == scriptID }) else { return "스크립트 없음" }
-            return "실행 · \(script.name)"
+            guard let script = scripts.first(where: { $0.id == scriptID }) else { return L10n.tr("스크립트 없음") }
+            return L10n.tr("실행 · %@", script.name)
         }
     }
 }
@@ -201,10 +201,10 @@ nonisolated struct AutomationRule: Codable, Hashable, Identifiable, Sendable {
     var isAutoPaused: Bool { !isEnabled && consecutiveFailures >= Self.maxConsecutiveFailures }
 
     var cooldownText: String {
-        if cooldownSeconds <= 0 { return "제한 없음" }
-        if cooldownSeconds >= 3600, cooldownSeconds % 3600 == 0 { return "\(cooldownSeconds / 3600)시간" }
-        if cooldownSeconds >= 60, cooldownSeconds % 60 == 0 { return "\(cooldownSeconds / 60)분" }
-        return "\(cooldownSeconds)초"
+        if cooldownSeconds <= 0 { return L10n.tr("제한 없음") }
+        if cooldownSeconds >= 3600, cooldownSeconds % 3600 == 0 { return L10n.tr("%lld시간", cooldownSeconds / 3600) }
+        if cooldownSeconds >= 60, cooldownSeconds % 60 == 0 { return L10n.tr("%lld분", cooldownSeconds / 60) }
+        return L10n.tr("%lld초", cooldownSeconds)
     }
 }
 
@@ -222,14 +222,14 @@ nonisolated struct AutomationLog: Codable, Hashable, Identifiable, Sendable {
 
         var title: String {
             switch self {
-            case .success: "성공"
-            case .dryRun: "테스트"
-            case .skippedCooldown: "쿨다운 건너뜀"
-            case .skippedDuplicate: "중복 건너뜀"
-            case .waitingConfirmation: "확인 대기"
-            case .cancelled: "취소"
-            case .failed: "실패"
-            case .autoPaused: "자동 중지"
+            case .success: L10n.tr("성공")
+            case .dryRun: L10n.tr("테스트")
+            case .skippedCooldown: L10n.tr("쿨다운 건너뜀")
+            case .skippedDuplicate: L10n.tr("중복 건너뜀")
+            case .waitingConfirmation: L10n.tr("확인 대기")
+            case .cancelled: L10n.tr("취소됨")
+            case .failed: L10n.tr("실패")
+            case .autoPaused: L10n.tr("자동 중지")
             }
         }
 
@@ -322,7 +322,7 @@ nonisolated enum ScheduleMath {
 /// Bundle ID에서 표시 이름을 얻는 내부 보조 도구. 다른 모듈의 타입에 의존하지 않는다.
 nonisolated enum AutomationAppName {
     static func displayName(for bundleID: String) -> String {
-        guard !bundleID.isEmpty else { return "알 수 없는 앱" }
+        guard !bundleID.isEmpty else { return L10n.tr("알 수 없는 앱") }
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             let name = FileManager.default.displayName(atPath: url.path)
             return name.hasSuffix(".app") ? String(name.dropLast(4)) : name

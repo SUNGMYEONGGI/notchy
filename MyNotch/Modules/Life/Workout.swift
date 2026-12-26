@@ -3,6 +3,7 @@ import AppKit
 nonisolated struct WorkoutPlan: Codable, Equatable, Sendable {
     enum Kind: String, Codable, CaseIterable, Sendable {
         case emom = "EMOM", amrap = "AMRAP", interval = "인터벌"
+        var title: String { self == .interval ? L10n.tr(rawValue) : rawValue }
     }
 
     var emomMinutes = 10
@@ -35,6 +36,7 @@ nonisolated struct WorkoutPlan: Codable, Equatable, Sendable {
 nonisolated struct WorkoutStep: Equatable, Sendable {
     enum Phase: String, Sendable {
         case ready = "준비", work = "운동", rest = "휴식"
+        var title: String { L10n.tr(rawValue) }
     }
 
     var phase: Phase
@@ -96,7 +98,7 @@ final class WorkoutTimer {
         let time = Self.format(remaining)
         return CompactContent(
             symbol: isPaused ? "pause.fill" : step.phase == .rest ? "figure.cooldown" : "figure.run",
-            text: step.phase == .ready ? "준비 \(remaining)" : rounds > 1 ? "\(step.round)/\(rounds) \(time)" : time)
+            text: step.phase == .ready ? L10n.tr("준비 %lld", remaining) : rounds > 1 ? "\(step.round)/\(rounds) \(time)" : time)
     }
 
     func start(_ kind: WorkoutPlan.Kind, plan: WorkoutPlan) {
@@ -158,8 +160,11 @@ final class WorkoutTimer {
 
     private func finish() {
         lastFinish = switch kind {
-        case .emom, .interval: "\(kind.rawValue) \(rounds)라운드 완료"
-        case .amrap: "AMRAP \(steps[1].seconds / 60)분" + (counted > 0 ? " · \(counted)라운드" : "") + " 완료"
+        case .emom, .interval: L10n.tr("%@ %lld라운드 완료", kind.title, rounds)
+        case .amrap:
+            counted > 0
+                ? L10n.tr("AMRAP %lld분 · %lld라운드 완료", steps[1].seconds / 60, counted)
+                : L10n.tr("AMRAP %lld분 완료", steps[1].seconds / 60)
         }
         stop()
         playSound(.finish)

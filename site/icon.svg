@@ -1,21 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="MyNotch">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#22232b"/>
-      <stop offset="1" stop-color="#0b0b0e"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2e38"/>
+      <stop offset="0.55" stop-color="#191b22"/>
+      <stop offset="1" stop-color="#0f1014"/>
     </linearGradient>
-    <radialGradient id="glow" cx=".5" cy=".32" r=".55">
-      <stop offset="0" stop-color="#4f7dff" stop-opacity=".42"/>
-      <stop offset="1" stop-color="#4f7dff" stop-opacity="0"/>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9ca3b5" stop-opacity=".75"/>
+      <stop offset="0.35" stop-color="#585e6e" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#2b2e38" stop-opacity=".2"/>
+    </linearGradient>
+    <radialGradient id="gGreen" cx=".5" cy=".5" r=".6">
+      <stop offset="0" stop-color="#54e085" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#54e085" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="gBlue" cx=".5" cy=".5" r=".6">
+      <stop offset="0" stop-color="#66b3ff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#66b3ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gCoral" cx=".5" cy=".5" r=".6">
+      <stop offset="0" stop-color="#ff805c" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ff805c" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="tile">
+      <rect x="6" y="6" width="116" height="116" rx="28"/>
+    </clipPath>
   </defs>
-  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <rect width="128" height="128" rx="28" fill="url(#glow)"/>
-  <path d="M18 28h92a14 14 0 0 1 14 14v44a14 14 0 0 1-14 14H18A14 14 0 0 1 4 86V42a14 14 0 0 1 14-14z" transform="translate(8 0) scale(0.875 1)" fill="#15151a" stroke="rgba(255,255,255,.16)" stroke-width="2"/>
-  <path d="M36 28h56v12a10 10 0 0 1-10 10H46a10 10 0 0 1-10-10V28z" fill="#000"/>
-  <circle cx="64" cy="39" r="3.2" fill="#1e222e"/>
-  <circle cx="63" cy="38" r="1.1" fill="#5e8aff"/>
-  <rect x="24" y="62" width="24" height="24" rx="7" fill="rgba(84,224,133,.18)" stroke="#54e085" stroke-opacity=".55" stroke-width="1.5"/>
-  <rect x="52" y="62" width="24" height="24" rx="7" fill="rgba(102,179,255,.18)" stroke="#66b3ff" stroke-opacity=".55" stroke-width="1.5"/>
-  <rect x="80" y="62" width="24" height="24" rx="7" fill="rgba(255,128,92,.18)" stroke="#ff805c" stroke-opacity=".55" stroke-width="1.5"/>
+  <g clip-path="url(#tile)">
+    <rect x="6" y="6" width="116" height="116" fill="url(#bg)"/>
+    <path d="M44 6h40v9a8 8 0 0 1-8 8H52a8 8 0 0 1-8-8V6z" fill="#000"/>
+    <circle cx="64" cy="14" r="2.8" fill="#181c28"/>
+    <circle cx="63.2" cy="13.2" r="1" fill="#5e8aff"/>
+    <rect x="19" y="54" width="90" height="28" rx="14" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.16)" stroke-width="1"/>
+    <ellipse cx="37" cy="68" rx="18" ry="14" fill="url(#gGreen)"/>
+    <ellipse cx="64" cy="68" rx="18" ry="14" fill="url(#gBlue)"/>
+    <ellipse cx="91" cy="68" rx="18" ry="14" fill="url(#gCoral)"/>
+    <rect x="25" y="61" width="24" height="14" rx="7" fill="#54e085"/>
+    <rect x="52" y="61" width="24" height="14" rx="7" fill="#66b3ff"/>
+    <rect x="79" y="61" width="24" height="14" rx="7" fill="#ff805c"/>
+  </g>
+  <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="27.25" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
 </svg>

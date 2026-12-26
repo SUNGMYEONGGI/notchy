@@ -9,7 +9,7 @@ struct TimerView: View {
             if let problem = module.storageProblem {
                 PlanNotice(problem)
             } else if module.notificationsUnavailable {
-                PlanNotice("시스템 알림이 꺼져 있어 노치와 소리로만 알립니다", symbol: "bell.slash.fill")
+                PlanNotice(L10n.tr("시스템 알림이 꺼져 있어 노치와 소리로만 알립니다"), symbol: "bell.slash.fill")
             }
             if let session = module.session {
                 running(session)
@@ -24,7 +24,7 @@ struct TimerView: View {
 
     private var setup: some View {
         VStack(spacing: 10) {
-            Segments(label: "타이머 종류", options: [(false, "타이머"), (true, "뽀모도로")], selection: $module.showsPomodoro)
+            Segments(label: L10n.tr("타이머 종류"), options: [(false, L10n.tr("타이머")), (true, L10n.tr("뽀모도로"))], selection: $module.showsPomodoro)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .leading) { lastFinish.padding(.leading, 4) }
             if module.showsPomodoro { pomodoroPlan } else { presets }
@@ -36,7 +36,7 @@ struct TimerView: View {
         if let finish = module.lastFinish {
             HStack(spacing: 5) {
                 Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
-                Text(verbatim: "\(finish.phase.title) 끝 · \(TimerModule.format(finish.at, now: Date()))")
+                Text(verbatim: L10n.tr("%@ 끝 · %@", finish.phase.title, TimerModule.format(finish.at, now: Date())))
             }
             .font(.notchLabel)
             .foregroundStyle(Theme.secondary)
@@ -55,11 +55,11 @@ struct TimerView: View {
                         Button { module.startCountdown(minutes: minutes) } label: {
                             VStack(spacing: -2) {
                                 Text(verbatim: "\(minutes)").font(.hero(diameter * 0.38))
-                                Text("분").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+                                Text(L10n.tr("분")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
                             }
                         }
                         .buttonStyle(TimerDialStyle(diameter: diameter))
-                        .accessibilityLabel("\(minutes)분 타이머 시작")
+                        .accessibilityLabel(L10n.tr("%lld분 타이머 시작", minutes))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -76,25 +76,25 @@ struct TimerView: View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
-                    TextField("직접 입력", text: $minutesText, prompt: Text("직접 입력").foregroundStyle(Theme.tertiary))
+                    TextField(L10n.tr("직접 입력"), text: $minutesText, prompt: Text(L10n.tr("직접 입력")).foregroundStyle(Theme.tertiary))
                         .textFieldStyle(.plain)
                         .font(.notchNumber)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 60)
-                        .accessibilityLabel("직접 입력할 시간(분)")
+                        .accessibilityLabel(L10n.tr("직접 입력할 시간(분)"))
                         .onSubmit(startCustom)
-                    Text("분").font(.notchBody).foregroundStyle(Theme.secondary)
+                    Text(L10n.tr("분")).font(.notchBody).foregroundStyle(Theme.secondary)
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 26)
                 .background(Theme.surface, in: .capsule)
                 .overlay { Capsule().strokeBorder(Theme.hairline).allowsHitTesting(false) }
-                Button("시작", action: startCustom)
+                Button(L10n.tr("시작"), action: startCustom)
                     .buttonStyle(PillButtonStyle(prominent: true))
                     .disabled(customMinutes == nil)
             }
             // 안내가 나타나도 위의 버튼이 움직이지 않도록 자리를 늘 남겨 둔다.
-            Text(verbatim: isInvalid ? "1에서 1440 사이의 숫자를 입력해 주세요" : " ")
+            Text(verbatim: isInvalid ? L10n.tr("1에서 1440 사이의 숫자를 입력해 주세요") : " ")
                 .font(.notchLabel)
                 .foregroundStyle(.orange)
                 .accessibilityHidden(!isInvalid)
@@ -124,10 +124,10 @@ struct TimerView: View {
             VStack(spacing: 2) {
                 Button(action: module.startPomodoro) { Image(systemName: "play.fill") }
                     .buttonStyle(IconButtonStyle(size: 72, prominent: true))
-                    .accessibilityLabel("뽀모도로 시작")
+                    .accessibilityLabel(L10n.tr("뽀모도로 시작"))
                     .padding(.bottom, 6)
-                Text("집중 시작").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
-                Text(verbatim: "한 세트 \(CalendarModule.span(TimeInterval(total * 60)))").font(.notchLabel).foregroundStyle(Theme.secondary)
+                Text(L10n.tr("집중 시작")).font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+                Text(verbatim: L10n.tr("한 세트 %@", CalendarModule.span(TimeInterval(total * 60)))).font(.notchLabel).foregroundStyle(Theme.secondary)
             }
             .fixedSize()
         }
@@ -140,10 +140,10 @@ struct TimerView: View {
     private func planDetail(_ plan: PomodoroSettings, main: CGFloat, other: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .lastTextBaseline, spacing: 0) {
-                amount("집중", plan.focusMinutes, "분", size: main)
-                amount("짧은 휴식", plan.shortBreakMinutes, "분", size: other)
-                amount("긴 휴식", plan.longBreakMinutes, "분", size: other)
-                amount("집중 횟수", plan.cycles, "회", size: other)
+                amount(L10n.tr("집중"), plan.focusMinutes, L10n.tr("분"), valueLabel: L10n.tr("%lld분", plan.focusMinutes), size: main)
+                amount(L10n.tr("짧은 휴식"), plan.shortBreakMinutes, L10n.tr("분"), valueLabel: L10n.tr("%lld분", plan.shortBreakMinutes), size: other)
+                amount(L10n.tr("긴 휴식"), plan.longBreakMinutes, L10n.tr("분"), valueLabel: L10n.tr("%lld분", plan.longBreakMinutes), size: other)
+                amount(L10n.tr("집중 횟수"), plan.cycles, L10n.tr("회"), valueLabel: L10n.tr("%lld회", plan.cycles), size: other)
             }
             Spacer(minLength: 8).frame(maxHeight: 24)
             PlanBar(plan: plan).frame(minHeight: 12, idealHeight: 12, maxHeight: 20)
@@ -151,7 +151,7 @@ struct TimerView: View {
         .frame(maxHeight: .infinity)
     }
 
-    private func amount(_ title: String, _ value: Int, _ unit: String, size: CGFloat) -> some View {
+    private func amount(_ title: String, _ value: Int, _ unit: String, valueLabel: String, size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(verbatim: "\(value)").font(.hero(size))
@@ -162,7 +162,7 @@ struct TimerView: View {
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title) \(value)\(unit)")
+        .accessibilityLabel("\(title) \(valueLabel)")
     }
 
     // MARK: 진행 화면
@@ -178,13 +178,13 @@ struct TimerView: View {
                     .font(.notchBody).foregroundStyle(Theme.secondary).padding(.top, 3)
                 if isPomodoro { cycles(session).padding(.top, 14) }
                 HStack(spacing: 12) {
-                    control("정지", "stop.fill", module.cancel)
+                    control(L10n.tr("정지"), "stop.fill", module.cancel)
                     if module.isRunning {
-                        control("일시정지", "pause.fill", isMain: true, module.pause)
+                        control(L10n.tr("일시정지"), "pause.fill", isMain: true, module.pause)
                     } else {
-                        control(isWaiting ? "시작" : "계속", "play.fill", isMain: true, module.resume)
+                        control(isWaiting ? L10n.tr("시작") : L10n.tr("계속"), "play.fill", isMain: true, module.resume)
                     }
-                    if isPomodoro { control("다음 단계로 건너뛰기", "forward.end.fill", module.skip) }
+                    if isPomodoro { control(L10n.tr("다음 단계로 건너뛰기"), "forward.end.fill", module.skip) }
                 }
                 .padding(.top, 20)
             }
@@ -204,13 +204,13 @@ struct TimerView: View {
                     Text(verbatim: TimerModule.format(module.remaining))
                         .font(.hero(size * 0.25))
                         .minimumScaleFactor(0.5)
-                        .accessibilityLabel("남은 시간 \(TimerModule.format(module.remaining))")
+                        .accessibilityLabel(L10n.tr("남은 시간 %@", TimerModule.format(module.remaining)))
                     HStack(spacing: 4) {
                         if case .running(let endsAt) = session.progress {
-                            Text(verbatim: "\(TimerModule.format(endsAt, now: Date()))에 끝남")
+                            Text(verbatim: L10n.tr("%@에 끝남", TimerModule.format(endsAt, now: Date())))
                         } else {
                             Image(systemName: isWaiting ? "hourglass" : "pause.fill").accessibilityHidden(true)
-                            Text(verbatim: isWaiting ? "시작 대기 중" : "일시정지됨")
+                            Text(verbatim: isWaiting ? L10n.tr("시작 대기 중") : L10n.tr("일시정지됨"))
                         }
                     }
                     .font(.system(size: 12, weight: .medium))
@@ -227,12 +227,12 @@ struct TimerView: View {
 
     private func detail(_ session: TimerSession, isWaiting: Bool) -> String {
         if isWaiting, let finish = module.lastFinish {
-            return "\(finish.phase.title) 끝 · \(TimerModule.format(finish.at, now: Date()))"
+            return L10n.tr("%@ 끝 · %@", finish.phase.title, TimerModule.format(finish.at, now: Date()))
         }
-        let length = "전체 \(CalendarModule.span(session.duration))"
+        let length = L10n.tr("전체 %@", CalendarModule.span(session.duration))
         guard session.phase != .countdown else { return length }
-        guard let next = module.nextSession else { return "\(length) · 마지막 단계" }
-        return "\(length) · 다음은 \(next.phase.title)"
+        guard let next = module.nextSession else { return L10n.tr("%@ · 마지막 단계", length) }
+        return L10n.tr("%@ · 다음은 %@", length, next.phase.title)
     }
 
     /// 끝낸 집중은 채운 점, 지금 집중은 길게 늘인 점, 남은 집중은 흐린 점.
@@ -248,7 +248,7 @@ struct TimerView: View {
             Text(verbatim: "\(session.cycle)/\(count)").font(.notchNumber).foregroundStyle(Theme.secondary).padding(.leading, 4)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("집중 \(count)회 중 \(session.cycle)번째")
+        .accessibilityLabel(L10n.tr("집중 %lld회 중 %lld번째", count, session.cycle))
     }
 
     private func control(_ label: String, _ symbol: String, isMain: Bool = false, _ action: @escaping () -> Void) -> some View {
@@ -302,18 +302,18 @@ struct TimerSettingsView: View {
 
     var body: some View {
         Form {
-            Section("뽀모도로") {
-                Stepper("집중 \(module.pomodoro.focusMinutes)분", value: $module.pomodoro.focusMinutes, in: 1...180)
-                Stepper("짧은 휴식 \(module.pomodoro.shortBreakMinutes)분", value: $module.pomodoro.shortBreakMinutes, in: 1...60)
-                Stepper("긴 휴식 \(module.pomodoro.longBreakMinutes)분", value: $module.pomodoro.longBreakMinutes, in: 1...120)
-                Stepper("긴 휴식 전까지 집중 \(module.pomodoro.cycles)회", value: $module.pomodoro.cycles, in: 1...12)
-                Text("바꾼 값은 다음 단계부터 적용됩니다").font(.caption).foregroundStyle(.secondary)
+            Section(L10n.tr("뽀모도로")) {
+                Stepper(L10n.tr("집중 %lld분", module.pomodoro.focusMinutes), value: $module.pomodoro.focusMinutes, in: 1...180)
+                Stepper(L10n.tr("짧은 휴식 %lld분", module.pomodoro.shortBreakMinutes), value: $module.pomodoro.shortBreakMinutes, in: 1...60)
+                Stepper(L10n.tr("긴 휴식 %lld분", module.pomodoro.longBreakMinutes), value: $module.pomodoro.longBreakMinutes, in: 1...120)
+                Stepper(L10n.tr("긴 휴식 전까지 집중 %lld회", module.pomodoro.cycles), value: $module.pomodoro.cycles, in: 1...12)
+                Text(L10n.tr("바꾼 값은 다음 단계부터 적용됩니다")).font(.caption).foregroundStyle(.secondary)
                 if let problem = module.storageProblem {
                     Text(verbatim: problem).font(.caption).foregroundStyle(.red)
                 }
             }
-            Section("알림") {
-                Button("시스템 알림 설정 열기") {
+            Section(L10n.tr("알림")) {
+                Button(L10n.tr("시스템 알림 설정 열기")) {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                 }
             }

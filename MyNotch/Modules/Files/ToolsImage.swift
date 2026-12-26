@@ -12,7 +12,7 @@ nonisolated enum ImageTools {
     static func convert(_ url: URL, to type: UTType, in folder: URL, maxPixels: Int = maxPixels) throws -> [ToolOutput] {
         let pages = try open(url)
         guard pages.allSatisfy({ $0.width * $0.height <= maxPixels }) else {
-            throw ToolError("이미지가 너무 큽니다. 먼저 크기를 줄여 주세요: \(url.lastPathComponent)")
+            throw ToolError(L10n.tr("이미지가 너무 큽니다. 먼저 크기를 줄여 주세요: %@", url.lastPathComponent))
         }
         return try write(pages, of: url, suffix: "", in: folder) { page in (try page.image(longestEdge: page.longestEdge), type) }
     }
@@ -24,13 +24,13 @@ nonisolated enum ImageTools {
         let current = pages.map(\.longestEdge).max() ?? 0
         guard longestEdge < current else {
             throw ToolError(
-                "긴 변이 이미 \(current)px입니다. 더 작은 값을 입력해 주세요: \(url.lastPathComponent)", isSkippable: true)
+                L10n.tr("긴 변이 이미 %lldpx입니다. 더 작은 값을 입력해 주세요: %@", current, url.lastPathComponent), isSkippable: true)
         }
-        return try write(pages, of: url, suffix: " (크기 조절)", in: folder) { page in
+        return try write(pages, of: url, suffix: L10n.tr(" (크기 조절)"), in: folder) { page in
             let edge = min(longestEdge, page.longestEdge)
             let scale = Double(edge) / Double(page.longestEdge)
             guard Double(page.width * page.height) * scale * scale <= Double(maxPixels) else {
-                throw ToolError("결과 이미지가 너무 큽니다. 더 작은 값을 입력해 주세요")
+                throw ToolError(L10n.tr("결과 이미지가 너무 큽니다. 더 작은 값을 입력해 주세요"))
             }
             let image = try page.image(longestEdge: edge)
             return (image, page.isPNG || image.hasAlpha ? .png : .jpeg)
@@ -48,7 +48,9 @@ nonisolated enum ImageTools {
             try Task.checkCancellation()
             var request = RecognizeTextRequest()
             request.recognitionLevel = .accurate
-            request.recognitionLanguages = [Locale.Language(identifier: "ko-KR"), Locale.Language(identifier: "en-US")]
+            request.recognitionLanguages = L10n.isEnglish
+                ? [Locale.Language(identifier: "en-US"), Locale.Language(identifier: "ko-KR")]
+                : [Locale.Language(identifier: "ko-KR"), Locale.Language(identifier: "en-US")]
             let lines = try await request.perform(on: image)
             texts.append(lines.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n"))
         }
@@ -77,7 +79,7 @@ nonisolated enum ImageTools {
             guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
                   let width = properties[kCGImagePropertyPixelWidth] as? Int,
                   let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
-            else { throw ToolError("손상됐거나 지원하지 않는 이미지입니다: \(name)") }
+            else { throw ToolError(L10n.tr("손상됐거나 지원하지 않는 이미지입니다: %@", name)) }
             (self.name, self.source, self.index, self.width, self.height) = (name, source, index, width, height)
             self.properties = properties
         }
@@ -89,7 +91,7 @@ nonisolated enum ImageTools {
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceThumbnailMaxPixelSize: longestEdge,
-            ] as CFDictionary) else { throw ToolError("이미지가 손상되어 읽을 수 없습니다: \(name)") }
+            ] as CFDictionary) else { throw ToolError(L10n.tr("이미지가 손상되어 읽을 수 없습니다: %@", name)) }
             return image
         }
 
@@ -112,15 +114,15 @@ nonisolated enum ImageTools {
     private static func open(_ url: URL) throws -> [Page] {
         let name = url.lastPathComponent
         guard FileManager.default.isReadableFile(atPath: url.path) else {
-            throw ToolError("파일이 없거나 읽을 권한이 없습니다: \(name)")
+            throw ToolError(L10n.tr("파일이 없거나 읽을 권한이 없습니다: %@", name))
         }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(source) > 0
-        else { throw ToolError("손상됐거나 지원하지 않는 이미지입니다: \(name)") }
+        else { throw ToolError(L10n.tr("손상됐거나 지원하지 않는 이미지입니다: %@", name)) }
         let count = source.has(.tiff) ? CGImageSourceGetCount(source) : 1
-        let pages = try (0..<count).map { try Page(count > 1 ? "\(name) \($0 + 1)쪽" : name, source, $0) }
+        let pages = try (0..<count).map { try Page(count > 1 ? L10n.tr("%@ %lld쪽", name, $0 + 1) : name, source, $0) }
         guard try !isTruncated(url, source, pages[0]) else {
-            throw ToolError("이미지가 손상되어 뒷부분이 없습니다: \(name)")
+            throw ToolError(L10n.tr("이미지가 손상되어 뒷부분이 없습니다: %@", name))
         }
         return pages
     }
@@ -185,12 +187,12 @@ nonisolated enum ImageTools {
         // JPEG에는 투명도가 없어 그대로 저장하면 투명한 곳이 검게 나온다.
         let image = type == .jpeg && image.hasAlpha ? try flattened(image) : image
         guard let destination = CGImageDestinationCreateWithURL(file as CFURL, type.identifier as CFString, 1, nil) else {
-            throw ToolError("결과 이미지를 만들지 못했습니다")
+            throw ToolError(L10n.tr("결과 이미지를 만들지 못했습니다"))
         }
         let properties = resolution.merging([kCGImageDestinationLossyCompressionQuality: 0.9]) { $1 }
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
-            throw ToolError("결과 이미지를 만들지 못했습니다. 저장 공간을 확인해 주세요")
+            throw ToolError(L10n.tr("결과 이미지를 만들지 못했습니다. 저장 공간을 확인해 주세요"))
         }
         return file
     }
@@ -200,11 +202,11 @@ nonisolated enum ImageTools {
         guard let context = CGContext(
             data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        else { throw ToolError("이미지가 너무 큽니다") }
+        else { throw ToolError(L10n.tr("이미지가 너무 큽니다")) }
         context.setFillColor(gray: 1, alpha: 1)
         context.fill(frame)
         context.draw(image, in: frame)
-        guard let result = context.makeImage() else { throw ToolError("이미지가 너무 큽니다") }
+        guard let result = context.makeImage() else { throw ToolError(L10n.tr("이미지가 너무 큽니다")) }
         return result
     }
 }

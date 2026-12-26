@@ -4,7 +4,7 @@ import SwiftUI
 @Observable
 final class TasksModule: NotchModule {
     let id = "tasks"
-    let title = "할 일"
+    var title: String { L10n.tr("할 일") }
     let symbol = "checklist"
 
     private(set) var isRunning = false
@@ -19,7 +19,22 @@ final class TasksModule: NotchModule {
     /// 노치가 닫혀 화면이 사라져도 쓰던 내용이 남도록 여기에 둔다.
     var drafts: [TaskSection: TaskEntry] = [:]
     var editing: TaskEntry?
-    private var undoStack: [(label: String, section: TaskSection, data: TaskData)] = []
+    private enum UndoAction {
+        case edit, add, complete, uncomplete, delete, clearCompleted
+
+        var label: String {
+            switch self {
+            case .edit: L10n.tr("수정")
+            case .add: L10n.tr("추가")
+            case .complete: L10n.tr("완료")
+            case .uncomplete: L10n.tr("완료 취소")
+            case .delete: L10n.tr("삭제")
+            case .clearCompleted: L10n.tr("완료 항목 비우기")
+            }
+        }
+    }
+
+    private var undoStack: [(action: UndoAction, section: TaskSection, data: TaskData)] = []
 
     // MARK: 미리 알림. 메모리에만 두고 저장하지 않는다.
 
@@ -115,8 +130,8 @@ final class TasksModule: NotchModule {
         let wasUnreadable = store.problem == .unreadable
         let loaded = store.load()
         switch store.problem {
-        case .unreadable: if !wasUnreadable { loadProblem = "기존 할 일 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다" }
-        case .corrupt: loadProblem = "할 일 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+        case .unreadable: if !wasUnreadable { loadProblem = L10n.tr("기존 할 일 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다") }
+        case .corrupt: loadProblem = L10n.tr("할 일 파일이 손상되어 따로 보관하고 새로 시작했습니다")
         case nil: if wasUnreadable { loadProblem = nil }
         }
         return loaded
@@ -146,7 +161,7 @@ final class TasksModule: NotchModule {
 
     /// 마지막 변경이 이 목록에서 일어났을 때만 되돌릴 동작의 이름을 돌려준다.
     func undoLabel(in section: TaskSection) -> String? {
-        undoStack.last.flatMap { $0.section == section ? $0.label : nil }
+        undoStack.last.flatMap { $0.section == section ? $0.action.label : nil }
     }
 
     func undo() {
@@ -155,11 +170,11 @@ final class TasksModule: NotchModule {
         save()
     }
 
-    private func change(_ label: String, in section: TaskSection, _ body: (inout [TaskEntry]) -> Void) {
+    private func change(_ action: UndoAction, in section: TaskSection, _ body: (inout [TaskEntry]) -> Void) {
         var new = data
         body(&new[section])
         guard new != data else { return }
-        undoStack.append((label, section, data))
+        undoStack.append((action, section, data))
         if undoStack.count > 20 { undoStack.removeFirst() }
         data = new
         save()
@@ -175,16 +190,16 @@ final class TasksModule: NotchModule {
         if let index = data[section].firstIndex(where: { $0.id == entry.id }) {
             // 편집하는 동안 홈 카드에서 완료했을 수 있다. 완료 표시는 `setCompleted`만 바꾼다.
             entry.completedAt = data[section][index].completedAt
-            change("수정", in: section) { $0[index] = entry }
+            change(.edit, in: section) { $0[index] = entry }
         } else {
-            change("추가", in: section) { $0.insert(entry, at: 0) }
+            change(.add, in: section) { $0.insert(entry, at: 0) }
         }
         return true
     }
 
     func setCompleted(_ entry: TaskEntry, _ completed: Bool, in section: TaskSection) {
         guard let index = data[section].firstIndex(where: { $0.id == entry.id }) else { return }
-        change(completed ? "완료" : "완료 취소", in: section) { $0[index].completedAt = completed ? clock() : nil }
+        change(completed ? .complete : .uncomplete, in: section) { $0[index].completedAt = completed ? clock() : nil }
     }
 
     /// 실행 취소로 완료가 바뀌는 것까지 사용 기록에 남긴다. 한쪽에만 있는 항목은 추가, 삭제, 파일 읽기라서 넘어간다.
@@ -199,11 +214,11 @@ final class TasksModule: NotchModule {
     }
 
     func delete(_ entry: TaskEntry, in section: TaskSection) {
-        change("삭제", in: section) { $0.removeAll { $0.id == entry.id } }
+        change(.delete, in: section) { $0.removeAll { $0.id == entry.id } }
     }
 
     func clearCompleted(in section: TaskSection) {
-        change("완료 항목 비우기", in: section) { $0.removeAll(where: \.isCompleted) }
+        change(.clearCompleted, in: section) { $0.removeAll(where: \.isCompleted) }
     }
 
     func active(in section: TaskSection) -> [TaskEntry] {
@@ -233,13 +248,13 @@ final class TasksModule: NotchModule {
         guard remindersEnabled else { return nil }
         return switch reminderAccess {
         case nil: nil
-        case .notDetermined: "미리 알림 권한이 필요합니다. MyNotch 설정의 할 일에서 요청해 주세요"
+        case .notDetermined: L10n.tr("미리 알림 권한이 필요합니다. MyNotch 설정의 할 일에서 요청해 주세요")
         case .granted:
-            fetchFailed ? "미리 알림을 읽지 못했습니다"
-                : chosenLists.isDisjoint(with: reminderLists.map(\.id)) ? "MyNotch 설정의 할 일에서 표시할 미리 알림 목록을 골라 주세요"
+            fetchFailed ? L10n.tr("미리 알림을 읽지 못했습니다")
+                : chosenLists.isDisjoint(with: reminderLists.map(\.id)) ? L10n.tr("MyNotch 설정의 할 일에서 표시할 미리 알림 목록을 골라 주세요")
                 : nil
-        case .restricted: "미리 알림 접근이 제한되어 로컬 할 일만 표시합니다"
-        case .denied, .writeOnly: "미리 알림 권한이 꺼져 있어 로컬 할 일만 표시합니다"
+        case .restricted: L10n.tr("미리 알림 접근이 제한되어 로컬 할 일만 표시합니다")
+        case .denied, .writeOnly: L10n.tr("미리 알림 권한이 꺼져 있어 로컬 할 일만 표시합니다")
         }
     }
 
@@ -265,7 +280,7 @@ final class TasksModule: NotchModule {
             }
             isRequesting = false
             guard isRunning, remindersEnabled else { return }
-            actionProblem = failed ? "미리 알림 권한을 요청하지 못했습니다" : nil
+            actionProblem = failed ? L10n.tr("미리 알림 권한을 요청하지 못했습니다") : nil
             refreshReminders()
         }
     }
@@ -322,7 +337,7 @@ final class TasksModule: NotchModule {
                 reminders.removeAll { $0.id == reminder.id }
                 actionProblem = nil
             } catch {
-                actionProblem = "‘\(reminder.title)’ 미리 알림을 완료로 바꾸지 못했습니다"
+                actionProblem = L10n.tr("‘%@’ 미리 알림을 완료로 바꾸지 못했습니다", reminder.title)
             }
             completing.remove(reminder.id)
             refreshReminders()
@@ -330,7 +345,7 @@ final class TasksModule: NotchModule {
     }
 
     func openPrivacySettings() {
-        actionProblem = open(PrivacyPane.reminders.url) ? nil : "시스템 설정을 열지 못했습니다"
+        actionProblem = open(PrivacyPane.reminders.url) ? nil : L10n.tr("시스템 설정을 열지 못했습니다")
     }
 }
 

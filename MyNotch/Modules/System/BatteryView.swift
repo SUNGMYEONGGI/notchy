@@ -15,18 +15,18 @@ extension BatteryState {
 
     var summary: String {
         switch power {
-        case .charging: "충전 중"
-        case .pluggedIn, .full: "전원 연결됨"
-        case .onBattery: "배터리 사용 중"
+        case .charging: L10n.tr("충전 중")
+        case .pluggedIn, .full: L10n.tr("전원 연결됨")
+        case .onBattery: L10n.tr("배터리 사용 중")
         }
     }
 
     var remaining: String {
         switch power {
-        case .charging: minutes.map { "완충까지 \(Self.format($0))" } ?? "남은 시간 계산 중"
-        case .pluggedIn: "충전하지 않음"
-        case .full: "완충"
-        case .onBattery: minutes.map { "\(Self.format($0)) 남음" } ?? "남은 시간 계산 중"
+        case .charging: minutes.map { L10n.tr("완충까지 %@", Self.format($0)) } ?? L10n.tr("남은 시간 계산 중")
+        case .pluggedIn: L10n.tr("충전하지 않음")
+        case .full: L10n.tr("완충")
+        case .onBattery: minutes.map { L10n.tr("%@ 남음", Self.format($0)) } ?? L10n.tr("남은 시간 계산 중")
         }
     }
 
@@ -34,7 +34,7 @@ extension BatteryState {
 
     private static func format(_ minutes: Int) -> String {
         Duration.seconds(minutes * 60).formatted(
-            .units(allowed: [.hours, .minutes], width: .wide).locale(Locale(identifier: "ko_KR")))
+            .units(allowed: [.hours, .minutes], width: .wide).locale(L10n.locale))
     }
 }
 
@@ -68,10 +68,10 @@ struct BatteryView: View {
                     }
                 }
             VStack(spacing: 3) {
-                Text(verbatim: state.map { battery.isLow ? "배터리 부족" : $0.summary } ?? "배터리 정보 없음")
+                Text(verbatim: state.map { battery.isLow ? L10n.tr("배터리 부족") : $0.summary } ?? L10n.tr("배터리 정보 없음"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(battery.isLow ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
-                Text(verbatim: state?.remaining ?? "배터리가 없거나 읽지 못함")
+                Text(verbatim: state?.remaining ?? L10n.tr("배터리가 없거나 읽지 못함"))
                     .font(.notchLabel)
                     .foregroundStyle(Theme.secondary)
             }
@@ -82,8 +82,12 @@ struct BatteryView: View {
         .card()
         .tinted(Self.lowTint, when: battery.isLow)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("배터리")
-        .accessibilityValue(state.map { "\($0.level)%, \(battery.isLow ? "배터리 부족, " : "")\($0.detail)" } ?? "배터리가 없거나 정보를 읽지 못했습니다")
+        .accessibilityLabel(L10n.tr("배터리"))
+        .accessibilityValue(state.map {
+            battery.isLow
+                ? L10n.tr("%lld%%, 배터리 부족, %@", $0.level, $0.detail)
+                : "\($0.level)%, \($0.detail)"
+        } ?? L10n.tr("배터리가 없거나 정보를 읽지 못했습니다"))
     }
 }
 
@@ -98,8 +102,8 @@ struct BatterySettings: View {
     @Bindable var battery: BatteryMonitor
 
     var body: some View {
-        Picker("배터리 부족 알림", selection: $battery.threshold) {
-            ForEach(BatteryMonitor.thresholds, id: \.self) { Text("\($0)% 이하").tag($0) }
+        Picker(L10n.tr("배터리 부족 알림"), selection: $battery.threshold) {
+            ForEach(BatteryMonitor.thresholds, id: \.self) { Text(L10n.tr("%lld%% 이하", $0)).tag($0) }
         }
     }
 }
