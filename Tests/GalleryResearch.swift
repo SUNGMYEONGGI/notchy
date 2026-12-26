@@ -153,6 +153,7 @@ struct ResearchGallery {
         try await waitUntil { filled.feedback != nil }
         try await snapshot("research-arxiv-added-small", [filled], size: .small)
         filled.arXivText = "2401"
+        defer { L10n.language = .system }
         filled.addArXiv()
         try await snapshot("research-arxiv-refused-small-en", [filled], size: .small, language: .en)
     }
