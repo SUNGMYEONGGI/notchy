@@ -6,10 +6,11 @@ import Testing
 nonisolated let galleryFolder = ProcessInfo.processInfo.environment["MYNOTCH_GALLERY"].map { URL(filePath: $0, directoryHint: .isDirectory) }
 
 /// 모듈 하나를 실제 노치 화면에 넣어 저장한다. `modules`의 첫 모듈이 선택된다. 화면 밖에서 그린다.
+/// `pill`은 노치가 없는 화면의 알약, `expands`가 `false`면 접힌 모습이다.
 func snapshot(
     _ name: String, _ modules: [any NotchModule], notices: NoticeCenter = NoticeCenter(),
     size: PanelSize = .standard, drop: Bool = false, wait: Duration = .milliseconds(300),
-    folder: URL? = galleryFolder, language: AppLanguage? = nil
+    folder: URL? = galleryFolder, language: AppLanguage? = nil, pill: Bool = false, expands: Bool = true
 ) async throws {
     let folder = try #require(folder)
     let settings = AppSettings(defaults: MemoryDefaults())
@@ -28,7 +29,7 @@ func snapshot(
     let controller = NotchController(registry: registry, settings: settings, notices: notices)
     let screen = CGRect(x: -9000, y: -9000, width: 1512, height: 982)
     let side = CGRect(x: 0, y: 0, width: 663, height: 32)
-    controller.findGeometry = { NotchGeometry(screenFrame: screen, safeAreaTop: 32, leftArea: side, rightArea: side) }
+    controller.findGeometry = { pill ? NotchGeometry(pillOn: ScreenInfo(frame: screen, visibleFrame: screen)) : NotchGeometry(screenFrame: screen, safeAreaTop: 32, leftArea: side, rightArea: side) }
     // 포인터가 밖에서 들어와야 펼쳐진다.
     var pointer = CGPoint(x: -9000, y: -9000)
     controller.pointerLocation = { pointer }
@@ -39,19 +40,20 @@ func snapshot(
     controller.start()
     defer { controller.stop() }
     pointer = CGPoint(x: -9000 + 756, y: -9000 + 970)
-    if drop { _ = controller.dragEntered() } else { controller.pointerEntered() }
-    try await waitUntil { controller.state.isExpanded }
+    if drop { _ = controller.dragEntered() } else if expands { controller.pointerEntered() }
+    try await waitUntil { controller.state.isExpanded == (drop || expands) }
     try await Task.sleep(for: wait)
 
     let view = try #require(controller.panel.contentView)
     let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: bitmap)
     // 메뉴 막대와 바탕화면 위에서 보이는 모습에 가깝게 회색 바탕과 물리적 노치를 함께 그린다.
-    let size = CGSize(width: view.bounds.width + 60, height: view.bounds.height + 30)
+    let size = CGSize(width: view.bounds.width + 60, height: view.bounds.height + (pill ? 60 : 30))
     let image = NSImage(size: size, flipped: false) { rect in
         NSColor(white: 0.55, alpha: 1).setFill(); rect.fill()
         bitmap.draw(in: CGRect(x: 30, y: 30, width: view.bounds.width, height: view.bounds.height),
                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        if pill { return true }
         NSColor(white: 0.12, alpha: 1).setFill()
         NSBezierPath(roundedRect: CGRect(x: size.width / 2 - 93, y: size.height - 32, width: 186, height: 42), xRadius: 9, yRadius: 9).fill()
         return true
@@ -93,5 +95,22 @@ struct ShellGallery {
         try await snapshot("shell-notice", [], notices: notices, size: .small)
         try await snapshot("home-empty", [HomeModule()])
         try await snapshot("shell-large", [], size: .large)
+    }
+
+    @Test func pill() async throws {
+        let timer = FakeModule("timer"), media = FakeModule("media")
+        try await snapshot("pill-0", [timer], pill: true, expands: false)
+        timer.compact = CompactContent(symbol: "timer", text: "24:59")
+        try await snapshot("pill-1", [timer], pill: true, expands: false)
+        media.compact = CompactContent(symbol: "music.note", text: "밤편지", isPlaying: true)
+        try await snapshot("pill-2", [timer, media], pill: true, expands: false)
+        let notices = NoticeCenter()
+        notices.post(Notice(id: "v", symbol: "speaker.wave.2.fill", text: "60%", duration: 60, level: 0.6))
+        try await snapshot("pill-notice", [timer], notices: notices, pill: true, expands: false)
+        try await snapshot("pill-open", [HomeModule(), timer], pill: true)
+        try await snapshot("pill-open-small", [HomeModule()], notices: notices, size: .small, pill: true)
+        try await snapshot("pill-drop", [], drop: true, pill: true)
+        defer { L10n.language = .system }
+        try await snapshot("pill-open-en", [HomeModule()], language: .en, pill: true)
     }
 }

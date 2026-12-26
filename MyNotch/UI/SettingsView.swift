@@ -81,10 +81,20 @@ private struct GeneralSettings: View {
                 LoginItemMenu(loginItem: loginItem)
                 Toggle(L10n.tr("Dock에 표시"), isOn: $settings.showsInDock)
             }
-            Section(L10n.tr("노치")) {
+            Section {
+                Picker(L10n.tr("표시할 화면", en: "Show on"), selection: $settings.screenChoice) {
+                    ForEach(ScreenChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
                 Toggle(L10n.tr("접힌 상태에 정보 표시"), isOn: $settings.showsCompact)
                 delay(L10n.tr("펼치기 전 대기"), $settings.openDelay)
                 delay(L10n.tr("닫기 전 대기"), $settings.closeDelay)
+            } header: {
+                Text(L10n.tr("노치"))
+            } footer: {
+                Text(L10n.tr(
+                    "고른 화면에 노치가 없으면 메뉴 막대 아래에 알약으로 표시합니다. 포인터가 있는 화면은 앱이나 Space를 바꿀 때와 단축키로 열 때 다시 고릅니다.",
+                    en: "On a screen without a notch, MyNotch appears as a pill below the menu bar. The screen with the pointer is chosen again when you switch apps or Spaces, or open MyNotch with a shortcut."))
+                    .foregroundStyle(.secondary)
             }
             Section {
                 Toggle(L10n.tr("전체화면에서 숨기기"), isOn: $settings.hidesInFullScreen)
