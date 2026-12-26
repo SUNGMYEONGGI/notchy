@@ -269,16 +269,19 @@ struct SpotifyTests {
         // stop() 뒤에는 관찰이 끊기고, 늦게 온 응답도 반영하지 않는다.
         let launch = Notification(name: NSWorkspace.didLaunchApplicationNotification)
         NSWorkspace.shared.notificationCenter.post(launch)
-        try await waitUntil { spotify.asked.count == 3 }
+        // 실행 중인 실제 음악 앱도 알림을 보내 더 읽을 수 있다.
+        try await waitUntil { spotify.asked.count >= 3 }
         let gate = DispatchSemaphore(value: 0)
         spotify.gate.withLock { $0 = gate }
+        var count = spotify.asked.count
         module.didOpen()
-        try await waitUntil { spotify.asked.count == 4 }
+        try await waitUntil { spotify.asked.count > count }
         module.stop()
+        count = spotify.asked.count
         gate.signal()
         NSWorkspace.shared.notificationCenter.post(launch)
         try await Task.sleep(for: .milliseconds(100))
-        #expect(spotify.asked.count == 4)
+        #expect(spotify.asked.count == count)
         #expect(module.player.status == .unknown)
         #expect(module.player.details == nil)
     }

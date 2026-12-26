@@ -278,20 +278,22 @@ struct MirrorCameraTests {
         #expect(module.camera.phase == .off)
     }
 
-    /// 화면 잠금처럼 SwiftUI 화면은 그대로인데 창만 안 보이게 된 경우. 창의 가림 상태는 화면 안에 있어야 바뀌므로 구석에 작은 창을 잠깐 띄운다.
-    @Test func hiddenWindowReportsWithoutTheViewDisappearing() async throws {
+    /// 화면 잠금처럼 SwiftUI 화면은 그대로인데 창만 안 보이게 된 경우.
+    @Test func hiddenWindowReportsWithoutTheViewDisappearing() {
+        /// 실제 가림 상태는 다른 창과 화면 잠금에 따라 달라져 직접 정한다.
+        final class Window: NSWindow {
+            var isSeen = true
+            override var occlusionState: NSWindow.OcclusionState { isSeen ? .visible : [] }
+        }
         var hidden = 0
-        let window = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 8, height: 8), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let window = Window(contentRect: CGRect(x: 0, y: 0, width: 8, height: 8), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        window.level = .statusBar
         window.contentView = CameraPreview.PreviewView(content: FakeCamera.picture()) { hidden += 1 }
         defer { window.close() }
-        window.orderFrontRegardless()
-        try await waitUntil { window.occlusionState.contains(.visible) }
-        try await Task.sleep(for: .milliseconds(100))
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
         #expect(hidden == 0)
-        window.orderOut(nil)
-        try await waitUntil { hidden > 0 }
+        window.isSeen = false
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        #expect(hidden == 1)
     }
 }
