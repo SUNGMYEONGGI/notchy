@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 기기 화면의 한 줄. 아래 글자는 두 줄까지 보인다.
+/// 기기 화면의 한 줄. 아래 글자는 세 줄까지 보인다.
 struct DeviceRow<Actions: View>: View {
     let symbol: String
     var isActive = false
@@ -27,7 +27,7 @@ struct DeviceRow<Actions: View>: View {
                     Text(verbatim: text)
                         .font(.notchLabel)
                         .foregroundStyle(problem == nil ? AnyShapeStyle(Theme.secondary) : AnyShapeStyle(.orange))
-                        .lineLimit(2)
+                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(text)
                 }
@@ -67,16 +67,19 @@ struct VolumesView: View {
             DeviceList(placeholder: placeholder) {
                 ForEach(devices.volumes ?? []) { volume in
                     let isEjecting = devices.ejecting.contains(volume.disk)
+                    let siblings = siblings(volume)
+                    let kind = volume.total == nil ? nil : volume.kind.title
+                    let notes = [kind, siblings].compactMap(\.self)
                     DeviceRow(
                         symbol: volume.kind.symbol, title: volume.name, detail: volume.detail,
-                        note: note(volume), problem: devices.failures[volume.disk].map(ExternalVolume.failureText)
+                        note: notes.isEmpty ? nil : notes.joined(separator: "\n"), problem: devices.failures[volume.disk].map(ExternalVolume.failureText)
                     ) {
                         Button(L10n.tr("%@ 꺼내기", en: "Eject %@", volume.name), systemImage: "eject.fill") { devices.eject(volume) }
                             .disabled(isEjecting)
                             .opacity(isEjecting ? 0 : 1)
                             .overlay { if isEjecting { ProgressView().controlSize(.small) } }
-                            .help(note(volume) ?? L10n.tr("꺼내기", en: "Eject"))
-                            .accessibilityHint(note(volume) ?? "")
+                            .help(siblings ?? L10n.tr("꺼내기", en: "Eject"))
+                            .accessibilityHint(siblings ?? "")
                     }
                 }
             }
@@ -88,7 +91,7 @@ struct VolumesView: View {
         return volumes.isEmpty ? L10n.tr("연결된 외장 볼륨 없음", en: "No external volumes") : nil
     }
 
-    private func note(_ volume: ExternalVolume) -> String? {
+    private func siblings(_ volume: ExternalVolume) -> String? {
         let names = devices.siblings(of: volume).map(\.name)
         return names.isEmpty ? nil : L10n.tr("함께 꺼냄: %@", en: "Also ejects: %@", names.joined(separator: ", "))
     }
@@ -115,11 +118,8 @@ extension ExternalVolume.Kind {
 
 extension ExternalVolume {
     var detail: String {
-        var capacity: String?
-        if let total, let available {
-            capacity = L10n.tr("%@ / %@ 남음", en: "%@ / %@ free", Self.size(available), Self.size(total))
-        }
-        return [capacity, kind.title].compactMap(\.self).joined(separator: " · ")
+        guard let total, let available else { return kind.title ?? "" }
+        return L10n.tr("%@ / %@ 남음", en: "%@ / %@ free", Self.size(available), Self.size(total))
     }
 
     static func size(_ bytes: Int64) -> String {

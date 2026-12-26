@@ -134,7 +134,7 @@ struct BatteryTests {
         let power = FakePower(BatteryState(level: 15, power: .charging))
         let module = SystemModule(
             notices: notices, defaults: suite.defaults, power: power.source,
-            readResources: { ResourceSnapshot(time: 0) }, assertions: FakeAssertions().assertions)
+            readResources: { ResourceSnapshot(time: 0) }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
         #expect(power.handler == nil)
         module.start()
         #expect(module.compact == nil)
@@ -473,7 +473,7 @@ struct KeepAwakeTests {
         func module() -> SystemModule {
             SystemModule(
                 notices: NoticeCenter(), defaults: suite.defaults, power: FakePower(nil).source,
-                readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions)
+                readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions, bluetooth: FakeBluetooth().system)
         }
         let first = module()
         first.start()
@@ -497,7 +497,7 @@ struct KeepAwakeTests {
         let module = SystemModule(
             notices: NoticeCenter(), defaults: suite.defaults,
             power: FakePower(BatteryState(level: 5, power: .onBattery)).source,
-            readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions)
+            readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions, bluetooth: FakeBluetooth().system)
         module.start()
         #expect(module.compact == nil)
         module.keepAwake.turnOn(for: nil)

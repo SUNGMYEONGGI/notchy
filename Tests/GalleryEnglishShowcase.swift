@@ -145,7 +145,7 @@ struct EnglishShowcaseGallery {
                 return ResourceSnapshot(
                     time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
                     traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-            }, assertions: FakeAssertions().assertions)
+            }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
     }
 
     private func makeFile(_ dir: URL, _ name: String, size: Int) throws -> URL {

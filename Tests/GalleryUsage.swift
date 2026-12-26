@@ -55,7 +55,7 @@ struct UsageGallery {
         let timer = TimerModule(notices: f.notices, directory: f.directory.appending(path: "t"))
         let plan = PlanGallery()
         defer { try? FileManager.default.removeItem(at: plan.directory) }
-        try await snapshot("usage-home-small", [HomeModule(), timer, plan.tasks(), SystemModule(notices: f.notices), f.module], size: .small)
+        try await snapshot("usage-home-small", [HomeModule(), timer, plan.tasks(), SystemModule(notices: f.notices, bluetooth: FakeBluetooth().system), f.module], size: .small)
     }
 
     /// 설정 창은 노치 밖이라 따로 그린다.

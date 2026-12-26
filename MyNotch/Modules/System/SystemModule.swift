@@ -11,17 +11,19 @@ final class SystemModule: NotchModule {
     let resources: ResourceMonitor
     let keepAwake: KeepAwake
     let devices: DevicesModel
+    let bluetooth: BluetoothModel
     var part = Part.status
 
     init(
         notices: NoticeCenter, defaults: UserDefaults = .standard, power: PowerSource = .live,
         readResources: @escaping () -> ResourceSnapshot = ResourceSnapshot.live, assertions: PowerAssertions = .live,
-        devices: DevicesSystem = .live
+        devices: DevicesSystem = .live, bluetooth: BluetoothSystem = .live
     ) {
         battery = BatteryMonitor(source: power, notices: notices, defaults: defaults)
         resources = ResourceMonitor(defaults: defaults, read: readResources)
         keepAwake = KeepAwake(assertions: assertions, defaults: defaults)
         self.devices = DevicesModel(system: devices)
+        self.bluetooth = BluetoothModel(system: bluetooth, notices: notices)
     }
 
     var compact: CompactContent? {
@@ -42,13 +44,17 @@ final class SystemModule: NotchModule {
         }.formStyle(.grouped))
     }
 
-    func start() { battery.start() }
+    func start() {
+        battery.start()
+        bluetooth.start()
+    }
 
     func stop() {
         battery.stop()
         resources.stop()
         keepAwake.turnOff()
         devices.stop()
+        bluetooth.stop()
     }
 
     func willShowHomeCard() { battery.refresh() }
@@ -84,9 +90,18 @@ struct SystemView: View {
                     KeepAwakeView(keepAwake: module.keepAwake)
                 }
             case .devices:
-                VolumesView(devices: module.devices)
-                    .onAppear { module.devices.open() }
-                    .onDisappear { module.devices.close() }
+                HStack(spacing: 10) {
+                    BluetoothView(bluetooth: module.bluetooth)
+                    VolumesView(devices: module.devices)
+                }
+                .onAppear {
+                    module.devices.open()
+                    module.bluetooth.open()
+                }
+                .onDisappear {
+                    module.devices.close()
+                    module.bluetooth.close()
+                }
             }
         }
     }

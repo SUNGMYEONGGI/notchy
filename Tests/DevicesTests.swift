@@ -156,7 +156,7 @@ struct DevicesTests {
     @Test func stoppingTheModuleStopsWatching() {
         let module = SystemModule(
             notices: NoticeCenter(), defaults: MemoryDefaults(), power: FakePower(nil).source,
-            readResources: { ResourceSnapshot(time: 0) }, assertions: FakeAssertions().assertions, devices: fake.system)
+            readResources: { ResourceSnapshot(time: 0) }, assertions: FakeAssertions().assertions, devices: fake.system, bluetooth: FakeBluetooth().system)
         module.start()
         #expect(fake.handler == nil)
         module.devices.open()
