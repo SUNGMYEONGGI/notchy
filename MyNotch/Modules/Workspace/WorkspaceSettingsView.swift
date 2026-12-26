@@ -7,6 +7,8 @@ struct WorkspaceSettings: View {
 
     @State private var editingProfile: WorkspaceProfile?
     @State private var deletingProfile: WorkspaceProfile?
+    @State private var editingSheet: AppSheet?
+    @State private var deletingSheet: AppSheet?
     @State private var editingScript: RegisteredScript?
     @State private var deletingScript: RegisteredScript?
     @State private var shortcutURLText = ""
@@ -38,12 +40,28 @@ struct WorkspaceSettings: View {
             }
             profilesSection
             shortcutsSection
+            answersSection
+            sheetsSection
             scriptsSection
         }
         .formStyle(.grouped)
         .onAppear { module.refreshTrust() }
         .sheet(item: $editingProfile) { profile in
             ProfileEditorSheet(module: module, initial: profile)
+        }
+        .sheet(item: $editingSheet) { sheet in
+            AppSheetEditor(module: module, initial: sheet)
+        }
+        .confirmationDialog(
+            deletingSheet.map { L10n.tr("‘%@’에 추가한 단축키와 북마크를 지울까요?", en: "Delete the shortcuts and bookmarks you added for “%@”?", $0.name) } ?? "",
+            isPresented: Binding(get: { deletingSheet != nil }, set: { if !$0 { deletingSheet = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(L10n.tr("삭제"), role: .destructive) {
+                if let sheet = deletingSheet { module.delete(sheet) }
+                deletingSheet = nil
+            }
+            Button(L10n.tr("취소"), role: .cancel) { deletingSheet = nil }
         }
         .sheet(item: $editingScript) { script in
             ScriptEditorSheet(library: module.scripts, initial: script)
@@ -218,6 +236,67 @@ struct WorkspaceSettings: View {
         shortcutError = nil
     }
 
+    // MARK: 실행기 답
+
+    private var answersSection: some View {
+        Section {
+            Toggle(L10n.tr("환율 답하기", en: "Answer Currency Questions"), isOn: Binding { module.rates.isEnabled } set: { module.rates.setEnabled($0) })
+            switch module.rates.status {
+            case .off: EmptyView()
+            case .loading: status(L10n.tr("환율을 받는 중입니다", en: "Getting exchange rates"))
+            case .failed: status(L10n.tr("환율을 받지 못했습니다. 노치를 다시 열면 한 번 더 받습니다", en: "Could not get exchange rates. Reopen the notch to try again"))
+            case .ready(let table): status(L10n.tr("ECB %@ 기준", en: "ECB, %@", table.date))
+            }
+            if let problem = module.rates.problem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(.orange)
+            }
+        } header: {
+            Text(L10n.tr("실행기에서 바로 답하기", en: "Launcher Answers"))
+        } footer: {
+            Text(L10n.tr("계산(150*1.1), 단위(10km 마일), 시간대(2pm PST in KST)는 인터넷 없이 답합니다. 환율을 켜면 api.frankfurter.dev에서 유럽중앙은행 환율표 전체를 하루에 한 번 받으며, 입력한 금액과 통화는 보내지 않습니다.", en: "Math (150*1.1), units (10 km to mi), and time zones (2pm PST in KST) are answered offline. When currency is on, the full European Central Bank rate table is downloaded once a day from api.frankfurter.dev. The amounts and currencies you type are never sent."))
+        }
+    }
+
+    private func status(_ text: String) -> some View {
+        Text(verbatim: text).font(.caption).foregroundStyle(.secondary)
+    }
+
+    // MARK: 앱별 목록
+
+    private var sheetsSection: some View {
+        Section {
+            ForEach(module.sheets) { sheet in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: sheet.name).lineLimit(1)
+                        Text(verbatim: L10n.tr("단축키 %lld개 · 북마크 %lld개", en: "%lld shortcuts · %lld bookmarks", sheet.visibleShortcuts.count, sheet.bookmarks.count))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(L10n.tr("편집")) { editingSheet = sheet }
+                        .controlSize(.small)
+                        .accessibilityLabel(L10n.tr("%@ 목록 편집", en: "Edit list for %@", sheet.name))
+                    if module.isCustomized(sheet) {
+                        let hasDefaults = !AppSheet.defaults(for: sheet.id).isEmpty
+                        Button(hasDefaults ? L10n.tr("기본값으로", en: "Reset") : L10n.tr("삭제"), role: .destructive) { deletingSheet = sheet }
+                            .controlSize(.small)
+                    }
+                }
+            }
+            Button(L10n.tr("앱 추가…")) {
+                pickTargets(contentTypes: [.application], canChooseDirectories: false, allowsMultiple: false, directory: URL(filePath: "/Applications")) { urls in
+                    guard let app = urls.first.map(OpenTarget.file), app.kind == .app else { return }
+                    editingSheet = module.sheets.first { $0.id == app.value } ?? AppSheet(bundleID: app.value, name: app.name)
+                }
+            }
+        } header: {
+            Text(L10n.tr("앱별 단축키와 북마크", en: "Shortcuts and Bookmarks by App"))
+        } footer: {
+            Text(L10n.tr("노치를 열 때 쓰던 앱의 목록을 보여 줍니다. 단축키는 보기만 하고 대신 누르지 않습니다. 북마크는 실행기에서도 찾을 수 있습니다.", en: "Shows the list for the app you were using when you opened the notch. Shortcuts are for reference and are never pressed for you. Bookmarks also appear in the launcher."))
+        }
+    }
+
     // MARK: 등록한 스크립트
 
     private var scriptsSection: some View {
@@ -322,7 +401,7 @@ private struct ProfileEditorSheet: View {
                                 Spacer()
                                 Button {
                                     draft.targets.removeAll { $0.id == target.id }
-                                    if target.kind == .app {
+                                    if target.kind == .app, !draft.targets.contains(where: { $0.value == target.value }) {
                                         draft.windows.removeAll { $0.bundleID == target.value }
                                     }
                                 } label: {
@@ -450,6 +529,155 @@ private struct ProfileEditorSheet: View {
     }
 }
 
+// MARK: 앱별 목록 편집 시트
+
+struct AppSheetEditor: View {
+    let module: WorkspaceModule
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var draft: AppSheet
+    @State private var keys = ""
+    @State private var title = ""
+    @State private var urlText = ""
+    @State private var errorMessage: String?
+
+    init(module: WorkspaceModule, initial: AppSheet) {
+        self.module = module
+        _draft = State(initialValue: initial)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                let defaults = AppSheet.defaults(for: draft.id)
+                if !defaults.isEmpty {
+                    Section(L10n.tr("기본 단축키", en: "Built-in Shortcuts")) {
+                        ForEach(defaults) { shortcut in
+                            Toggle(isOn: Binding { !draft.hidden.contains(shortcut.id) } set: { shows in
+                                if shows { draft.hidden.remove(shortcut.id) } else { draft.hidden.insert(shortcut.id) }
+                            }) { row(shortcut) }
+                        }
+                    }
+                }
+                Section {
+                    ForEach(draft.shortcuts) { shortcut in
+                        HStack(spacing: 8) {
+                            row(shortcut)
+                            removeButton(shortcut.title) { draft.shortcuts.removeAll { $0.id == shortcut.id } }
+                        }
+                    }
+                    TextField(L10n.tr("동작", en: "Action"), text: $title, prompt: Text(verbatim: L10n.tr("예: 새 메모", en: "e.g. New note")))
+                    HStack(spacing: 8) {
+                        TextField(L10n.tr("키", en: "Keys"), text: $keys, prompt: Text(verbatim: "⇧⌘N"))
+                        KeyRecorder(title: L10n.tr("눌러서 입력", en: "Record")) { keys = $0.title }
+                        Button(L10n.tr("추가")) {
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            addShortcut()
+                        }
+                        .accessibilityLabel(L10n.tr("단축키 추가", en: "Add shortcut"))
+                    }
+                } header: {
+                    Text(L10n.tr("추가한 단축키", en: "Added Shortcuts"))
+                }
+                Section(L10n.tr("북마크", en: "Bookmarks")) {
+                    ForEach(draft.bookmarks) { bookmark in
+                        HStack(spacing: 8) {
+                            Image(systemName: targetSymbol(bookmark)).foregroundStyle(.secondary).frame(width: 16)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: bookmark.name).lineLimit(1)
+                                Text(verbatim: targetDetail(bookmark)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                            Spacer()
+                            removeButton(bookmark.name) { draft.bookmarks.removeAll { $0.id == bookmark.id } }
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        TextField(L10n.tr("웹 주소", en: "Web URL"), text: $urlText, prompt: Text(verbatim: "https://example.com"))
+                            .onSubmit(addURL)
+                        Button(L10n.tr("추가")) {
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            addURL()
+                        }
+                        .accessibilityLabel(L10n.tr("북마크 추가", en: "Add bookmark"))
+                    }
+                    Button(L10n.tr("폴더·파일 추가…")) {
+                        pickTargets(contentTypes: nil, canChooseDirectories: true) { addBookmarks($0.map(OpenTarget.file)) }
+                    }
+                }
+                if let errorMessage {
+                    Section { Text(verbatim: errorMessage).font(.caption).foregroundStyle(.orange) }
+                }
+            }
+            .formStyle(.grouped)
+            HStack {
+                Text(verbatim: draft.name).font(.headline).lineLimit(1)
+                Spacer()
+                Button(L10n.tr("취소")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(L10n.tr("저장")) {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    save()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding()
+        }
+        .frame(width: 480, height: 480)
+    }
+
+    private func row(_ shortcut: AppSheet.Shortcut) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: shortcut.title).lineLimit(1)
+            Spacer()
+            Text(verbatim: shortcut.keys).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
+    private func removeButton(_ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(L10n.tr("%@ 빼기", name))
+    }
+
+    /// 두 칸을 모두 채우지 않았으면 `false`.
+    @discardableResult
+    private func addShortcut() -> Bool {
+        let shortcut = AppSheet.Shortcut(keys: keys.trimmingCharacters(in: .whitespacesAndNewlines), title: title.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !shortcut.keys.isEmpty, !shortcut.title.isEmpty else {
+            errorMessage = L10n.tr("동작과 키를 모두 입력해 주세요.", en: "Enter both an action and its keys.")
+            return false
+        }
+        draft.shortcuts.append(shortcut)
+        (keys, title, errorMessage) = ("", "", nil)
+        return true
+    }
+
+    private func addBookmarks(_ targets: [OpenTarget]) {
+        for target in targets where !draft.bookmarks.contains(where: { LauncherEntry.id($0) == LauncherEntry.id(target) }) {
+            draft.bookmarks.append(target)
+        }
+    }
+
+    private func addURL() {
+        guard let target = OpenTarget.web(urlText) else {
+            errorMessage = L10n.tr("열 수 없는 주소입니다.")
+            return
+        }
+        addBookmarks([target])
+        (urlText, errorMessage) = ("", nil)
+    }
+
+    private func save() {
+        // 추가를 누르지 않고 저장한 입력을 버리지 않는다.
+        if !(keys + title).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !addShortcut() { return }
+        if module.save(draft) {
+            dismiss()
+        } else {
+            errorMessage = module.storeProblem ?? L10n.tr("목록을 저장하지 못했습니다.", en: "The list could not be saved.")
+        }
+    }
+}
+
 // MARK: 스크립트 편집 시트
 
 private struct ScriptEditorSheet: View {
@@ -561,7 +789,7 @@ private struct ScriptEditorSheet: View {
 
 // MARK: 공통 도우미
 
-private func targetSymbol(_ target: OpenTarget) -> String {
+func targetSymbol(_ target: OpenTarget) -> String {
     switch target.kind {
     case .app: "app.fill"
     case .path: URL(filePath: target.value).pathExtension.isEmpty ? "folder.fill" : "doc.fill"
@@ -571,7 +799,7 @@ private func targetSymbol(_ target: OpenTarget) -> String {
 
 private func targetDetail(_ target: OpenTarget) -> String {
     switch target.kind {
-    case .app: target.value
+    case .app: target.path.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? target.value
     case .path: (target.value as NSString).abbreviatingWithTildeInPath
     case .url: target.value
     }
