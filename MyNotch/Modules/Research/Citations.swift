@@ -7,11 +7,13 @@ nonisolated struct Citation: Equatable, Sendable {
     var title: String
     var author: String
     var link: String?
+    var arXiv: ArXivRecord?
 
     /// 인용 키는 파일마다 따로 정하므로 다른 논문이 같은 키를 쓸 수 있다.
     func isSameWork(_ other: Paper.Source) -> Bool {
-        let mine = ids.first { $0.hasPrefix("doi:") }, theirs = other.ids.first { $0.hasPrefix("doi:") }
-        if let mine, let theirs { return mine == theirs }
+        // arXiv에도 있는 논문은 DOI가 둘일 수 있다.
+        let mine = ids.filter { $0.hasPrefix("doi:") }, theirs = other.ids.filter { $0.hasPrefix("doi:") }
+        if !mine.isEmpty, !theirs.isEmpty { return !theirs.isDisjoint(with: mine) }
         return title == other.title || author == other.author
     }
 
@@ -19,7 +21,7 @@ nonisolated struct Citation: Equatable, Sendable {
         guard !title.isEmpty else { return nil }
         (self.title, self.author) = (title, author)
         let doi = doi.flatMap { $0.firstMatch(of: /10\.\d{4,9}\/\S+/).map { String($0.output) } }
-        ids = [zotero?.id, doi.map { "doi:" + $0.lowercased() }, key.flatMap { $0.isEmpty ? nil : "bib:" + $0 }].compactMap(\.self)
+        ids = [zotero?.id, doi.map { "doi:" + $0.lowercased() }, ArXiv.workID(url), key.flatMap { $0.isEmpty ? nil : "bib:" + $0 }].compactMap(\.self)
         // 구분할 값이 없으면 제목과 저자로 알아본다.
         if ids.isEmpty { ids = ["text:\(title)|\(author)"] }
         // 가져온 파일의 주소는 사용자가 직접 적은 것이 아니므로 웹 주소만 받는다.

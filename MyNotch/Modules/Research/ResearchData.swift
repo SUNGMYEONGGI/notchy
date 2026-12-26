@@ -98,6 +98,8 @@ nonisolated struct Paper: Codable, Identifiable, Equatable, Sendable {
     /// zotero 또는 https 주소.
     var link: String?
     var source: Source?
+    /// arXiv에서 등록한 논문만 있다. BibTeX을 만드는 데 쓴다.
+    var arXiv: ArXivRecord?
 }
 
 nonisolated struct ResearchData: Codable, Equatable, Sendable {
@@ -109,7 +111,9 @@ nonisolated struct ResearchData: Codable, Equatable, Sendable {
     mutating func merge(_ citations: [Citation]) -> (added: Int, updated: Int) {
         var index: [String: [Int]] = [:]
         for (position, paper) in papers.enumerated() {
-            for id in paper.source?.ids ?? [] { index[id, default: []].append(position) }
+            // 예전에 가져온 논문에는 arXiv 주소만 있고 이 값이 없다.
+            let ids = (paper.source?.ids ?? []).union([ArXiv.workID(paper.link)].compactMap(\.self))
+            for id in ids { index[id, default: []].append(position) }
         }
         var added = 0, updated = 0
         for citation in citations {
@@ -124,7 +128,7 @@ nonisolated struct ResearchData: Codable, Equatable, Sendable {
             } else {
                 papers.append(Paper(
                     title: citation.title, author: citation.author, link: citation.link,
-                    source: .init(ids: Set(citation.ids), title: citation.title, author: citation.author)))
+                    source: .init(ids: Set(citation.ids), title: citation.title, author: citation.author), arXiv: citation.arXiv))
                 for id in citation.ids { index[id, default: []].append(papers.count - 1) }
                 added += 1
             }
@@ -139,6 +143,7 @@ private extension Paper {
         if author == source?.author { author = citation.author }
         // BibTeX에는 Zotero 주소가 없다. 이미 아는 주소를 DOI로 바꾸지 않는다.
         if let new = citation.link, new.hasPrefix("zotero:") || link?.hasPrefix("zotero:") != true { link = new }
+        arXiv = citation.arXiv ?? arXiv
         source = .init(ids: (source?.ids ?? []).union(citation.ids), title: citation.title, author: citation.author)
     }
 }

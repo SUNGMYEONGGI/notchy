@@ -1,0 +1,64 @@
+#!/bin/bash
+# 오래 걸리는 작업이 끝난 것을 MyNotch에 알린다.
+# 사용법: mynotch-notify "제목" [success|failure|info] ["자세히"]
+#         mynotch-notify run <명령...>   명령을 실행하고 결과와 걸린 시간을 알린다. 같은 종료 코드로 끝난다.
+#
+# 규약: 알림함에 숨김 임시 파일로 쓴 뒤 *.json으로 이름을 바꾼다. 앱은 *.json만 읽고, 읽은 파일을 지운다.
+# {"title": "학습", "status": "success"|"failure"|"info", "detail": "...", "seconds": 1234}
+set -u
+inbox="${HOME:-}/Library/Application Support/MyNotch/inbox"
+
+usage() {
+    echo 'usage: mynotch-notify "title" [success|failure|info] ["detail"]' >&2
+    echo '       mynotch-notify run <command...>' >&2
+    exit 2
+}
+
+# JSON 문자열 안에 넣을 수 있게 바꿔 escaped에 담는다. bash 3.2의 긴 글자 치환은 느려서 먼저 자른다.
+escape() {
+    escaped=${1:0:2000}
+    escaped=${escaped//\\/\\\\}
+    escaped=${escaped//\"/\\\"}
+    escaped=${escaped//$'\n'/\\n}
+    escaped=${escaped//$'\r'/\\r}
+    escaped=${escaped//$'\t'/\\t}
+    escaped=${escaped//[[:cntrl:]]/}
+}
+
+# 제목, 상태, 자세히, 걸린 시간(초)
+notify() {
+    # 앱을 쓴 적이 없으면 할 일이 없다.
+    [ -d "$inbox" ] || return 0
+    # 한글 중간을 자르지 않으려면 UTF-8이어야 한다. 훅이나 launchd에서는 언어 설정이 없다.
+    LC_ALL=en_US.UTF-8
+    local title detail temporary
+    escape "$1"; title=$escaped
+    escape "$3"; detail=$escaped
+    temporary=$(mktemp "$inbox/.notify.XXXXXXXX") || return 1
+    if printf '{"title":"%s","status":"%s","detail":"%s"%s}\n' "$title" "$2" "$detail" "${4:+,\"seconds\":$4}" >"$temporary" &&
+        mv "$temporary" "$inbox/$(date +%s)-${temporary##*.}.json"; then
+        return 0
+    fi
+    rm -f "$temporary"
+    return 1
+}
+
+[ $# -gt 0 ] || usage
+if [ "$1" = run ]; then
+    shift
+    [ $# -gt 0 ] || usage
+    # Ctrl-C로 명령을 멈춰도 결과는 알린다. 명령은 평소처럼 신호를 받는다.
+    trap : INT
+    SECONDS=0
+    # exec을 써서 이 스크립트의 함수나 셸 내장 명령이 대신 불리지 않게 한다.
+    (exec -- "$@")
+    code=$?
+    seconds=$SECONDS
+    # 인자에는 비밀번호나 토큰이 있을 수 있어 실행 파일 이름만 보낸다.
+    if [ $code -eq 0 ]; then notify "${1##*/}" success "" $seconds; else notify "${1##*/}" failure "exit $code" $seconds; fi
+    exit $code
+fi
+[ $# -le 3 ] || usage
+[ -n "$1" ] || usage
+case "${2-info}" in success | failure | info) ;; *) usage ;; esac
+notify "$1" "${2-info}" "${3-}"
