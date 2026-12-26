@@ -128,8 +128,9 @@ nonisolated enum ImageTools {
     }
 
     /// 뒷부분이 잘린 파일인지. ImageIO는 잘린 이미지도 빈 곳을 채워 온전한 것처럼 돌려주고, 상태도 완료라고 한다.
-    /// ponytail: 압축하지 않은 TIFF와 BMP는 알아내지 못한다. 필요해지면 TIFF의 strip 위치와 BMP의 파일 크기를 확인한다.
     private static func isTruncated(_ url: URL, _ source: CGImageSource, _ page: Page) throws -> Bool {
+        if source.has(.tiff) { return try isTruncatedTIFF(ByteReader(url), pages: CGImageSourceGetCount(source)) }
+        if source.has(.bmp) { return try isTruncatedBMP(ByteReader(url)) }
         if source.has(.jpeg) {
             // JPEG는 축소하지 않고 끝까지 읽은 뒤에만 상태가 바뀐다. 너무 큰 이미지는 메모리를 아끼려고 줄여 읽는다.
             return autoreleasepool {
@@ -165,6 +166,84 @@ nonisolated enum ImageTools {
             offset += length
         }
         return page.isPNG
+    }
+
+    /// 쪽마다 이미지 조각(strip이나 tile)의 위치와 길이를 파일 크기와 견준다.
+    /// ponytail: 4GB가 넘는 이미지에 쓰는 BigTIFF와 조각이 백만 개를 넘는 쪽은 확인하지 않는다. 필요해지면 8바이트 위치를 읽는다.
+    static func isTruncatedTIFF(_ file: ByteReader, pages: Int) throws -> Bool {
+        guard let header = try file.bytes(at: 0, count: 8) else { return true }
+        let big = header[0] == 0x4D
+        guard header.number(2, 2, bigEndian: big) == 42 else { return false }
+        var directory = header.number(4, 4, bigEndian: big)
+        for _ in 0..<pages where directory != 0 {
+            guard let head = try file.bytes(at: directory, count: 2) else { return true }
+            let count = Int(head.number(0, 2, bigEndian: big))
+            guard let entries = try file.bytes(at: directory + 2, count: count * 12 + 4) else { return true }
+            directory = entries.number(count * 12, 4, bigEndian: big)
+
+            /// 태그의 값. 태그가 없거나 정수가 아니거나 너무 많으면 비어 있고, 파일에 다 들어 있지 않으면 `nil`이다.
+            func values(_ tag: UInt64) throws -> [UInt64]? {
+                guard let entry = (0..<count).first(where: { entries.number($0 * 12, 2, bigEndian: big) == tag }).map({ $0 * 12 }),
+                      let width = [3: 2, 4: 4][entries.number(entry + 2, 2, bigEndian: big)],
+                      case let length = Int(entries.number(entry + 4, 4, bigEndian: big)), length <= 1_000_000 else { return [] }
+                // 4바이트에 들어가는 값은 위치 대신 그 자리에 적혀 있다.
+                let bytes = width * length <= 4 ? Array(entries[entry + 8..<entry + 12])
+                    : try file.bytes(at: entries.number(entry + 8, 4, bigEndian: big), count: width * length)
+                return bytes.map { bytes in (0..<length).map { bytes.number($0 * width, width, bigEndian: big) } }
+            }
+            guard let width = try values(256), let height = try values(257), let bits = try values(258), let compression = try values(259),
+                  let samples = try values(277), let planar = try values(284), let rows = try values(278),
+                  let tileWidth = try values(322), let tileHeight = try values(323),
+                  let offsets = try values(tileWidth.isEmpty ? 273 : 324), let lengths = try values(tileWidth.isEmpty ? 279 : 325)
+            else { return true }
+
+            let perPixel = planar.first == 2 ? bits.first ?? 1
+                : bits.count > 1 ? bits.reduce(0, +) : (bits.first ?? 1).timesOrMax(samples.first ?? 1)
+            let rowBytes = (tileWidth.first ?? width.first ?? 0).timesOrMax(perPixel).dividedRoundingUp(by: 8)
+            let total = height.first ?? 0, perPiece = tileHeight.first ?? min(rows.first ?? total, total)
+            for (index, offset) in offsets.enumerated() where offset != 0 {
+                var needed = index < lengths.count ? lengths[index] : 0
+                if compression.first ?? 1 == 1 {
+                    // 길이를 0이나 너무 큰 값으로 적은 온전한 파일도 있으므로, 실제로 필요한 만큼만 본다.
+                    var rows = perPiece
+                    if tileHeight.isEmpty, perPiece > 0 {
+                        let start = (UInt64(index) % total.dividedRoundingUp(by: perPiece)) * perPiece
+                        rows = min(perPiece, total - start)
+                    }
+                    let expected = rowBytes.timesOrMax(rows)
+                    needed = needed == 0 ? expected : min(needed, expected)
+                }
+                guard file.contains(offset, count: needed) else { return true }
+            }
+        }
+        return false
+    }
+
+    /// 헤더에 적힌 파일 크기는 틀린 채로도 잘 열리는 파일이 많아 보지 않고, 픽셀이 다 있는지만 본다.
+    /// ponytail: 행의 길이가 정해져 있지 않은 RLE 압축은 확인하지 않는다.
+    static func isTruncatedBMP(_ file: ByteReader) throws -> Bool {
+        guard let start = try file.bytes(at: 0, count: 18) else { return true }
+        let headerSize = start.number(14, 4)
+        // OS/2의 옛 헤더는 12바이트이고 가로와 세로가 2바이트씩이다.
+        guard headerSize == 12 || headerSize >= 40 else { return false }
+        guard let header = try file.bytes(at: 14, count: headerSize == 12 ? 12 : 40) else { return true }
+        let width, height, bits: UInt64
+        if headerSize == 12 {
+            (width, height, bits) = (header.number(4, 2), header.number(6, 2), header.number(10, 2))
+        } else {
+            let compression = header.number(16, 4)
+            // OS/2의 64바이트 헤더에서는 3이 다른 압축을 뜻한다.
+            guard compression == 0 || [3, 6].contains(compression) && headerSize != 64 else { return false }
+            // 세로가 음수이면 위에서 아래로 저장한 것이다.
+            (width, height, bits) = (
+                header.number(4, 4), UInt64(Int32(truncatingIfNeeded: header.number(8, 4)).magnitude), header.number(14, 2))
+        }
+        guard width > 0, height > 0 else { return true }
+        // 행은 4바이트의 배수로 채우지만, 마지막 행의 채움은 빠져 있어도 픽셀은 온전하다.
+        let last = (width * bits).dividedRoundingUp(by: 8)
+        let needed = (last.dividedRoundingUp(by: 4) * 4).timesOrMax(height - 1)
+        let (sum, overflow) = needed.addingReportingOverflow(last)
+        return overflow || !file.contains(max(start.number(10, 4), 14 + headerSize), count: sum)
     }
 
     private static func write(
@@ -209,6 +288,16 @@ nonisolated enum ImageTools {
         guard let result = context.makeImage() else { throw ToolError(L10n.tr("이미지가 너무 큽니다")) }
         return result
     }
+}
+
+/// 손상된 헤더의 큰 값을 곱해도 앱이 멈추지 않게 한다.
+private extension UInt64 {
+    nonisolated func timesOrMax(_ other: UInt64) -> UInt64 {
+        let (result, overflow) = multipliedReportingOverflow(by: other)
+        return overflow ? .max : result
+    }
+
+    nonisolated func dividedRoundingUp(by other: UInt64) -> UInt64 { self / other + (self % other == 0 ? 0 : 1) }
 }
 
 private extension CGImageSource {
