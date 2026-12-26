@@ -1,207 +1,207 @@
 # MyNotch
 
-MacBook 노치를 펼쳐 음악, 파일, 클립보드, 타이머, 메모, 일정, 할 일, 시스템 상태, 작업 공간, 개발·연구 도구, 사용 기록, 생활, 자동화를 한곳에서 쓰는 개인용 macOS 유틸리티
+A personal native macOS utility that expands the MacBook notch into a unified hub for music, files, clipboard history, timers, notes, calendar events, tasks, system stats, workspaces, developer and research tools, usage tracking, daily habits, and safe automation.
 
-저장소 이름은 `notchy`, 앱 이름은 `MyNotch`(가칭)
+Repository: `notchy` · App name: `MyNotch` (working title)
 
-소개 페이지: https://sungmyeonggi.github.io/notchy/
+Showcase page: https://sungmyeonggi.github.io/notchy/
 
-## 현재 되는 것
+## What's Included
 
-모듈 16개를 노치 왼쪽 탭에서 전환하고(앞의 10개는 탭 막대, 나머지는 `…` 메뉴), 설정에서 끄거나 순서를 바꿀 수 있음
+Switch between 16 modules from the tab bar on the left side of the notch (the first 10 appear directly in the bar and the rest in the `…` menu). Each module can be toggled off or reordered in Settings.
 
-| 모듈 | 기능 |
+| Module | Features |
 |---|---|
-| 홈 | 음악, 타이머, 일정, 할 일, 시스템, 사용 기록, 생활 요약을 한 화면에 표시, 제목을 누르면 해당 탭으로 이동 |
-| 음악 | Spotify 곡 정보와 진행 시간 표시, 이전·재생·다음, 앨범 커버(선택) |
-| 파일 보관함 | 드롭한 파일 보관, 다시 끌어내기, PDF 병합·분할·추출·회전, 이미지 변환·축소·글자 인식 |
-| 클립보드 | 복사 기록 검색과 고정, 스니펫, 보존 기간과 제외 앱 |
-| 타이머 | 일반 타이머, 뽀모도로, 종료 알림, 집중 시간 사용 기록 연동 |
-| 메모 | 자동 저장, 검색, 고정, 내보내기 |
-| 일정 | 오늘 일정, 진행 중인 일정, 회의 링크 열기, 시스템 알림 |
-| 할 일 | 체크리스트, D-day, 미리 알림 보기(선택), 완료 내역 사용 기록 연동 |
-| 시스템 | 배터리, CPU, 메모리, 네트워크, 잠자기 방지 |
-| 사운드 | 볼륨, 음소거, 출력 장치 선택 |
-| 작업 공간 | 앱·폴더·파일·웹 주소 프로필 실행, 검색형 실행기(한글 초성·부분 일치), 창 위치 저장·복원(선택) |
-| 개발 | 읽기 전용 Git 상태, 로컬 포트 조회·종료 확인, 터미널/SSH 바로가기, 로컬 Docker 상태 |
-| 연구 | 연구 프로젝트(시간대·AoE 마감일, 링크, 메모), 논문(PDF 북마크, BibTeX/Zotero CSL JSON 가져오기), 로컬 LaTeX 빌드·로그 파싱 |
-| 사용 기록 | 활성 앱 사용 시간·유휴 감지, 집중 시간·완료 할 일 집계, 일간/주간 리포트, CSV 내보내기 |
-| 생활 | 습관 체크·주간 달성률, 수동 지출·월 예산·구독 결제일 알림, EMOM/AMRAP/인터벌 운동 타이머 |
-| 자동화 | 일정·앱 전환·폴더 변경·기기 이벤트 규칙 엔진, 등록 스크립트, 킬 스위치·쿨다운·Dry-run·확인 대기·자동 중지·실행 기록 |
+| Home | Unified summary of music, timer, calendar, tasks, system stats, usage, and life metrics; click any header to jump to its tab |
+| Media | Spotify track metadata and progress bar, previous/play/pause/next controls, optional album artwork |
+| Files | Drag-and-drop file shelf with drag-out support, PDF merge/split/extract/rotate, image conversion, resizing, and OCR |
+| Clipboard | Searchable clipboard history with pinning, snippets, retention period, and excluded apps |
+| Timer | Countdown timer, Pomodoro mode, completion notifications, and automatic focus-time logging to Usage |
+| Notes | Auto-saving notes with search, pinning, and export |
+| Calendar | Today's events, in-progress event highlight, meeting link launcher, and system notifications |
+| Tasks | Checklist, D-day countdowns, optional Apple Reminders view, and completion logging to Usage |
+| System | Battery, CPU, memory, network throughput, and Keep Awake toggle |
+| Sound | Volume, mute, and audio output device picker |
+| Workspace | Launch app/folder/file/URL profiles, searchable launcher (supports Hangul initial-consonant `chosung` and substring matching), optional window layout save/restore |
+| Developer | Read-only Git status, local port list with termination confirmation, terminal/SSH shortcuts, and local Docker status |
+| Research | Research projects (time-zone and AoE deadlines, links, notes), papers (PDF bookmarks, BibTeX/Zotero CSL JSON import), local LaTeX builds and log parsing |
+| Usage | Active app usage time with idle detection, focus time and completed task rollups, daily/weekly reports, CSV export |
+| Life | Habit check-ins and weekly completion rate, manual spending/monthly budget/subscription due reminders, EMOM/AMRAP/interval workout timer |
+| Automation | Rule engine for schedule, app-switch, folder-change, and device events; registered scripts, kill switch, cooldown, dry-run, confirmation gate, auto-pause, and redacted run logs |
 
-## 실행 방법
+## Getting Started
 
-아래 두 명령으로 빌드하고 실행
+Build and launch the Debug app with:
 
 ```bash
 xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build build
 open build/Build/Products/Debug/MyNotch.app
 ```
 
-필요 환경: macOS 27 이상, Xcode 27, 노치가 있는 MacBook
+Requirements: macOS 27 or later, Xcode 27, MacBook with a notch.
 
-### 설치
+### Install
 
-계속 쓰려면 스크립트로 Release 빌드를 `/Applications`에 설치
+For daily use, install a Release build into `/Applications` using the install script:
 
 ```bash
 Scripts/install.sh
 open /Applications/MyNotch.app
 ```
 
-- 업데이트할 때는 메뉴바에서 앱을 먼저 종료한 뒤 다시 실행
-- 기존 앱을 지우지 않고 덮어쓰면 옛 파일이 남아 서명이 깨질 수 있어 스크립트가 기존 앱을 교체하고 서명을 검증함
+- When updating, quit the app from the menu bar before running the script again.
+- Overwriting an existing app bundle in place can leave stale files and break code signing, so the script replaces the bundle cleanly and verifies its signature.
 
-## 사용법
+## Usage
 
-노치에 포인터를 올리면 펼쳐지고, 빈 영역을 클릭하면 고정됨
+Hover over the notch to expand it, or click an empty area to pin it open.
 
-| 조작 | 동작 |
+| Action | Behavior |
 |---|---|
-| 노치에 포인터 올리기 | 펼침, 포인터가 나가면 닫힘 |
-| 빈 영역이나 핀 버튼 클릭 | 펼친 상태로 고정하고 키보드 포커스를 받음 |
-| 파일을 노치로 끌기 | 파일 보관함에 추가, 원본은 제자리에 유지 |
-| ⌘1 ~ ⌘9, ⌘0 | 고정한 상태에서 앞의 10개 탭 전환 |
-| 탭 우클릭 | "항상 이 탭으로 열기" 고정 또는 해제 |
-| 전역 단축키 | 설정 > 단축키에서 노치 펼치기·닫기, 실행기 열기 등록 |
-| Esc 또는 바깥 클릭 | 고정한 패널을 닫음 |
-| 메뉴바 아이콘 | 노치 펼치기·숨기기, 앱별 탭 전환 일시 중지, 로그인 시 실행, 설정, 종료 |
+| Hover over the notch | Expands the panel; closes when the pointer leaves |
+| Click empty space or pin button | Pins the panel open and accepts keyboard focus |
+| Drag files onto the notch | Adds references to the Files shelf while leaving originals untouched |
+| ⌘1–⌘9, ⌘0 | Switch among the first 10 tabs while pinned |
+| Right-click a tab | Pin or unpin that tab as the default opening tab |
+| Global hotkeys | Register expand/collapse and launcher shortcuts under Settings > Shortcuts |
+| Esc or click outside | Closes a pinned panel |
+| Menu bar icon | Expand/hide notch, pause per-app tab switching, Launch at Login, Settings, Quit |
 
-### 앱별 탭, 단축키, 백업
+### Per-App Tabs, Hotkeys, and Backup
 
-- **앱별 탭**: 설정 > 앱별 탭에서 맨 앞 앱 Bundle ID별 기본 탭을 지정하거나 탭 하나를 고정할 수 있음. 앱 전환은 계속 감시하지 않고 노치를 펼치는 순간에만 확인함
-- **단축키**: `Carbon` 전역 단축키 API로 지정한 조합만 등록하므로 다른 키 입력을 읽지 않으며 손쉬운 사용 권한이 필요 없음
-- **백업·복원**: 설정 > 데이터에서 데이터 폴더와 앱 설정을 한 폴더(`0700`)로 내보내고 되돌릴 수 있음. 복원은 다음 실행 때 모듈보다 먼저 적용되며 기존 데이터는 `"복원 전"` 이름으로 남김
+- **Per-App Tabs**: Under Settings > App Tabs, map the frontmost app's Bundle ID to a default tab or lock a single tab. The frontmost app is checked only when expanding the notch rather than continuously monitored.
+- **Hotkeys**: Uses the `Carbon` global hotkey API so only the specific key combinations you register are delivered—no keystroke monitoring and no Accessibility permission required.
+- **Backup & Restore**: Under Settings > Data, export the data folder and app preferences to a single `0700` folder and restore from it. Restores run before modules initialize on the next launch and keep existing data in a sibling pre-restore folder (`"복원 전"`).
 
-### 권한
+### Permissions
 
-권한은 해당 기능을 처음 쓸 때만 묻고, 거부해도 나머지 기능은 그대로 동작, 홈 탭은 권한을 묻지 않음
+Permissions are requested only the first time you use a feature that needs them. Denying a permission disables only that feature; the Home tab asks for no permissions.
 
-| 권한 | 쓰는 곳 | 묻는 때 |
+| Permission | Used By | When Requested |
 |---|---|---|
-| 자동화(Spotify) | 음악 | Spotify를 켜고 음악 탭을 펼칠 때 |
-| 캘린더 | 일정 | 일정 탭을 처음 펼칠 때 |
-| 미리 알림 | 할 일 | 미리 알림 보기를 켤 때 |
-| 알림 | 타이머, 일정 | 타이머를 처음 시작할 때, 캘린더를 허용한 뒤 일정 탭을 열 때 |
-| 다른 앱에서 붙여넣기 | 클립보드 | "기록 시작"을 누를 때 |
-| 손쉬운 사용 | 작업 공간 창 배치(선택) | 프로필에서 창 위치 기능을 켜고 권한을 요청할 때 |
+| Automation (Spotify) | Media | Opening the Media tab while Spotify is running |
+| Calendar | Calendar | Opening the Calendar tab for the first time |
+| Reminders | Tasks | Turning on Reminders integration |
+| Notifications | Timer, Calendar | Starting a timer for the first time, or opening Calendar after granting Calendar access |
+| Paste from Other Apps | Clipboard | Clicking Start Recording |
+| Accessibility | Workspace window layouts (optional) | Enabling window layouts on a profile and requesting access |
 
-### 데이터
+### Data & Privacy
 
-모든 데이터는 `~/Library/Application Support/MyNotch`에만 저장
+All data is stored locally under `~/Library/Application Support/MyNotch`.
 
-- 다른 사용자가 읽지 못하는 권한(`0700` 폴더, `0600` 파일)으로 저장하지만 암호화하지는 않음
-- 열 수 없는 파일은 `JSONStore`가 다시 읽을 수 있을 때까지 덮어쓰지 않고, 손상된 파일은 `.corrupt-<시각>.json`으로 보관함
-- 클립보드는 비밀번호 관리자처럼 비밀로 표시된 내용과 제외 앱의 내용을 기록하지 않음
-- 파일 보관함·연구 PDF·`.tex` 파일은 위치 북마크만 기억하며 원본을 복사, 이동, 삭제하지 않음
-- 사용 기록은 맨 앞 앱의 Bundle ID와 하루 합계·유휴 시간만 기록하며 창 제목, 화면 내용, 키 입력은 읽지 않음
-- 네트워크는 앨범 커버 표시를 켰을 때만 사용, 기본값은 꺼짐
+- Files are stored with owner-only permissions (`0700` directories, `0600` files), without encryption at rest.
+- If a file cannot be opened, `JSONStore` refuses to overwrite it until it can be read again; corrupted files are preserved as `.corrupt-<timestamp>.json`.
+- Clipboard excludes apps you blocklist and content marked concealed by password managers.
+- Files shelf entries, research PDFs, and `.tex` files are stored as security bookmarks—originals are never copied, moved, or deleted.
+- Usage records only the frontmost app's Bundle ID, daily totals, and idle time; window titles, screen contents, and keystrokes are never read.
+- Network access is used only when optional album artwork fetching is enabled (off by default).
 
-### 스크립트와 자동화 안전장치
+### Scripts and Automation Safeguards
 
-- 외부 프로그램 실행은 모두 `ProcessRunner`(절대 경로 허용 목록, 셸 미사용, 깨끗한 환경 변수, 시간 제한, 취소 시 프로세스 그룹 종료)를 거침
-- 등록 스크립트는 본인/시스템 소유이며 그룹·기타 쓰기 권한이 없는 실행 파일(`chmod u+x`, `chmod go-w`)만 실행함
-- 자동화는 전체 킬 스위치, 중복 실행 방지, 단조 시계 쿨다운, 부작용 없는 Dry-run, 확인 대기, 연속 3회 실패 시 자동 중지, `Redactor` 비밀 가림 로그(최대 100건)를 제공함
-- 자세한 정책은 [ADR-006](Docs/ADR/ADR-006-automation-safety.md) 참고
+- All external executables run through `ProcessRunner` (absolute-path allowlist, no shell, sanitized environment, timeouts, and process-group termination on cancel).
+- Registered scripts must be executable files owned by the current user or system and not writable by group or others (`chmod u+x`, `chmod go-w`).
+- Automation includes a global kill switch, duplicate-run prevention, monotonic-clock cooldowns, side-effect-free dry-run testing, confirmation gates, auto-pause after 3 consecutive failures, and secret-redacted logs via `Redactor` (up to 100 entries).
+- See [ADR-006](Docs/ADR/ADR-006-automation-safety.md) (Korean) for full policy details.
 
-### Spotify 연결
+### Spotify Setup
 
-Spotify를 켠 상태에서 음악 탭을 처음 열 때 macOS가 묻는 제어 권한을 허용하면 연결 완료
+Open the Media tab while Spotify is running and approve the macOS Automation prompt to connect.
 
-- 권한을 거부했다면 시스템 설정 > 개인정보 보호 및 보안 > 자동화에서 MyNotch의 Spotify 켜기
-- Spotify는 직접 실행해야 하며, 꺼져 있어도 앱이 대신 실행하지 않음
-- API 키와 로그인 불필요
+- If you denied access earlier, re-enable MyNotch under System Settings > Privacy & Security > Automation > Spotify.
+- Spotify must be launched manually; MyNotch will not launch it for you.
+- No API key or Spotify login is required.
 
-### 로그인 시 실행
+### Launch at Login
 
-`/Applications`에 설치한 앱의 메뉴바 아이콘에서 "로그인 시 실행"을 켜면 설정 완료, 기본값은 꺼짐
+Install the app into `/Applications`, then toggle **Launch at Login** from the menu bar icon (off by default).
 
-- 켠 뒤 앱을 옮기거나 지우면 안 되므로 `build` 폴더의 앱에서는 켜지 않기
-- 시스템 설정 > 일반 > 로그인 항목에서도 끌 수 있음
-- 시스템 승인이 필요하면 메뉴에 안내 표시
+- Do not enable it from a `build` folder copy, because moving or deleting the app afterward breaks registration.
+- You can also manage it under System Settings > General > Login Items.
+- If macOS requires background approval, the menu displays a status hint.
 
-## 알려진 제한
+## Known Limitations
 
-- Spotify 외 다른 음악 플레이어는 지원하지 않음
-- 노치가 없는 화면에는 표시하지 않음
-- 움직이는 GIF는 첫 장면만 변환
-- 압축하지 않은 TIFF와 BMP는 뒷부분이 잘린 파일인지 알아내지 못함
-- 볼륨과 밝기 키를 눌렀을 때 나오는 시스템 표시는 대체하지 않음
-- 화면 공유 제외는 요청일 뿐이라 일부 녹화 앱에는 노치가 보일 수 있음
-- hover로만 펼친 상태에서는 Esc가 동작하지 않음([ADR-001](Docs/ADR/ADR-001-notch-panel.md))
-- 연구 `.bib`/`.json` 가져오기는 50MB 이하 파일만 지원하고, LaTeX 로그는 최근 20MB까지 해석하며, 빌드는 로컬에 설치된 `latexmk`/`tectonic`이 있을 때만 가능(없어도 기존 `.log` 열람 가능)
-- Docker는 `unix://` 로컬 소켓 컨텍스트만 조회하며 원격 컨텍스트에는 접속하지 않음
-- 자동화는 앱이 꺼져 있는 동안 지난 일정 트리거를 소급 실행하지 않으며, 폴더 감시는 직속 항목 변화만 확인함
-- `Redactor`의 비밀 가림은 정규식 보조 수단이라 모든 형식을 완벽하게 가리지 못함
+- Only Spotify is supported as a music player.
+- Screens without a physical notch are not supported yet.
+- Animated GIF conversion processes only the first frame.
+- Uncompressed TIFF and BMP files cannot be reliably checked for trailing truncation.
+- System volume and brightness HUD overlays are not replaced.
+- Screen-sharing exclusion is a system hint, so some recording tools may still capture the notch.
+- Pressing `Esc` does not dismiss a panel opened purely via hover ([ADR-001](Docs/ADR/ADR-001-notch-panel.md), Korean).
+- Research `.bib`/`.json` imports are capped at 50 MB and LaTeX log parsing reads the latest 20 MB; building requires a local `latexmk` or `tectonic` install (existing `.log` files can still be inspected without them).
+- Docker integration reads only local `unix://` socket contexts and never connects to remote hosts.
+- Automation does not retroactively fire missed schedule triggers while the app was closed, and folder watching tracks only direct children.
+- `Redactor` relies on regex patterns and cannot guarantee redaction of every secret format.
 
-## 테스트 및 성능 측정
+## Testing & Performance
 
-노치가 있는 Mac의 로그인 세션에서 아래 명령 실행
+Run the test suite from a logged-in desktop session on a Mac with a notch:
 
 ```bash
 xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build test
 ```
 
-- 패널 테스트는 다른 환경에서 통과하지 않음
-- 실행 중 잠깐 키보드 포커스를 가져감
+- Panel tests require a physical notch session and will not pass in other environments.
+- Tests briefly acquire keyboard focus while running.
 
-디자인을 확인할 때는 폴더를 지정해 모듈 화면을 PNG로 저장
+To render module UI snapshots to PNGs for visual inspection:
 
 ```bash
 TEST_RUNNER_MYNOTCH_GALLERY=/tmp/mynotch-gallery xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build test
 ```
 
-설치한 앱의 CPU·메모리·절전 복귀·비정상 종료를 측정할 때는 아래 명령 실행(기본 10분, 8시간은 `480 60`)
+To measure CPU, memory, wake counts, and unexpected exits on the installed app (defaults to 10 minutes; pass `480 60` for an 8-hour soak):
 
 ```bash
 Scripts/soak.sh 10 30
 ```
 
-## 서명
+## Code Signing
 
-기본값은 ad-hoc이며 별도 설정 없이 빌드 가능
+Builds default to ad-hoc signing and compile out of the box with no extra setup.
 
-ad-hoc 서명은 다시 빌드하면 Spotify 권한을 다시 물을 수 있음
-
-빌드마다 같은 인증서로 서명하려면 `Config/Local.xcconfig`를 만들어 아래 내용 입력
+Because ad-hoc signing changes the code hash on every rebuild, macOS may re-prompt for Spotify and other permissions. To sign consistently with your local Apple Development certificate, create `Config/Local.xcconfig`:
 
 ```text
 CODE_SIGN_IDENTITY = Apple Development
-DEVELOPMENT_TEAM = <팀 ID>
+DEVELOPMENT_TEAM = <TEAM_ID>
 ```
 
-이 파일은 Git에서 제외됨
+This file is ignored by Git.
 
-- 유료 Apple Developer Program 가입 없이 서명
-- 인증서로 서명하면 다시 빌드해도 macOS가 같은 앱으로 볼 조건이 유지됨, 권한 창이 다시 뜨지 않는지는 확인 전
-- 인증서가 만료되어 새로 발급받으면 권한을 다시 물을 수 있음(미확인)
+- Requires no paid Apple Developer Program membership.
+- Signing with the same certificate keeps the app's designated requirement stable across rebuilds (persistence of every prompt still requires manual confirmation on OS relogin).
+- If the certificate expires and is reissued, macOS may prompt again (unverified).
 
-## 브랜치 전략
+## Branch Strategy
 
-작업은 `develop`에 PR로 모으고, 직접 써 보고 확인한 버전만 `main`에 병합
+Changes flow into `develop` via pull request, and only versions verified in daily use are merged into `main`.
 
-| 브랜치 | 용도 |
+| Branch | Purpose |
 |---|---|
-| `main` | 실사용까지 확인한 버전, `develop`에서 PR로만 병합 |
-| `develop` | 다음 버전을 모으는 곳, 항상 빌드되고 테스트를 통과해야 함, 직접 커밋하지 않음 |
-| `feature/<module>-<task>` | 체크박스 하나 또는 작은 연관 작업 묶음, 예: `feature/core-notch-spike` |
-| `fix/<module>-<task>` | 버그 수정 |
+| `main` | Releases verified in real usage; updated only via PR from `develop` |
+| `develop` | Integration branch for the next release; must always build and pass tests; no direct commits |
+| `feature/<module>-<task>` | One checklist item or small cohesive task, e.g., `feature/core-notch-spike` |
+| `fix/<module>-<task>` | Bug fixes |
 
-1. `develop`에서 브랜치 생성
-2. 빌드와 테스트를 통과시키고 PR을 열어 `develop`에 병합한 뒤 브랜치 삭제
-3. 실제로 써 보고 확인한 항목만 개발 계획에 체크
-4. 마일스톤을 확인하면 `develop`을 PR로 `main`에 병합하고 태그 추가, 예: `v0.1.0`, `v0.3.0-mvp`
+1. Branch from `develop`.
+2. Verify build and tests, open a PR into `develop`, merge, and delete the branch.
+3. Check off items in the development plan only after verifying them in real use.
+4. Once a milestone is verified, open a PR from `develop` into `main`, merge, and tag (e.g., `v0.1.0`, `v0.3.0-mvp`, `v1.0.0`).
 
-커밋 메시지 형식: `feat(core): ...`, `fix(clip): ...`, `docs: ...`
+Commit message format: `feat(core): ...`, `fix(clip): ...`, `docs: ...`
 
-## 문서
+## Documentation
 
-- [PRD](Docs/PRD.md): 요구 사항
-- [개발 계획](Docs/DEVELOPMENT_PLAN.md): 마일스톤과 작업 체크리스트
-- [7일 실사용 기록](Docs/USAGE_LOG.md): S3-06 실사용 및 장기 실행 기록 템플릿
-- [ADR-001](Docs/ADR/ADR-001-notch-panel.md): 노치 패널을 직접 구현한 이유와 제약
-- [ADR-002](Docs/ADR/ADR-002-spotify.md): Spotify 연동 방식과 제약
-- [ADR-003](Docs/ADR/ADR-003-signing-login.md): 로컬 서명과 로그인 시 실행 방식
-- [ADR-004](Docs/ADR/ADR-004-modules-storage.md): 모듈 구조, 저장 방식, 클립보드 개인정보 보호
-- [ADR-005](Docs/ADR/ADR-005-design.md): 펼친 노치의 화면 구성과 참고한 범위
-- [ADR-006](Docs/ADR/ADR-006-automation-safety.md): 자동화 안전장치와 외부 스크립트 실행 정책
+Internal project documents and ADRs are currently written in Korean:
+
+- [PRD](Docs/PRD.md) (Korean): Product requirements
+- [Development Plan](Docs/DEVELOPMENT_PLAN.md) (Korean): Milestones and task checklist
+- [7-Day Usage Log](Docs/USAGE_LOG.md) (Korean): S3-06 daily use and long-run soak log template
+- [ADR-001](Docs/ADR/ADR-001-notch-panel.md) (Korean): Custom notch panel design and constraints
+- [ADR-002](Docs/ADR/ADR-002-spotify.md) (Korean): Spotify integration approach and constraints
+- [ADR-003](Docs/ADR/ADR-003-signing-login.md) (Korean): Local code signing and Launch at Login
+- [ADR-004](Docs/ADR/ADR-004-modules-storage.md) (Korean): Module architecture, local storage, and clipboard privacy
+- [ADR-005](Docs/ADR/ADR-005-design.md) (Korean): Expanded notch layout and visual references
+- [ADR-006](Docs/ADR/ADR-006-automation-safety.md) (Korean): Automation safeguards and external script execution policy

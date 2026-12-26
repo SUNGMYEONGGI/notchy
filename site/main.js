@@ -3,22 +3,22 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
 
 const MODULES = [
-  { id: "home", title: "홈", hue: "#9aa0b2", img: "home", desc: "음악, 타이머, 일정, 할 일, 시스템, 사용 기록, 생활 요약을 한 화면에 모아 각 탭으로 바로 이동합니다." },
-  { id: "media", title: "음악", hue: "#54e085", img: "media", desc: "Spotify 곡 정보와 진행 시간을 보고 이전·재생·다음과 선택형 앨범 커버를 제어합니다." },
-  { id: "files", title: "파일 보관함", hue: "#66b3ff", img: "files", desc: "원본을 건드리지 않고 북마크로 보관하며 PDF 병합·분할·회전과 이미지 변환·OCR을 실행합니다." },
-  { id: "clipboard", title: "클립보드", hue: "#fab35c", img: "clipboard", desc: "비밀 내용과 제외 앱을 거른 텍스트 기록 검색, 스니펫, 보존 기간 설정을 제공합니다." },
-  { id: "timer", title: "타이머", hue: "#ff805c", img: "timer", desc: "일반 타이머와 뽀모도로를 단조 시계 기준으로 보정하고 집중 시간을 사용 기록에 자동 연동합니다." },
-  { id: "calendar", title: "일정", hue: "#ff7078", img: "calendar", desc: "EventKit 읽기 권한으로 오늘 일정과 회의 링크를 보여 주고 숨김 상태에서도 시스템 알림을 보냅니다." },
-  { id: "tasks", title: "할 일", hue: "#5cd6d1", img: "tasks", desc: "로컬 체크리스트, D-day 데드라인, 선택적 미리 알림 연동을 한글 조합 손실 없이 다룹니다." },
-  { id: "system", title: "시스템", hue: "#9edb66", img: "system", desc: "배터리, CPU, 메모리, 네트워크 속도와 잠자기 방지(Keep Awake)를 한곳에서 관리합니다." },
-  { id: "workspace", title: "작업 공간", hue: "#8f9eff", img: "workspace", desc: "앱·폴더·파일·URL 프로필을 한 번에 열고, 선택형 손쉬운 사용 권한으로 창 위치를 복원합니다." },
-  { id: "launcher", title: "초성 실행기", hue: "#8f9eff", img: "launcher", desc: "앱·프로필·바로가기·스크립트를 한글 초성(ㅅㅍ → 스포티파이)과 부분 일치로 즉시 실행합니다." },
-  { id: "developer", title: "개발", hue: "#5cccf5", img: "developer", desc: "읽기 전용 Git 상태, 로컬 포트 조회·종료 확인, 터미널/SSH 바로가기, 로컬 Docker 소켓을 보여 줍니다." },
-  { id: "research", title: "연구", hue: "#ed94e6", img: "research", desc: "시간대·AoE 학회 마감일, 폴더·Zotero 링크, BibTeX/CSL JSON 논문 목록을 관리합니다." },
-  { id: "latex", title: "LaTeX", hue: "#ed94e6", img: "latex", desc: "안전 플래그(-norc, -no-shell-escape)로 캐시 빌드하고 오류·경고·조판 로그를 해석합니다." },
-  { id: "usage", title: "사용 기록", hue: "#f59e6b", img: "usage", desc: "키 입력 수집 없이 활성 앱 Bundle ID와 유휴 시간, 집중·완료 할 일을 집계해 CSV로 내보냅니다." },
-  { id: "life", title: "생활", hue: "#ff8fb3", img: "life", desc: "습관 주간 달성률, 수동 지출·예산·구독 결제일 알림, EMOM/AMRAP/인터벌 운동 타이머를 담았습니다." },
-  { id: "automation", title: "자동화", hue: "#e6cc75", img: "automation", desc: "일정·앱·폴더·기기 이벤트 규칙을 킬 스위치·쿨다운·Dry-run·확인 대기·자동 중지로 안전 실행합니다." },
+  { id: "home", title: "Home", hue: "#9aa0b2", img: "home", desc: "Music, timer, calendar, tasks, system stats, usage, and life summaries in one glanceable dashboard—click any card to jump to its tab." },
+  { id: "media", title: "Media", hue: "#54e085", img: "media", desc: "View Spotify track metadata and progress, control playback, and toggle optional album artwork." },
+  { id: "files", title: "Files", hue: "#66b3ff", img: "files", desc: "Stage files with bookmarks while leaving originals untouched, then run PDF merge/split/rotate and image conversion or OCR." },
+  { id: "clipboard", title: "Clipboard", hue: "#fab35c", img: "clipboard", desc: "Searchable text history that skips concealed password-manager items and excluded apps, plus snippets and retention settings." },
+  { id: "timer", title: "Timer", hue: "#ff805c", img: "timer", desc: "Countdown and Pomodoro timers backed by monotonic-clock drift correction, automatically logged to Usage." },
+  { id: "calendar", title: "Calendar", hue: "#ff7078", img: "calendar", desc: "Today's EventKit schedule and meeting-link launcher with system alerts delivered even while the notch is hidden." },
+  { id: "tasks", title: "Tasks", hue: "#5cd6d1", img: "tasks", desc: "Local checklists, D-day countdowns, and optional Apple Reminders sync with full IME composition support." },
+  { id: "system", title: "System", hue: "#9edb66", img: "system", desc: "Battery, CPU, memory, network throughput, and Keep Awake controls in one compact panel." },
+  { id: "workspace", title: "Workspace", hue: "#8f9eff", img: "workspace", desc: "Launch app, folder, file, and URL bundles together, with optional Accessibility-based window layout restoration." },
+  { id: "launcher", title: "Launcher", hue: "#8f9eff", img: "launcher", desc: "Instant search for apps, profiles, shortcuts, and scripts using substring or Hangul initial-consonant (chosung) matching." },
+  { id: "developer", title: "Developer", hue: "#5cccf5", img: "developer", desc: "Read-only Git status, local port inspection with kill confirmation, terminal/SSH shortcuts, and local Docker socket status." },
+  { id: "research", title: "Research", hue: "#ed94e6", img: "research", desc: "Manage time-zone and AoE conference deadlines, folder/Zotero links, and BibTeX or CSL JSON paper lists." },
+  { id: "latex", title: "LaTeX", hue: "#ed94e6", img: "latex", desc: "Build into a cache with safe flags (-norc, -no-shell-escape) and parse errors, warnings, and typesetting diagnostics." },
+  { id: "usage", title: "Usage", hue: "#f59e6b", img: "usage", desc: "Track active app Bundle IDs, idle time, focus sessions, and completed tasks without capturing keystrokes, with CSV export." },
+  { id: "life", title: "Life", hue: "#ff8fb3", img: "life", desc: "Weekly habit streaks, manual spending/budget and subscription reminders, plus EMOM/AMRAP/interval workout timers." },
+  { id: "automation", title: "Automation", hue: "#e6cc75", img: "automation", desc: "Schedule, app, folder, and device-event rules protected by a kill switch, cooldowns, dry-run, confirmation gates, and auto-pause." },
 ];
 
 // ---------- theme toggle ----------
@@ -52,7 +52,7 @@ if (hubDots) {
 
 // ---------- live menu bar clocks ----------
 function updateClocks() {
-  const text = new Date().toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", hour12: true });
+  const text = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
   for (const id of ["menu-clock", "inst-clock"]) {
     const el = $(id);
     if (el) el.textContent = text;
@@ -81,7 +81,7 @@ if (tabBar) {
 function setOpen(next) {
   isOpen = next;
   if (desktop) desktop.dataset.open = String(next);
-  if (toggleBtn) toggleBtn.textContent = next ? "접기" : "펼치기";
+  if (toggleBtn) toggleBtn.textContent = next ? "Collapse" : "Expand";
 }
 
 function showModule(index, { scroll = false } = {}) {
@@ -90,7 +90,7 @@ function showModule(index, { scroll = false } = {}) {
   setOpen(true);
   if (notchImg) {
     notchImg.src = `screens/${mod.img}.webp`;
-    notchImg.alt = `MyNotch ${mod.title} 모듈 화면`;
+    notchImg.alt = `MyNotch ${mod.title} module screenshot`;
   }
   if (caption) caption.innerHTML = `<b>${mod.title}</b> — ${mod.desc}`;
   tabBar?.querySelectorAll("button").forEach((btn, i) => {
@@ -137,10 +137,10 @@ autoBtn?.addEventListener("click", () => (autoTimer ? stopAuto() : startAuto()))
 
 // ---------- marquee ----------
 const ITEMS = [
-  "SwiftUI", "AppKit NSPanel", "Spotify AppleScript", "EventKit 캘린더", "미리 알림",
-  "PDFKit", "Vision OCR", "CoreAudio", "Git 읽기 전용", "Docker 로컬 소켓",
-  "Zotero BibTeX / CSL", "LaTeX 로그 파서", "Carbon 전역 단축키", "Accessibility 창 배치",
-  "JSONStore 0600", "ProcessRunner", "Redactor 비밀 가림",
+  "SwiftUI", "AppKit NSPanel", "Spotify AppleScript", "EventKit Calendar", "Apple Reminders",
+  "PDFKit", "Vision OCR", "CoreAudio", "Read-only Git", "Local Docker Socket",
+  "Zotero BibTeX / CSL", "LaTeX Log Parser", "Carbon Global Hotkeys", "Accessibility Layouts",
+  "JSONStore 0600", "ProcessRunner", "Redactor Masking",
 ];
 const marquee = $("marquee");
 if (marquee) {
@@ -181,16 +181,16 @@ if (beams) {
 
 // ---------- animated local safety log ----------
 const EVENTS = [
-  ["#8f9eff", "ContextSwitcher: Xcode → 개발 탭", "전환", "safe"],
-  ["#5cccf5", "GitClient: core.fsmonitor=false", "읽기 전용", "ok"],
-  ["#fab35c", "Clipboard: 비밀번호 관리자 앱 차단", "제외됨", "safe"],
-  ["#e6cc75", "Automation: PDF 정리 규칙 dry-run", "테스트", "ok"],
-  ["#e6cc75", "ScriptLibrary: chmod go-w 검사 통과", "허용", "ok"],
-  ["#e6cc75", "Automation: 임시 파일 정리 스크립트", "확인 대기", "wait"],
-  ["#e6cc75", "Redactor: token=••• 가림 처리", "보호됨", "safe"],
-  ["#66b3ff", "JSONStore: notes.json (0600 교체)", "저장됨", "ok"],
-  ["#9edb66", "Soak: CPU 0.06% · RSS 63MB", "안정", "ok"],
-  ["#ed94e6", "TexBuilder: -no-shell-escape 빌드", "격리됨", "safe"],
+  ["#8f9eff", "ContextSwitcher: Xcode → Developer tab", "Switched", "safe"],
+  ["#5cccf5", "GitClient: core.fsmonitor=false", "Read-only", "ok"],
+  ["#fab35c", "Clipboard: password manager blocked", "Excluded", "safe"],
+  ["#e6cc75", "Automation: PDF cleanup rule dry-run", "Dry-run", "ok"],
+  ["#e6cc75", "ScriptLibrary: chmod go-w check passed", "Allowed", "ok"],
+  ["#e6cc75", "Automation: temp-file cleanup script", "Confirm", "wait"],
+  ["#e6cc75", "Redactor: token=••• masked", "Redacted", "safe"],
+  ["#66b3ff", "JSONStore: notes.json (0600 atomic swap)", "Saved", "ok"],
+  ["#9edb66", "Soak: CPU 0.06% · RSS 63MB", "Stable", "ok"],
+  ["#ed94e6", "TexBuilder: -no-shell-escape build", "Isolated", "safe"],
 ];
 const log = $("log");
 if (log) {
@@ -214,10 +214,10 @@ const screen = $("screen");
 const stepsEl = $("steps");
 const instCap = $("inst-caption");
 const STEP_CAPTIONS = [
-  "저장소를 받고 Config/Local.xcconfig에 Apple Development 팀 ID를 적습니다.",
-  "Scripts/install.sh로 Release 빌드·서명 검증 후 /Applications에 설치합니다.",
-  "메뉴 막대에서 실행·로그인 시 실행을 켜고 필요한 기능만 권한을 허용합니다.",
-  "노치에 포인터를 올리면 16개 모듈이 펼쳐지고 전역 단축키로 즉시 열립니다.",
+  "Clone the repo and add your Apple Development team ID to Config/Local.xcconfig.",
+  "Run Scripts/install.sh to build Release, verify signatures, and install into /Applications.",
+  "Turn on Launch at Login from the menu bar and grant permissions only as you use each feature.",
+  "Hover over the notch or press your global shortcut to reveal all 16 modules.",
 ];
 if (screen && stepsEl && instCap) {
   const btns = [...stepsEl.querySelectorAll("button[data-step]")];
@@ -261,12 +261,12 @@ for (const btn of document.querySelectorAll(".copy")) {
     const text = btn.previousElementSibling?.textContent?.trim() ?? "";
     try {
       await navigator.clipboard.writeText(text);
-      btn.textContent = "복사됨";
+      btn.textContent = "Copied";
     } catch {
-      btn.textContent = "⌘C로 복사";
+      btn.textContent = "Press ⌘C";
       getSelection()?.selectAllChildren(btn.previousElementSibling);
     }
-    setTimeout(() => (btn.textContent = "복사"), 1600);
+    setTimeout(() => (btn.textContent = "Copy"), 1600);
   });
 }
 
@@ -277,6 +277,6 @@ fetch(`https://api.github.com/repos/${REPO}/tags?per_page=1`)
     const el = $("release");
     const tag = Array.isArray(tags) ? tags[0] : null;
     if (!el || !tag?.name) return;
-    el.innerHTML = `최신 태그 <strong>${tag.name}</strong> · Apple Silicon MacBook(노치 화면) · macOS 27 이상 · <a href="https://github.com/${REPO}/tree/${tag.name}">릴리스 소스 보기</a>`;
+    el.innerHTML = `Latest tag <strong>${tag.name}</strong> · Apple Silicon MacBook (notch) · macOS 27+ · <a href="https://github.com/${REPO}/tree/${tag.name}">View release source</a>`;
   })
   .catch(() => {});

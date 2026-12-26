@@ -1,6 +1,6 @@
 name: Pages
 
-# MyNotch 소개 페이지를 https://sungmyeonggi.github.io/notchy/ 에 배포합니다.
+# Deploy the MyNotch showcase page to https://sungmyeonggi.github.io/notchy/.
 on:
   push:
     branches: [main]
