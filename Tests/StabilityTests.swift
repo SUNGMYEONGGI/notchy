@@ -108,3 +108,22 @@ struct StabilityTests {
         #expect(allIDs.count == 16 && Set(allIDs).count == 16)
     }
 }
+
+/// 저장소를 SQLite로 바꿀 때인지 재는 기준(ADR-007). 한 번 저장이 화면 한 프레임(16ms)의 세 배를 넘으면 다시 검토한다.
+struct StoreScaleTests {
+    @Test(arguments: [500, 2_000, 10_000])
+    func savingAndLoadingStaysSmall(count: Int) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let items = (0..<count).map { ClipboardItem(text: String(repeating: "가나다 abc \($0) ", count: 30), date: Date(timeIntervalSince1970: Double($0))) }
+        let store = JSONStore<[ClipboardItem]>("scale", directory: folder)
+        #expect(store.load() == nil)
+        let clock = ContinuousClock()
+        let save = try clock.measure { try store.save(items) }
+        var loaded: [ClipboardItem]?
+        let load = clock.measure { loaded = store.load() }
+        #expect(loaded?.count == count)
+        let bytes = try FileManager.default.attributesOfItem(atPath: store.url.path)[.size] as? Int ?? 0
+        print("STORE_SCALE count=\(count) bytes=\(bytes) save=\(save) load=\(load)")
+    }
+}

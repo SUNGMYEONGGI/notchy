@@ -50,11 +50,16 @@ struct KeyCombo: Codable, Equatable {
 @Observable
 final class HotKeys {
     enum Action: String, CaseIterable {
-        case notch, launcher
+        case notch, launcher, volumeUp, volumeDown, mute, microphone, plainText
         var title: String {
             switch self {
             case .notch: L10n.tr("노치 펼치기·닫기")
             case .launcher: L10n.tr("실행기 열기")
+            case .volumeUp: L10n.tr("볼륨 올리기", en: "Volume Up")
+            case .volumeDown: L10n.tr("볼륨 내리기", en: "Volume Down")
+            case .mute: L10n.tr("음소거 켜기·끄기", en: "Toggle Mute")
+            case .microphone: L10n.tr("마이크 끄기·켜기", en: "Toggle Microphone")
+            case .plainText: L10n.tr("클립보드 서식 지우기", en: "Strip Clipboard Formatting")
             }
         }
     }

@@ -26,6 +26,8 @@ protocol NotchModule: AnyObject {
     func didOpen()
     /// 홈 탭이 보이게 됐을 때 호출된다. 내용을 새로 읽되 권한은 묻지 않는다.
     func willShowHomeCard()
+    /// 전역 단축키를 눌렀을 때 켜진 모듈 모두에 호출된다. 자기 것이 아니면 무시한다.
+    func handle(_ action: HotKeys.Action)
 }
 
 extension NotchModule {
@@ -34,6 +36,7 @@ extension NotchModule {
     func willShowHomeCard() {}
     var settingsView: AnyView? { nil }
     func didOpen() {}
+    func handle(_ action: HotKeys.Action) {}
 }
 
 /// 노치에 놓은 파일을 받는 모듈.
@@ -45,6 +48,8 @@ protocol FileDropModule: NotchModule {
 struct CompactContent: Equatable {
     var symbol: String
     var text: String
+    /// 0에서 1 사이의 양. 있으면 글자 앞에 짧은 막대를 그린다.
+    var level: Double?
 }
 
 enum NotchLayout {

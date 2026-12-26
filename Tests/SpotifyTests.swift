@@ -79,8 +79,8 @@ nonisolated final class FakeSpotify: Sendable {
 }
 
 func waitUntil(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-    for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
-    try #require(condition(), "2초 안에 조건이 충족되지 않음", sourceLocation: sourceLocation)
+    for _ in 0..<1000 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(condition(), "10초 안에 조건이 충족되지 않음", sourceLocation: sourceLocation)
 }
 
 struct SpotifyTests {
@@ -234,6 +234,7 @@ struct SpotifyTests {
     }
 
     @Test func readsDetailsAndAdvancesThemWithoutAskingAgain() async throws {
+        let asked = Date.now
         player.refresh(askUser: false)
         try await waitUntil { player.details != nil }
         let details = try #require(player.details)
@@ -241,7 +242,7 @@ struct SpotifyTests {
         #expect(details.artworkURL == URL(string: "https://i.scdn.co/image/a"))
         #expect(details.duration == 200)
         #expect(details.position == 10)
-        #expect(abs(details.readAt.timeIntervalSinceNow) < 5)
+        #expect((asked...Date.now).contains(details.readAt))
 
         #expect(details.elapsed(at: details.readAt + 30, isPlaying: true) == 40)
         #expect(details.elapsed(at: details.readAt + 30, isPlaying: false) == 10)

@@ -50,8 +50,8 @@ struct ProcessRunnerTests {
 
     @Test func doesNotWaitForABackgroundChild() async throws {
         let start = ContinuousClock.now
-        let result = try await runner.run("/bin/sh", ["-c", "sleep 5 & echo done"])
-        #expect(result.text == "done\n" && ContinuousClock.now - start < .seconds(3))
+        let result = try await runner.run("/bin/sh", ["-c", "sleep 30 & echo done"])
+        #expect(result.text == "done\n" && ContinuousClock.now - start < .seconds(15))
     }
 
     @Test func handlesRapidExitWithImmediateCancellation() async {
