@@ -45,10 +45,10 @@ struct LyricsTests {
         """
         let lines = LRCParser.parse(raw)
         #expect(lines.count == 4)
-        #expect(lines[0] == LyricLine(id: 0, time: 10.5, text: "First line"))
-        #expect(lines[1] == LyricLine(id: 1, time: 13.0, text: "Second line"))
-        #expect(lines[2] == LyricLine(id: 2, time: 20.625, text: "Chorus line"))
-        #expect(lines[3] == LyricLine(id: 3, time: 41.0, text: "Chorus line"))
+        #expect(lines[0] == LyricLine(id: 0, time: 9.5, text: "First line"))
+        #expect(lines[1] == LyricLine(id: 1, time: 12.0, text: "Second line"))
+        #expect(lines[2] == LyricLine(id: 2, time: 19.625, text: "Chorus line"))
+        #expect(lines[3] == LyricLine(id: 3, time: 40.0, text: "Chorus line"))
 
         let lyrics = TrackLyrics.synced(lines)
         #expect(lyrics.activeIndex(at: 5.0) == nil)
@@ -116,6 +116,15 @@ struct LyricsTests {
         }
         let searched = try await LyricsDownload.fetch(query, session: session, localDirectory: nil)
         #expect(searched == .synced([LyricLine(id: 0, time: 23.67, text: "비가 와")]))
+
+        // 길이가 다른 녹음의 시간은 맞지 않으므로 글만 쓴다.
+        FakeLyricsServer.handler.withLock {
+            $0 = { url in
+                if url.path == "/api/get" { return (404, Data(), [:]) }
+                return (200, Data(#"[{"trackName":"Rainy day","artistName":"PATEKO","duration":300,"syncedLyrics":"[00:01.00] 다른 녹음"}]"#.utf8), [:])
+            }
+        }
+        #expect(try await LyricsDownload.fetch(query, session: session, localDirectory: nil) == .plain(["다른 녹음"]))
 
         // 3) Instrumental
         FakeLyricsServer.handler.withLock {
@@ -189,6 +198,36 @@ struct LyricsTests {
             $0 = { url in url.path == "/api/get" ? (200, Data(#"{"plainLyrics":"Line 1"}"#.utf8), [:]) : (500, Data(), [:]) }
         }
         let query = LyricsQuery(title: "Harbor", artist: "Someone", duration: 214)
+        #expect(try await LyricsDownload.fetch(query, session: session, localDirectory: nil) == .plain(["Line 1"]))
+    }
+
+    @Test func instrumentalRecordDoesNotHideKnownLyrics() async throws {
+        let session = LyricsDownload.makeSession(protocolClasses: [FakeLyricsServer.self])
+        defer { session.invalidateAndCancel() }
+        let query = LyricsQuery(title: "Harbor", artist: "Someone", duration: 200)
+
+        // 길이가 다른 연주곡보다 길이가 다른 노래의 글이 낫다.
+        FakeLyricsServer.handler.withLock {
+            $0 = { url in
+                if url.path == "/api/get" { return (404, Data(), [:]) }
+                let json = """
+                [
+                  {"trackName":"Harbor","artistName":"Someone","duration":215,"syncedLyrics":"[00:01.00] Line 1"},
+                  {"trackName":"Harbor","artistName":"Someone","duration":230,"instrumental":true}
+                ]
+                """
+                return (200, Data(json.utf8), [:])
+            }
+        }
+        #expect(try await LyricsDownload.fetch(query, session: session, localDirectory: nil) == .plain(["Line 1"]))
+
+        // 길이가 같은 연주곡이 있어도 이미 받은 일반 가사를 쓴다.
+        FakeLyricsServer.handler.withLock {
+            $0 = { url in
+                if url.path == "/api/get" { return (200, Data(#"{"plainLyrics":"Line 1"}"#.utf8), [:]) }
+                return (200, Data(#"[{"trackName":"Harbor","artistName":"Someone","duration":200,"instrumental":true}]"#.utf8), [:])
+            }
+        }
         #expect(try await LyricsDownload.fetch(query, session: session, localDirectory: nil) == .plain(["Line 1"]))
     }
 

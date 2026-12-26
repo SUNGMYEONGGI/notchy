@@ -167,7 +167,7 @@ struct CalendarView: View {
     private func dayName(_ day: Date) -> String {
         let calendar = module.calendar()
         let date = text(day) { $0.month(.wide).day().weekday(.wide) }
-        return switch calendar.dateComponents([.day], from: calendar.startOfDay(for: module.now), to: day).day {
+        return switch CalendarDay(module.now, in: calendar.timeZone).days(until: CalendarDay(day, in: calendar.timeZone)) {
         case 0: L10n.tr("오늘 · %@", date)
         case 1: L10n.tr("내일 · %@", date)
         default: date

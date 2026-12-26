@@ -170,14 +170,17 @@ final class ResearchModule: NotchModule {
 
     @discardableResult
     func saveProject(_ project: ResearchProject) -> Bool {
+        guard guardWritable() else { return false }
         var next = data
-        if let index = next.projects.firstIndex(where: { $0.id == project.id }) {
+        let index = next.projects.firstIndex { $0.id == project.id }
+        if let index {
             next.projects[index] = project
         } else {
             next.projects.append(project)
         }
         guard commit(next) else { return false }
-        selectedProjectID = project.id
+        // 다른 프로젝트를 고른 뒤에 쓰던 메모가 저장되기도 하므로, 고친 것만으로는 선택을 바꾸지 않는다.
+        if index == nil { selectedProjectID = project.id }
         return true
     }
 
@@ -692,7 +695,9 @@ final class ResearchModule: NotchModule {
 
     @discardableResult
     private func commit(_ next: ResearchData) -> Bool {
-        guard guardWritable() else { return false }
+        // 여기서 파일을 처음 읽었다면 `next`는 빈 데이터로 만든 것이라 저장된 내용을 덮어쓴다.
+        let isStale = !isLoaded
+        guard guardWritable(), !isStale else { return false }
         data = next
         return save()
     }

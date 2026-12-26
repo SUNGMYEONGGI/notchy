@@ -11,9 +11,19 @@ final class ContextSwitcher {
     }
 
     private(set) var rules: [Rule] { didSet { defaults.set(try? JSONEncoder().encode(rules), forKey: "context.rules") } }
-    var isPaused: Bool { didSet { defaults.set(isPaused, forKey: "context.paused") } }
+    var isPaused: Bool {
+        didSet {
+            defaults.set(isPaused, forKey: "context.paused")
+            reset()
+        }
+    }
     /// 고정한 탭이 있으면 앱과 관계없이 펼칠 때마다 이 탭을 보여 준다.
-    var pinnedID: String? { didSet { defaults.set(pinnedID, forKey: "context.pinned") } }
+    var pinnedID: String? {
+        didSet {
+            defaults.set(pinnedID, forKey: "context.pinned")
+            reset()
+        }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let frontmostApp: () -> String?

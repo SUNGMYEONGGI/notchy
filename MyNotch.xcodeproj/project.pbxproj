@@ -230,7 +230,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Release.entitlements;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CURRENT_PROJECT_VERSION = 2;
+				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Spotify와 Apple Music에서 재생 중인 곡을 표시하고 재생을 제어하기 위해 사용합니다.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "연결된 Bluetooth 기기의 배터리를 표시하고 연결을 바꾸기 위해 사용합니다.";

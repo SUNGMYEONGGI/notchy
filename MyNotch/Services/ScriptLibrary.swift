@@ -61,6 +61,8 @@ final class ScriptLibrary {
     enum Refusal: LocalizedError, Equatable {
         case notRegistered, alreadyRunning(String), needsConfirmation(String)
 
+        var isAlreadyRunning: Bool { if case .alreadyRunning = self { true } else { false } }
+
         var errorDescription: String? {
             switch self {
             case .notRegistered: L10n.tr("등록되지 않은 스크립트입니다")

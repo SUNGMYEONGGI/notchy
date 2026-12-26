@@ -430,7 +430,9 @@ final class FolderTidy {
             let moved = folder.appending(path: entry.target, directoryHint: .notDirectory)
             guard let stamp = TidyStamp(moved), stamp.isSameFile(as: entry.stamp) else {
                 // 옮기기 전에 앱이 끝난 항목은 원래 자리에 그대로 있다.
-                if TidyStamp(original)?.isSameFile(as: entry.stamp) != true { gone.append(entry.name) }
+                if TidyStamp(original)?.isSameFile(as: entry.stamp) == true { continue }
+                // 옮긴 뒤 새 파일로 바꿔 저장했을 수 있다. 다른 파일일 수도 있어 옮기지 않고 기록을 남긴다.
+                if TidyStamp(moved) != nil { blocked.append(entry) } else { gone.append(entry.name) }
                 continue
             }
             if rename(moved, to: original) == 0 { restored.append(stamp) } else { blocked.append(entry) }

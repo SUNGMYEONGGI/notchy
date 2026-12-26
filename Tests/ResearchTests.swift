@@ -374,6 +374,26 @@ struct ResearchModuleTests {
         #expect(FileManager.default.fileExists(atPath: pdfURL.path))
     }
 
+    /// 화면은 다른 프로젝트를 고른 뒤에 쓰던 메모를 저장한다.
+    @Test func savingADraftDoesNotMoveTheSelectionBack() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let module = ResearchModule(
+            notices: NoticeCenter(), directory: dir, texOutput: dir.appending(path: "cache"), texTools: [],
+            chooseFiles: { _, _, _, _ in [] })
+        module.start()
+        defer { module.stop() }
+        let a = ResearchProject(name: "A"), b = ResearchProject(name: "B")
+        module.saveProject(b)
+        module.saveProject(a)
+        #expect(module.selectedProject?.id == a.id, "새로 만든 프로젝트는 바로 보여 준다")
+
+        module.selectProject(b.id)
+        module.updateMemo("쓰던 메모", for: a.id)
+        #expect(module.selectedProject?.id == b.id)
+        #expect(module.data.projects.first { $0.id == a.id }?.memo == "쓰던 메모")
+    }
+
     @Test func importsCitationsAndDetectsMissingBookmarksWithoutTouchingOriginals() async throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -427,10 +447,15 @@ struct ResearchModuleTests {
 
         // 권한이 복구되면 다시 읽을 수 있다.
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: unreadableFile.path)
+        let kept = ResearchProject(name: "이미 있던 프로젝트")
+        try JSONEncoder().encode(ResearchData(projects: [kept])).write(to: unreadableFile)
+        // 다시 읽기를 누르지 않고 추가해도 파일에 있던 내용을 덮지 않는다.
+        #expect(protected.saveProject(ResearchProject(name: "추가")))
+        #expect(protected.data.projects.map(\.name) == ["이미 있던 프로젝트", "추가"])
         protected.retryLoad()
         #expect(!protected.isUnreadable)
         #expect(protected.saveProject(ResearchProject(name: "복구 후")))
-        #expect(protected.data.projects.count == 1)
+        #expect(protected.data.projects.count == 3)
 
         // 손상된 파일은 옆으로 보관하고 새로 시작한다.
         let corruptDir = try makeTempDir()
