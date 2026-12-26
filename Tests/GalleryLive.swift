@@ -14,7 +14,16 @@ struct LiveGallery {
             $0.numbers = ["pDur": 253_000, "pPos": 97]
             setUp(&$0)
         }
-        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults()) { _ in try await fakeCover() }
+        let sampleLyrics: TrackLyrics = .synced([
+            LyricLine(id: 0, time: 88, text: "이 밤 그날의 반딧불을"),
+            LyricLine(id: 1, time: 94, text: "당신의 창 가까이 보낼게요"),
+            LyricLine(id: 2, time: 103, text: "음 사랑한다는 말이에요"),
+        ])
+        let module = MediaModule(
+            transport: spotify.transport,
+            defaults: MemoryDefaults(),
+            fetchLyrics: { _ in sampleLyrics },
+            fetchArtwork: { _ in try await fakeCover() })
         module.artwork.isEnabled = cover
         module.start()
         defer { module.stop() }
@@ -159,7 +168,9 @@ struct LiveGallery {
         for (name, setUp) in setUps {
             let spotify = FakeSpotify()
             spotify.state.withLock { $0.texts["pnam"] = "밤편지"; $0.texts["pArt"] = "아이유"; $0.numbers = ["pDur": 253_000, "pPos": 97]; setUp(&$0) }
-            let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults()) { _ in try await fakeCover() }
+            let module = MediaModule(
+                transport: spotify.transport, defaults: MemoryDefaults(),
+                fetchLyrics: { _ in .unavailable }, fetchArtwork: { _ in try await fakeCover() })
             module.artwork.isEnabled = name == "home-media-cover"
             module.willShowHomeCard()
             try await home(name, id: "media", module.homeCard)
