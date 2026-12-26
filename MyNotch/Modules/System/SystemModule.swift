@@ -18,9 +18,6 @@ final class SystemModule: NotchModule {
     }
 
     var compact: CompactContent? {
-        if battery.isLow, let state = battery.state {
-            return CompactContent(symbol: state.symbol, text: "\(state.level)%")
-        }
         if case .on(let end) = keepAwake.state {
             return CompactContent(symbol: "cup.and.saucer.fill", text: end.map { L10n.tr("%@까지", $0.clock) } ?? L10n.tr("켜짐"))
         }
