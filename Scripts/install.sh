@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app=/Applications/MyNotch.app
-if pgrep -f "^$app/" >/dev/null; then echo "MyNotch가 실행 중입니다. 메뉴 막대에서 종료한 뒤 다시 실행해 주세요"; exit 1; fi
+if pgrep -f "/MyNotch.app/Contents/MacOS/MyNotch" >/dev/null; then echo "MyNotch가 실행 중입니다. 메뉴 막대에서 종료한 뒤 다시 실행해 주세요"; exit 1; fi
 xcodebuild -scheme MyNotch -configuration Release -destination 'platform=macOS' -derivedDataPath build build -quiet
 built=build/Build/Products/Release/MyNotch.app
 codesign --verify --strict "$built"
