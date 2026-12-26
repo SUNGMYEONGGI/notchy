@@ -251,13 +251,13 @@ final class NotchController: NSResponder {
     /// 단축키로 정한 탭을 바로 연다. 사용자가 고른 탭은 다음에 펼칠 때 돌아온다.
     func open(_ id: String) {
         guard registry.isEnabled(id) else { return click() }
-        let wasOpen = state.showsModule
         let changes = registry.selected?.id != id
         registry.override(id)
         context?.reset()
-        if wasOpen, changes { registry.selected?.didOpen() }
         hoverTask?.cancel()
-        if state == .pinned { panel.makeKey() } else { send(.click) }
+        guard state == .pinned else { return send(.click, opens: changes) }
+        if changes { registry.selected?.didOpen() }
+        panel.makeKey()
     }
 
     func dismiss() {
@@ -316,15 +316,17 @@ final class NotchController: NSResponder {
 
     // MARK: 상태 반영
 
-    private func send(_ event: NotchEvent) {
+    /// `opens`는 이미 펼친 채로 탭까지 바뀌어, 상태와 상관없이 모듈이 새로 열리는 경우다.
+    private func send(_ event: NotchEvent, opens: Bool = false) {
         let previous = state
         let next = previous.next(event)
         guard next != previous else { return }
         state = next
         if next == .hovering { startHoverWatch() } else { stopHoverWatch() }
         panel.acceptsKey = next == .pinned || next == .dropping(from: .pinned)
-        update(animated: true)
-        // 숨겨야 하는 상황이면 상태가 idle로 돌아갔다. 보이지 않는 모듈을 열면 권한 창만 뜬다.
+        // 드래그가 취소돼 원래 보던 화면으로 돌아온 것은 새로 연 것이 아니다.
+        update(animated: true, opens: next.showsModule && (opens || !previous.showsModule) && event != .dragCancelled)
+        // 숨겨야 하는 상황이면 상태가 idle로 돌아갔다.
         guard isVisible else { return }
         if next == .pinned {
             panel.makeKey()
@@ -333,8 +335,6 @@ final class NotchController: NSResponder {
             panel.orderOut(nil)
             panel.orderFrontRegardless()
         }
-        // 드래그가 취소돼 원래 보던 화면으로 돌아온 것은 새로 연 것이 아니다.
-        if next.showsModule, !previous.showsModule, event != .dragCancelled { registry.selected?.didOpen() }
     }
 
     /// 표시 내용이나 설정이 바뀌면 한 번 불리고, 그때마다 다시 등록한다.
@@ -360,7 +360,7 @@ final class NotchController: NSResponder {
         geometry?.collapsedFrame(left: wings.first?.width ?? 0, right: wings.dropFirst().first?.width ?? 0)
     }
 
-    private func update(animated: Bool) {
+    private func update(animated: Bool, opens: Bool = false) {
         guard isRunning else { return }
         panel.sharingType = settings.hidesFromCapture ? .none : .readOnly
         let newWings = currentWings
@@ -369,6 +369,8 @@ final class NotchController: NSResponder {
         guard let geometry, let collapsedFrame, !isHidden,
               !(settings.hidesInFullScreen && geometry.isFullScreen(windows: windowsOnScreen())) else { return hide() }
 
+        // 창을 키우는 순간 화면이 그려지므로 그 전에 알린다. 숨겼을 때 열면 권한 창만 뜨므로 위에서 돌아간 뒤에 부른다.
+        if opens { registry.selected?.didOpen() }
         let target = state.isExpanded ? geometry.expandedFrame(settings.panelSize) : collapsedFrame
         if !state.isExpanded {
             // 알림이 포인터 밑으로 넓어진 것은 hover가 아니다. 포인터가 나갔다 와야 펼친다.

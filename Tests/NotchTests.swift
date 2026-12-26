@@ -213,6 +213,79 @@ final class PanelTests {
         controller.dismiss()
     }
 
+    /// 화면이 `didOpen()`보다 먼저 나타나면 지난번 상태를 보여 주거나 포커스 요청을 잃는다.
+    @Test func moduleOpensBeforeItsViewAppears() async throws {
+        for module in [first, files] {
+            module.view = AnyView(Color.clear.onAppear { module.calls.append("appear") })
+        }
+        hover()
+        try await waitUntil { first.calls.contains("appear") }
+        #expect(first.calls == ["open", "appear"])
+        controller.select("files")
+        try await waitUntil { files.calls.contains("appear") }
+        #expect(files.calls == ["open", "appear"])
+
+        // 펼친 채로 단축키로 다른 탭을 열 때.
+        controller.open("first")
+        try await waitUntil { first.calls.count == 4 }
+        #expect(first.calls == ["open", "appear", "open", "appear"])
+        environment.pointer = .zero
+        controller.dismiss()
+
+        // 접힌 채로 단축키로 열 때와 파일을 놓을 때.
+        controller.open("files")
+        try await waitUntil { files.calls.count == 4 }
+        controller.dismiss()
+        try await waitUntil { controller.state == .idle }
+        #expect(controller.dragEntered())
+        #expect(controller.drop([file]))
+        try await waitUntil { files.calls.count == 7 }
+        #expect(files.calls == ["open", "appear", "open", "appear", "receive", "open", "appear"])
+    }
+
+    /// 전체화면이 된 것을 모르는 채로 펼쳐져 있을 때 단축키로 다른 탭을 여는 경우.
+    @Test func hotKeyDoesNotOpenAModuleThatEndsUpHidden() {
+        hover()
+        settings.hidesInFullScreen = true
+        environment.windows = [(layer: 0, bounds: geometry.screenFrame)]
+        controller.open("files")
+        #expect(!controller.isVisible && controller.state == .idle)
+        #expect(files.calls.isEmpty)
+    }
+
+    /// 앱의 실행기 단축키와 같은 순서로 부른다.
+    @Test(arguments: [false, true]) func launcherHotKeyFocusesTheSearchField(isOpen: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let workspace = WorkspaceModule(
+            notices: notices, scripts: ScriptLibrary(directory: folder), directory: folder, open: { _ in },
+            windowClient: WindowClient(isTrusted: { false }, requestTrust: {}, frames: { _ in [] }, place: { _, _ in .done }),
+            screens: { [] }, scan: { [] })
+        let registry = ModuleRegistry(modules: [first, workspace], defaults: MemoryDefaults())
+        let controller = NotchController(registry: registry, settings: settings, notices: notices)
+        controller.findGeometry = { [geometry] in geometry }
+        controller.pointerLocation = { [environment] in environment.pointer }
+        controller.windowsOnScreen = { [] }
+        self.controller.stop()
+        controller.start()
+        defer { controller.stop() }
+        if isOpen { controller.click() }
+
+        workspace.focusLauncher()
+        controller.open("workspace")
+        #expect(controller.state == .pinned)
+        try await waitUntil { controller.panel.firstResponder is NSTextView }
+        #expect(controller.panel.isKeyWindow && !workspace.wantsFocus)
+        let editor = try #require(controller.panel.firstResponder as? NSTextView)
+        editor.insertText("a", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await waitUntil { workspace.query == "a" }
+
+        // 직접 연 것이 아니면 지난 검색어를 비우고 포커스를 요청하지 않는다.
+        controller.dismiss()
+        controller.open("workspace")
+        #expect(workspace.query.isEmpty && !workspace.wantsFocus)
+    }
+
     // MARK: 위치
 
     @Test func idlePanelMatchesNotchAboveMenuBar() {
