@@ -37,6 +37,9 @@ final class ResearchModule: NotchModule {
     var projectFilter: UUID?
     var query = ""
     var showsBoxIssues = false
+    var showsArXivField = false
+    /// 등록하지 못하면 고쳐서 다시 시도할 수 있게 남겨 둔다.
+    var arXivText = ""
 
     let tex: TexBuilder
     let now: () -> Date
@@ -47,6 +50,8 @@ final class ResearchModule: NotchModule {
     @ObservationIgnored private let openFileURL: (URL) async throws -> Void
     @ObservationIgnored private let revealFiles: ([URL]) -> Void
     @ObservationIgnored private let chooseFiles: @MainActor ([UTType], Bool, Bool, String) async -> [URL]
+    @ObservationIgnored private let fetchArXiv: @Sendable (String) async throws -> ArXivRecord
+    @ObservationIgnored private let copyText: (String) -> Void
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
 
@@ -61,6 +66,11 @@ final class ResearchModule: NotchModule {
         texOutput: URL = .myNotchTex,
         texTools: [String] = TexBuilder.knownTools,
         texTimeout: Duration = .seconds(60),
+        fetchArXiv: @escaping @Sendable (String) async throws -> ArXivRecord = { try await ArXiv.fetch($0) },
+        copy: @escaping (String) -> Void = {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString($0, forType: .string)
+        },
         chooseFiles: @MainActor @escaping (_ types: [UTType], _ directories: Bool, _ multiple: Bool, _ message: String) async -> [URL] = ResearchModule.defaultChooseFiles
     ) {
         store = JSONStore("research", directory: directory)
@@ -70,6 +80,8 @@ final class ResearchModule: NotchModule {
         openFileURL = openURL
         revealFiles = reveal
         self.chooseFiles = chooseFiles
+        self.fetchArXiv = fetchArXiv
+        copyText = copy
         tex = TexBuilder(notices: notices, output: texOutput, tools: texTools, timeout: texTimeout)
     }
 
@@ -386,6 +398,41 @@ final class ResearchModule: NotchModule {
         if failures.count < results.count {
             feedback = L10n.tr("추가 %lld건, 갱신 %lld건, 건너뜀 %lld건", added, updated, skipped)
         }
+    }
+
+    /// 입력한 번호의 논문을 arXiv에서 받아 등록한다. 이 앱에서 arXiv로 요청을 보내는 곳은 여기뿐이다.
+    func addArXiv() {
+        let text = arXivText
+        guard !isBusy, !text.allSatisfy(\.isWhitespace), guardWritable() else { return }
+        problem = nil
+        feedback = nil
+        guard ArXiv.parse(text) != nil else { return problem = ArXiv.Failure.notAnID.localizedDescription }
+        isBusy = true
+        track { [weak self, fetchArXiv] in
+            let result: Result<ArXivRecord, any Error>
+            do { result = .success(try await fetchArXiv(text)) } catch { result = .failure(error) }
+            // 멈추면서 이미 정리했다. 그 뒤 다시 시작한 작업의 상태를 건드리지 않는다.
+            guard !Task.isCancelled, let self else { return }
+            isBusy = false
+            switch result {
+            case .success(let record):
+                guard let citation = Citation(record) else { return problem = ArXiv.Failure.unreadable.localizedDescription }
+                var next = data
+                let merged = next.merge([citation])
+                guard merged == (0, 0) || commit(next) else { return }
+                if arXivText == text { arXivText = "" }
+                feedback = merged.added > 0
+                    ? L10n.tr("추가: %@", en: "Added: %@", citation.title) : L10n.tr("이미 있는 논문입니다: %@", en: "Already in your list: %@", citation.title)
+            case .failure(let error):
+                problem = (error as? ArXiv.Failure ?? .unreadable).localizedDescription
+            }
+        }
+    }
+
+    func copyBibTeX(_ paper: Paper) {
+        guard let record = paper.arXiv else { return }
+        copyText(record.bibTeX)
+        feedback = L10n.tr("BibTeX을 복사했습니다", en: "Copied BibTeX")
     }
 
     func cycleStatus(_ paperID: UUID) {
