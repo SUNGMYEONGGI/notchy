@@ -1,8 +1,23 @@
+// Step 0 Design Rationale
+// 1. THE QUESTION: What song is playing right now, what line is being sung, and how do I control or jump within it?
+// 2. THE METAPHOR: Spotify Now Playing desk stage — album sleeve casting color onto dark studio glass, paired with a bold synced lyric sheet and crisp physical circular play puck.
+// 3. THE TEMPERATURE: Warm, immersive, late-night studio dark.
+// 4. THE STAGE: Yes — the current track creates an album-tinted atmosphere filling the notch surface, with the cover and lyric sheet floating on top.
+
 import SwiftUI
+
+enum SpotifyStyle {
+    static let green = Color(red: 0.118, green: 0.843, blue: 0.376)
+    static let canvas = Color(red: 0.075, green: 0.078, blue: 0.088)
+}
 
 struct MediaView: View {
     let player: SpotifyPlayer
     let artwork: ArtworkStore
+    let lyrics: LyricsStore
+
+    @State private var showsFullLyrics = false
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         switch player.status {
@@ -22,7 +37,7 @@ struct MediaView: View {
         case .stopped:
             ModuleMessage(symbol: "music.note", title: L10n.tr("재생 중인 곡이 없습니다")) { PlaybackControls(player: player, isPlaying: false) }
         case .track(let title, let artist, let isPlaying):
-            track(title, artist, isPlaying)
+            trackStage(title: title, artist: artist, isPlaying: isPlaying)
         case .failed(let code):
             ModuleMessage(
                 symbol: "exclamationmark.triangle.fill", title: L10n.tr("Spotify 상태를 읽지 못했습니다"),
@@ -33,35 +48,702 @@ struct MediaView: View {
         }
     }
 
-    private func track(_ title: String, _ artist: String, _ isPlaying: Bool) -> some View {
-        HStack(spacing: 24) {
-            AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 20)
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 0)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: title)
-                        .font(.system(size: 24, weight: .bold))
-                        .lineLimit(2)
-                        .padding(.bottom, 2)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(verbatim: artist).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                    if let album = player.details?.album, !album.isEmpty {
-                        Text(verbatim: album).font(.notchBody).foregroundStyle(Theme.secondary).lineLimit(1)
+    private func trackStage(title: String, artist: String, isPlaying: Bool) -> some View {
+        let details = player.details
+        let album = details?.album ?? ""
+        let artworkURL = details?.artworkURL
+        let palette = artwork.palette(for: artworkURL)
+        let query = LyricsQuery(title: title, artist: artist, album: album, duration: details?.duration)
+        let trackLyrics = lyrics.isEnabled ? lyrics.lyrics(for: query) : nil
+        let isLoadingLyrics = lyrics.isEnabled && (lyrics.isLoading(query) || (trackLyrics == nil && !query.title.isEmpty))
+        let hasSyncedLyrics: Bool = {
+            if case .synced(let lines) = trackLyrics, !lines.isEmpty { return true }
+            return false
+        }()
+        let taskKey = lyrics.isEnabled ? query : nil
+        let stageRadius: CGFloat = 18
+
+        return ZStack {
+            SpotifyStageBackground(palette: palette, radius: stageRadius)
+
+            Group {
+                if let details, details.position != nil, details.duration != nil, isPlaying {
+                    TimelineView(.periodic(from: details.readAt, by: hasSyncedLyrics ? 0.25 : 1.0)) { context in
+                        let elapsed = details.elapsed(at: context.date, isPlaying: true) ?? 0
+                        trackContent(
+                            title: title, artist: artist, album: album, isPlaying: true,
+                            details: details, elapsed: elapsed, palette: palette,
+                            trackLyrics: trackLyrics, isLoadingLyrics: isLoadingLyrics
+                        )
                     }
+                } else {
+                    let elapsed = details?.elapsed(at: details?.readAt ?? .now, isPlaying: false) ?? 0
+                    trackContent(
+                        title: title, artist: artist, album: album, isPlaying: isPlaying,
+                        details: details, elapsed: elapsed, palette: palette,
+                        trackLyrics: trackLyrics, isLoadingLyrics: isLoadingLyrics
+                    )
                 }
-                // 좁을 때는 여백부터 줄여 제목 두 줄을 지킨다.
-                .layoutPriority(1)
-                Spacer(minLength: 8).frame(maxHeight: 28)
-                if let details = player.details, details.position != nil, details.duration != nil {
-                    PlaybackProgress(details: details, isPlaying: isPlaying)
-                    Spacer(minLength: 8).frame(maxHeight: 20)
-                }
-                PlaybackControls(player: player, isPlaying: isPlaying).frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
             }
-            .padding(.trailing, 6)
+            .padding(14)
+        }
+        .clipShape(.rect(cornerRadius: stageRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: stageRadius, style: .continuous)
+                .strokeBorder(.white.opacity(0.08))
+                .allowsHitTesting(false)
+        }
+        .animation(reducesMotion ? nil : .easeInOut(duration: 0.45), value: palette)
+        .animation(reducesMotion ? nil : .spring(duration: 0.32), value: showsFullLyrics)
+        .onChange(of: lyrics.isEnabled) { _, enabled in
+            if !enabled { showsFullLyrics = false }
+        }
+        .task(id: taskKey) {
+            guard let query = taskKey else { return }
+            await lyrics.load(query)
+        }
+    }
+
+    @ViewBuilder
+    private func trackContent(
+        title: String, artist: String, album: String, isPlaying: Bool,
+        details: SpotifyPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
+        trackLyrics: TrackLyrics?, isLoadingLyrics: Bool
+    ) -> some View {
+        let activeIndex = trackLyrics?.activeIndex(at: elapsed)
+        GeometryReader { geometry in
+            let isCompact = geometry.size.height < 205
+            if showsFullLyrics && lyrics.isEnabled {
+                focusedLyricsLayout(
+                    title: title, artist: artist, isPlaying: isPlaying,
+                    details: details, elapsed: elapsed, palette: palette,
+                    trackLyrics: trackLyrics, isLoadingLyrics: isLoadingLyrics,
+                    activeIndex: activeIndex, isCompact: isCompact
+                )
+            } else {
+                defaultLayout(
+                    title: title, artist: artist, album: album, isPlaying: isPlaying,
+                    details: details, elapsed: elapsed, palette: palette,
+                    trackLyrics: trackLyrics, isLoadingLyrics: isLoadingLyrics,
+                    activeIndex: activeIndex, isCompact: isCompact
+                )
+            }
+        }
+    }
+
+    private func defaultLayout(
+        title: String, artist: String, album: String, isPlaying: Bool,
+        details: SpotifyPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
+        trackLyrics: TrackLyrics?, isLoadingLyrics: Bool, activeIndex: Int?, isCompact: Bool
+    ) -> some View {
+        let showsPreviewCard = lyrics.isEnabled && (isLoadingLyrics || shouldShowPreview(for: trackLyrics))
+        return HStack(spacing: isCompact ? 14 : 18) {
+            coverButton(url: details?.artworkURL, isPlaying: isPlaying, palette: palette, radius: 14)
+
+            VStack(alignment: .leading, spacing: isCompact ? 7 : 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title)
+                        .font(.system(size: showsPreviewCard ? (isCompact ? 17 : 19) : 22, weight: .bold))
+                        .lineLimit(showsPreviewCard ? 1 : 2)
+                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 4) {
+                        Text(verbatim: artist)
+                            .font(.system(size: isCompact ? 12 : 13, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                        if !album.isEmpty {
+                            Text(verbatim: "·")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.white.opacity(0.42))
+                            Text(verbatim: album)
+                                .font(.system(size: isCompact ? 11.5 : 12.5))
+                                .foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                .layoutPriority(1)
+
+                if showsPreviewCard {
+                    LyricsPreviewCard(
+                        lyrics: trackLyrics,
+                        isLoading: isLoadingLyrics,
+                        activeIndex: activeIndex,
+                        palette: palette,
+                        isCompact: isCompact
+                    ) {
+                        showsFullLyrics = true
+                    }
+                } else {
+                    Spacer(minLength: 0)
+                }
+
+                VStack(spacing: isCompact ? 6 : 8) {
+                    if let details, let duration = details.duration, details.position != nil {
+                        SpotifyScrubber(
+                            elapsed: elapsed, duration: duration,
+                            isCompact: isCompact, showsTime: true
+                        ) { target in
+                            player.seek(to: target)
+                        }
+                    }
+                    transportBar(isPlaying: isPlaying, compact: false)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func focusedLyricsLayout(
+        title: String, artist: String, isPlaying: Bool,
+        details: SpotifyPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
+        trackLyrics: TrackLyrics?, isLoadingLyrics: Bool, activeIndex: Int?, isCompact: Bool
+    ) -> some View {
+        let coverSide: CGFloat = isCompact ? 94 : 112
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: isCompact ? 6 : 8) {
+                coverButton(url: details?.artworkURL, isPlaying: isPlaying, palette: palette, radius: 12)
+                    .frame(width: coverSide, height: coverSide)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title)
+                        .font(.system(size: 13.5, weight: .bold))
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: artist)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let details, let duration = details.duration, details.position != nil {
+                    SpotifyScrubber(
+                        elapsed: elapsed, duration: duration,
+                        isCompact: true, showsTime: true
+                    ) { target in
+                        player.seek(to: target)
+                    }
+                }
+                transportBar(isPlaying: isPlaying, compact: true)
+            }
+            .frame(width: 174, alignment: .leading)
+            .frame(maxHeight: .infinity)
+
+            FullLyricsPane(
+                lyrics: trackLyrics,
+                isLoading: isLoadingLyrics,
+                activeIndex: activeIndex,
+                palette: palette
+            ) { lineTime in
+                player.seek(to: lineTime)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func coverButton(url: URL?, isPlaying: Bool, palette: AlbumPalette, radius: CGFloat) -> some View {
+        Button { player.openSpotify() } label: {
+            AlbumCover(url: url, artwork: artwork, radius: radius)
+                .shadow(color: palette.glow.opacity(0.32), radius: 16, y: 6)
+                .overlay(alignment: .bottomTrailing) {
+                    if isPlaying {
+                        SpotifyEqualizer(isPlaying: true)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 5)
+                            .background(.black.opacity(0.62), in: .capsule)
+                            .overlay { Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false) }
+                            .padding(8)
+                    }
+                }
+        }
+        .buttonStyle(HoverBrightnessButtonStyle())
+        .help(L10n.tr("Spotify 열기"))
+        .accessibilityLabel(L10n.tr("Spotify 열기"))
+    }
+
+    private func transportBar(isPlaying: Bool, compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 0) {
+            if !compact {
+                Button { player.openSpotify() } label: {
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.68))
+                        .frame(width: 30, height: 30)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(HoverBrightnessButtonStyle())
+                .help(L10n.tr("Spotify 열기"))
+                .accessibilityLabel(L10n.tr("Spotify 열기"))
+                Spacer(minLength: 8)
+            }
+
+            PlaybackControls(
+                player: player, isPlaying: isPlaying,
+                size: compact ? 24 : 28,
+                spacing: compact ? 10 : 18
+            )
+
+            if !compact {
+                Spacer(minLength: 8)
+            }
+
+            if lyrics.isEnabled {
+                lyricsToggleButton
+            } else if !compact {
+                Color.clear.frame(width: 30, height: 30).accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var lyricsToggleButton: some View {
+        let label = showsFullLyrics ? L10n.tr("가사 닫기") : L10n.tr("가사 펼치기")
+        return Button { showsFullLyrics.toggle() } label: {
+            VStack(spacing: 2) {
+                Image(systemName: showsFullLyrics ? "quote.bubble.fill" : "quote.bubble")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(showsFullLyrics ? SpotifyStyle.green : .white.opacity(0.72))
+                Circle()
+                    .fill(SpotifyStyle.green)
+                    .frame(width: 4, height: 4)
+                    .opacity(showsFullLyrics ? 1 : 0)
+            }
+            .frame(width: 30, height: 30)
+            .contentShape(.circle)
+        }
+        .buttonStyle(HoverBrightnessButtonStyle())
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(showsFullLyrics ? .isSelected : [])
+    }
+
+    private func shouldShowPreview(for lyrics: TrackLyrics?) -> Bool {
+        switch lyrics {
+        case .synced(let lines): !lines.isEmpty
+        case .plain(let lines): !lines.isEmpty
+        case .instrumental: true
+        case .unavailable, nil: false
+        }
+    }
+}
+
+private struct SpotifyStageBackground: View {
+    let palette: AlbumPalette
+    let radius: CGFloat
+
+    var body: some View {
+        ZStack {
+            SpotifyStyle.canvas
+            RadialGradient(
+                colors: [palette.glow.opacity(0.30), .clear],
+                center: UnitPoint(x: 0.16, y: 0.25),
+                startRadius: 12,
+                endRadius: 340
+            )
+            RadialGradient(
+                colors: [palette.cardFill.opacity(0.32), .clear],
+                center: UnitPoint(x: 0.88, y: 0.86),
+                startRadius: 10,
+                endRadius: 280
+            )
+        }
+        .clipShape(.rect(cornerRadius: radius, style: .continuous))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct LyricsPreviewCard: View {
+    let lyrics: TrackLyrics?
+    let isLoading: Bool
+    let activeIndex: Int?
+    let palette: AlbumPalette
+    let isCompact: Bool
+    let onExpand: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        Button(action: onExpand) {
+            ZStack(alignment: .topTrailing) {
+                VStack(alignment: .leading, spacing: isCompact ? 3 : 4) {
+                    Spacer(minLength: 0)
+                    content
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, isCompact ? 6 : 10)
+                .padding(.trailing, 18)
+
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .padding(9)
+                    .accessibilityHidden(true)
+            }
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(palette.cardFill)
+                    .overlay {
+                        LinearGradient(
+                            colors: [.white.opacity(0.08), .clear],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                    }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.cardBorder)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(.rect(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(HoverBrightnessButtonStyle())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .help(L10n.tr("가사 펼치기"))
+        .accessibilityLabel(accessibilityText)
+        .accessibilityHint(L10n.tr("가사 펼치기"))
+        .animation(reducesMotion ? nil : .easeInOut(duration: 0.22), value: activeIndex)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if isLoading {
+            HStack(spacing: 6) {
+                Image(systemName: "quote.bubble")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .accessibilityHidden(true)
+                Text(L10n.tr("가사 불러오는 중…"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.68))
+            }
+        } else {
+            switch lyrics {
+            case .synced(let lines) where !lines.isEmpty:
+                syncedPreview(lines)
+            case .plain(let lines) where !lines.isEmpty:
+                plainPreview(lines)
+            case .instrumental:
+                Label(L10n.tr("연주곡"), systemImage: "waveform")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.82))
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func syncedPreview(_ lines: [LyricLine]) -> some View {
+        if let active = activeIndex, lines.indices.contains(active) {
+            if !isCompact && active > 0 {
+                Text(verbatim: lines[active - 1].text)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.42))
+                    .lineLimit(1)
+            }
+            Text(verbatim: lines[active].text)
+                .font(.system(size: isCompact ? 13.5 : 14.5, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(isCompact ? 1 : 2)
+                .id(lines[active].id)
+                .transition(reducesMotion ? .opacity : .opacity.combined(with: .offset(y: 4)))
+            if active + 1 < lines.count {
+                Text(verbatim: lines[active + 1].text)
+                    .font(.system(size: isCompact ? 11.5 : 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.56))
+                    .lineLimit(1)
+            }
+        } else {
+            Text(verbatim: "♪ …")
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundStyle(.white.opacity(0.88))
+            if let first = lines.first {
+                Text(verbatim: first.text)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.56))
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func plainPreview(_ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(lines.prefix(isCompact ? 2 : 3).enumerated()), id: \.offset) { offset, line in
+                Text(verbatim: line)
+                    .font(.system(size: offset == 0 ? 13.5 : 12, weight: offset == 0 ? .semibold : .medium))
+                    .foregroundStyle(.white.opacity(offset == 0 ? 0.92 : 0.56))
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var accessibilityText: String {
+        if isLoading { return L10n.tr("가사 불러오는 중…") }
+        switch lyrics {
+        case .synced(let lines):
+            if let active = activeIndex, lines.indices.contains(active) { return lines[active].text }
+            return lines.first?.text ?? L10n.tr("가사")
+        case .plain(let lines):
+            return lines.prefix(2).joined(separator: " ")
+        case .instrumental:
+            return L10n.tr("연주곡")
+        case .unavailable, nil:
+            return L10n.tr("가사 없음")
+        }
+    }
+}
+
+private struct FullLyricsPane: View {
+    let lyrics: TrackLyrics?
+    let isLoading: Bool
+    let activeIndex: Int?
+    let palette: AlbumPalette
+    let onSeek: (TimeInterval) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        Group {
+            if isLoading {
+                VStack(spacing: 8) {
+                    Image(systemName: "quote.bubble")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .accessibilityHidden(true)
+                    Text(L10n.tr("가사 불러오는 중…"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                switch lyrics {
+                case .synced(let lines) where !lines.isEmpty:
+                    syncedScroll(lines)
+                case .plain(let lines) where !lines.isEmpty:
+                    plainScroll(lines)
+                case .instrumental:
+                    Label(L10n.tr("연주곡"), systemImage: "waveform")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                default:
+                    Label(L10n.tr("가사 없음"), systemImage: "music.note")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.62))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.cardFill)
+                .overlay {
+                    LinearGradient(
+                        colors: [.white.opacity(0.08), .clear],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.cardBorder)
+                .allowsHitTesting(false)
+        }
+        .clipShape(.rect(cornerRadius: 14, style: .continuous))
+    }
+
+    private func syncedScroll(_ lines: [LyricLine]) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    Color.clear.frame(height: 14)
+                    ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                        let isActive = index == activeIndex
+                        let isPast = activeIndex.map { index < $0 } ?? false
+                        Button { onSeek(line.time) } label: {
+                            Text(verbatim: line.text)
+                                .font(.system(size: isActive ? 15.5 : 13.5, weight: isActive ? .bold : .medium))
+                                .foregroundStyle(isActive ? .white : isPast ? .white.opacity(0.38) : .white.opacity(0.62))
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(HoverBrightnessButtonStyle())
+                        .id(line.id)
+                        .accessibilityHint(L10n.tr("가사 구간으로 이동"))
+                        .accessibilityAddTraits(isActive ? .isSelected : [])
+                    }
+                    Color.clear.frame(height: 24)
+                }
+                .padding(.horizontal, 14)
+            }
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.12),
+                        .init(color: .black, location: 0.86),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .onAppear {
+                if let active = activeIndex, lines.indices.contains(active) {
+                    proxy.scrollTo(lines[active].id, anchor: .center)
+                }
+            }
+            .onChange(of: activeIndex) { _, next in
+                guard let next, lines.indices.contains(next) else { return }
+                if reducesMotion {
+                    proxy.scrollTo(lines[next].id, anchor: .center)
+                } else {
+                    withAnimation(.spring(duration: 0.38)) {
+                        proxy.scrollTo(lines[next].id, anchor: .center)
+                    }
+                }
+            }
+        }
+    }
+
+    private func plainScroll(_ lines: [String]) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                Color.clear.frame(height: 10)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.84))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Color.clear.frame(height: 14)
+            }
+            .padding(.horizontal, 14)
+        }
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.08),
+                    .init(color: .black, location: 0.88),
+                    .init(color: .clear, location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+        }
+    }
+}
+
+struct SpotifyScrubber: View {
+    let elapsed: TimeInterval
+    let duration: TimeInterval
+    var isCompact = false
+    var showsTime = true
+    var onSeek: ((TimeInterval) -> Void)?
+
+    @State private var isHovering = false
+    @State private var dragProgress: Double?
+
+    var body: some View {
+        let baseProgress = duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
+        let displayedProgress = dragProgress ?? baseProgress
+        let displayedTime = dragProgress.map { $0 * duration } ?? elapsed
+        let isInteractive = onSeek != nil && duration > 0
+        let isActive = isHovering || dragProgress != nil
+
+        VStack(spacing: isCompact ? 4 : 5) {
+            GeometryReader { geometry in
+                let width = max(geometry.size.width, 1)
+                let fillWidth = max(4, width * displayedProgress)
+                let knobSize: CGFloat = isActive ? 10 : 0
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(.white.opacity(0.18))
+                        .frame(height: 4)
+                    Capsule()
+                        .fill(isActive ? SpotifyStyle.green : .white)
+                        .frame(width: fillWidth, height: 4)
+                    if isInteractive && isActive {
+                        Circle()
+                            .fill(.white)
+                            .frame(width: knobSize, height: knobSize)
+                            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                            .offset(x: min(max(width * displayedProgress - knobSize / 2, 0), max(0, width - knobSize)))
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(.rect)
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard isInteractive else { return }
+                            dragProgress = min(max(value.location.x / width, 0), 1)
+                        }
+                        .onEnded { value in
+                            guard isInteractive, let onSeek else { return }
+                            let target = min(max(value.location.x / width, 0), 1) * duration
+                            dragProgress = nil
+                            onSeek(target)
+                        }
+                )
+            }
+            .frame(height: 12)
+            .onHover { isHovering = $0 }
+
+            if showsTime {
+                HStack {
+                    Text(verbatim: displayedTime.playbackTime)
+                    Spacer()
+                    Text(verbatim: duration.playbackTime)
+                }
+                .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.64))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr("재생 위치"))
+        .accessibilityValue(L10n.tr("%@ 중 %@", duration.playbackTime, displayedTime.playbackTime))
+    }
+}
+
+struct SpotifyEqualizer: View {
+    let isPlaying: Bool
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        Group {
+            if isPlaying && !reducesMotion {
+                TimelineView(.animation(minimumInterval: 0.12)) { context in
+                    bars(phase: context.date.timeIntervalSinceReferenceDate)
+                }
+            } else {
+                bars(phase: 0)
+            }
+        }
+        .frame(width: 11, height: 10, alignment: .bottom)
+        .accessibilityHidden(true)
+    }
+
+    private func bars(phase: TimeInterval) -> some View {
+        let heights: [CGFloat] = isPlaying && !reducesMotion
+            ? [
+                CGFloat(4.0 + 5.5 * abs(sin(phase * 4.2 + 0.1))),
+                CGFloat(4.0 + 6.0 * abs(sin(phase * 5.1 + 1.4))),
+                CGFloat(4.0 + 5.0 * abs(sin(phase * 3.8 + 2.6))),
+            ]
+            : [4, 7, 5]
+        return HStack(alignment: .bottom, spacing: 2) {
+            ForEach(0..<3, id: \.self) { index in
+                Capsule()
+                    .fill(SpotifyStyle.green)
+                    .frame(width: 2.3, height: heights[index])
+            }
+        }
     }
 }
 
@@ -72,7 +754,7 @@ struct AlbumCover: View {
     let radius: CGFloat
 
     var body: some View {
-        Color(white: 0.2)
+        Color(white: 0.18)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let image = artwork.image(for: url) {
@@ -82,7 +764,7 @@ struct AlbumCover: View {
                 }
             }
             .clipShape(.rect(cornerRadius: radius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline) }
+            .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white.opacity(0.12)) }
             .accessibilityHidden(true)
             // 곡이나 설정이 바뀌면 다시 돈다.
             .task(id: artwork.isEnabled ? url : nil) { await artwork.load(url) }
@@ -93,22 +775,28 @@ struct PlaybackControls: View {
     let player: SpotifyPlayer
     let isPlaying: Bool
     /// 이전, 다음 버튼의 크기. 재생 버튼은 이보다 크다.
-    var size: CGFloat = 40
-    var spacing: CGFloat = 16
+    var size: CGFloat = 28
+    var spacing: CGFloat = 18
 
     var body: some View {
         HStack(spacing: spacing) {
-            skip(L10n.tr("이전 곡"), "backward.fill", player.previous)
-            PlayButton(player: player, isPlaying: isPlaying, size: (size * 1.35).rounded())
-            skip(L10n.tr("다음 곡"), "forward.fill", player.next)
+            skip(L10n.tr("이전 곡"), "backward.end.fill", player.previous)
+            PlayButton(player: player, isPlaying: isPlaying, size: (size * 1.36).rounded())
+            skip(L10n.tr("다음 곡"), "forward.end.fill", player.next)
         }
     }
 
     private func skip(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }
-            .buttonStyle(IconButtonStyle(size: size))
-            .help(label)
-            .accessibilityLabel(label)
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.56, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.84))
+                .frame(width: size, height: size)
+                .contentShape(.circle)
+        }
+        .buttonStyle(HoverBrightnessButtonStyle())
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -119,10 +807,31 @@ struct PlayButton: View {
 
     var body: some View {
         let label = isPlaying ? L10n.tr("일시정지") : L10n.tr("재생")
-        Button(action: player.playPause) { Image(systemName: isPlaying ? "pause.fill" : "play.fill") }
-            .buttonStyle(IconButtonStyle(size: size))
-            .help(label)
-            .accessibilityLabel(label)
+        Button(action: player.playPause) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: size * 0.44, weight: .bold))
+                .foregroundStyle(.black)
+                .offset(x: isPlaying ? 0 : size * 0.03)
+                .frame(width: size, height: size)
+                .background(.white, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(HoverBrightnessButtonStyle())
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct HoverBrightnessButtonStyle: ButtonStyle {
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .brightness(configuration.isPressed ? -0.10 : isHovering ? 0.08 : 0)
+            .scaleEffect(configuration.isPressed && !reducesMotion ? 0.94 : 1)
+            .animation(reducesMotion ? nil : .spring(duration: 0.18), value: configuration.isPressed)
+            .onHover { isHovering = $0 }
     }
 }
 
@@ -130,7 +839,7 @@ struct PlayButton: View {
 struct PlaybackProgress: View {
     let details: SpotifyPlayer.Details
     let isPlaying: Bool
-    var height: CGFloat = 6
+    var height: CGFloat = 4
     var showsTime = true
 
     var body: some View {
@@ -146,7 +855,14 @@ struct PlaybackProgress: View {
         let duration = details.duration ?? 0
         let elapsed = details.elapsed(at: date, isPlaying: isPlaying) ?? 0
         return VStack(spacing: 6) {
-            Meter(progress: elapsed / duration, height: height)
+            GeometryReader { geometry in
+                let width = max(geometry.size.width, 1)
+                let progress = duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
+                Capsule().fill(.white.opacity(0.18))
+                Capsule().fill(.white).frame(width: max(height, width * progress))
+            }
+            .frame(height: height)
+            .accessibilityHidden(true)
             if showsTime {
                 HStack {
                     Text(verbatim: elapsed.playbackTime)
@@ -193,7 +909,7 @@ private struct Record: View {
                         center: .center, angle: .degrees(-52)))
                 }
                 .padding(side * 0.06)
-                Circle().fill(.tint).frame(width: side * 0.31)
+                Circle().fill(SpotifyStyle.green).frame(width: side * 0.31)
                 Circle().strokeBorder(.black.opacity(0.18), lineWidth: 1).frame(width: side * 0.23)
                 Circle().fill(Color(white: 0.07)).frame(width: side * 0.04)
             }
@@ -205,13 +921,20 @@ private struct Record: View {
 
 struct MediaSettings: View {
     @Bindable var artwork: ArtworkStore
+    @Bindable var lyrics: LyricsStore
 
     var body: some View {
         Form {
             Section {
                 Toggle(L10n.tr("앨범 커버 표시"), isOn: $artwork.isEnabled)
             } footer: {
-                Text(L10n.tr("켜면 음악 화면이나 홈 카드를 볼 때 Spotify의 이미지 서버(i.scdn.co)에서 지금 곡의 커버를 내려받습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다."))
+                Text(L10n.tr("켜면 음악 화면이나 홈 카드를 볼 때 공식 Spotify 이미지 서버에서 지금 곡의 커버를 내려받습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다."))
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle(L10n.tr("실시간 가사 표시"), isOn: $lyrics.isEnabled)
+            } footer: {
+                Text(L10n.tr("켜면 음악 화면을 볼 때 lrclib.net에서 현재 곡의 동기화 가사(LRC)를 내려받습니다. 가사는 메모리에만 잠시 두고, ~/Library/Application Support/MyNotch/lyrics 폴더의 .lrc 파일도 우선 읽습니다."))
                     .foregroundStyle(.secondary)
             }
         }

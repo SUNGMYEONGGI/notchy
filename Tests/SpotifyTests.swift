@@ -62,6 +62,11 @@ nonisolated final class FakeSpotify: Sendable {
         }
         // 곡 정보는 반드시 `current track`을 거쳐, 재생 위치는 앱에서 바로 읽어야 한다.
         let container = object?.forKeyword(AEKeyword(keyAEContainer))?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue
+        if event.eventID == kAESetData, name == "pPos",
+           let value = event.paramDescriptor(forKeyword: keyAEData)?.doubleValue {
+            state.withLock { $0.numbers["pPos"] = value }
+            return reply
+        }
         switch name {
         case "pPlS": reply.setParam(.init(enumCode: fourCharCode(playerState)), forKeyword: keyDirectObject)
         case _ where (name == "pPos") == (container == fourCharCode("pTrk")): break
@@ -292,6 +297,17 @@ struct SpotifyTests {
         #expect(TimeInterval(3785).playbackTime == "1:03:05")
     }
 
+    @Test func seekUpdatesPositionAndSendsSetData() async throws {
+        player.refresh(askUser: false)
+        try await waitUntil { player.details != nil }
+        spotify.state.withLock { $0.events = [] }
+
+        player.seek(to: 75.5)
+        #expect(player.details?.position == 75.5)
+        try await waitUntil { spotify.state.withLock { $0.numbers["pPos"] == 75.5 } }
+        #expect(spotify.events.first == "pPos")
+    }
+
     /// AppDelegate는 이 변수로 테스트 호스트를 구분해 실제 Spotify 연결을 건너뛴다.
     @Test func testHostSetsXCTestEnvironment() {
         #expect(ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil)
@@ -328,10 +344,15 @@ nonisolated final class FakeImageServer: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    static func image(side: Int) -> CGImage {
-        CGContext(
+    static func image(side: Int, color: NSColor? = nil) -> CGImage {
+        let context = CGContext(
             data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        if let color, let rgb = color.usingColorSpace(.sRGB) {
+            context.setFillColor(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return context.makeImage()!
     }
 
     private static func png(side: Int) -> Data {
@@ -345,34 +366,45 @@ struct ArtworkTests {
     let cover = URL(string: "https://i.scdn.co/image/a")!
 
     @Test func onlySpotifyImageServerOverHTTPSIsAllowed() {
-        #expect(ArtworkDownload.isAllowed(cover))
+        for host in ArtworkDownload.allowedHosts {
+            #expect(ArtworkDownload.isAllowed(URL(string: "https://\(host)/image/a")!), "\(host)")
+        }
         for address in [
             "http://i.scdn.co/image/a", "https://example.com/a", "https://i.scdn.co.example.com/a", "https://x.i.scdn.co/a",
             "https://i.scdn.co@example.com/a", "https://user@i.scdn.co/a", "https://i.scdn.co:8443/a", "file:///etc/hosts", "spotify:image:a",
         ] { #expect(!ArtworkDownload.isAllowed(URL(string: address)!), "\(address)") }
     }
 
-    @Test func offByDefaultAndNothingIsFetched() async {
+    @Test func onByDefaultAndRespectsToggleOff() async {
         let fetched = Mutex(0)
         let store = ArtworkStore(defaults: defaults) { _ in
             fetched.withLock { $0 += 1 }
-            return FakeImageServer.image(side: 1)
+            return FakeImageServer.image(side: 8, color: .systemBlue)
         }
-        #expect(!store.isEnabled)
-        await store.load(cover)
-        #expect(fetched.withLock { $0 } == 0)
-
-        store.isEnabled = true
+        #expect(store.isEnabled)
         await store.load(cover)
         await store.load(cover)
         await store.load(URL(string: "https://example.com/a"))
         await store.load(nil)
         #expect(fetched.withLock { $0 } == 1, "같은 커버는 다시 받지 않고, 다른 서버에는 요청하지 않음")
         #expect(store.image(for: cover) != nil)
-        #expect(ArtworkStore(defaults: defaults, fetch: { _ in throw URLError(.unknown) }).isEnabled)
+        #expect(store.palette(for: cover) != .fallback)
 
         store.isEnabled = false
         #expect(store.image(for: cover) == nil)
+        #expect(store.palette(for: cover) == .fallback)
+        #expect(!ArtworkStore(defaults: defaults, fetch: { _ in throw URLError(.unknown) }).isEnabled)
+
+        await store.load(cover)
+        #expect(fetched.withLock { $0 } == 1, "끄면 내려받지 않음")
+    }
+
+    @Test func extractsReadableDarkPaletteFromCover() {
+        let colored = AlbumPalette.extract(from: FakeImageServer.image(side: 16, color: NSColor(srgbRed: 0.9, green: 0.2, blue: 0.25, alpha: 1)))
+        let gray = AlbumPalette.extract(from: FakeImageServer.image(side: 16, color: NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1)))
+        #expect(gray == .monochrome)
+        #expect(colored != .monochrome)
+        #expect(colored != .fallback)
     }
 
     @Test func keepsOnlyRecentCoversAndSurvivesFailure() async {

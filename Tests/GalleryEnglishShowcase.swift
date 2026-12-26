@@ -58,7 +58,16 @@ struct EnglishShowcaseGallery {
             $0.texts = ["pnam": "Midnight Signal", "pArt": "Mina Park", "pAlb": "City Lights", "aUrl": "https://i.scdn.co/image/a"]
             $0.numbers = ["pDur": 253_000, "pPos": 97]
         }
-        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults()) { _ in Self.showcaseCover() }
+        let sampleLyrics: TrackLyrics = .synced([
+            LyricLine(id: 0, time: 88, text: "City lights fading into quiet blue"),
+            LyricLine(id: 1, time: 95, text: "Midnight signal calling back to you"),
+            LyricLine(id: 2, time: 104, text: "Hold the rhythm till the morning breaks"),
+        ])
+        let module = MediaModule(
+            transport: spotify.transport,
+            defaults: MemoryDefaults(),
+            fetchLyrics: { _ in sampleLyrics },
+            fetchArtwork: { _ in Self.showcaseCover() })
         module.artwork.isEnabled = cover
         return module
     }

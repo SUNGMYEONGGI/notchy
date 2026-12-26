@@ -113,7 +113,22 @@ final class SpotifyPlayer: NSObject {
     func next() { request(askUser: true, command: "Next") }
     func previous() { request(askUser: true, command: "Prev") }
 
-    private func request(askUser: Bool, command: String? = nil) {
+    func seek(to seconds: TimeInterval) {
+        guard case .track = status, seconds.isFinite else { return }
+        let clamped = min(max(seconds, 0), details?.duration ?? max(seconds, 0))
+        if details != nil {
+            details?.position = clamped
+            details?.readAt = .now
+        }
+        request(askUser: true, seekTo: clamped)
+    }
+
+    func openSpotify() {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID)
+            .first { !$0.isTerminated }?.activate()
+    }
+
+    private func request(askUser: Bool, command: String? = nil, seekTo: TimeInterval? = nil) {
         latestRequest += 1
         let request = latestRequest
         guard let pid = transport.processID() else {
@@ -122,7 +137,7 @@ final class SpotifyPlayer: NSObject {
             return
         }
         queue.async { [transport] in
-            let (status, details) = Self.perform(command, pid: pid, askUser: askUser, transport: transport)
+            let (status, details) = Self.perform(command, seekTo: seekTo, pid: pid, askUser: askUser, transport: transport)
             Task { @MainActor in
                 guard request == self.latestRequest else { return }
                 if self.status != status { self.status = status }
@@ -132,17 +147,21 @@ final class SpotifyPlayer: NSObject {
     }
 
     private nonisolated static func perform(
-        _ command: String?, pid: pid_t, askUser: Bool, transport: SpotifyTransport
+        _ command: String?, seekTo: TimeInterval? = nil, pid: pid_t, askUser: Bool, transport: SpotifyTransport
     ) -> (Status, Details?) {
         let permission = transport.permission(pid, askUser)
         guard permission == noErr else { return (Status(errorCode: Int(permission)), nil) }
 
         let target = NSAppleEventDescriptor(processIdentifier: pid)
-        func send(_ eventClass: AEEventClass, _ eventID: AEEventID, _ object: NSAppleEventDescriptor? = nil) throws -> NSAppleEventDescriptor {
+        func send(
+            _ eventClass: AEEventClass, _ eventID: AEEventID,
+            _ object: NSAppleEventDescriptor? = nil, data: NSAppleEventDescriptor? = nil
+        ) throws -> NSAppleEventDescriptor {
             let event = NSAppleEventDescriptor(
                 eventClass: eventClass, eventID: eventID, targetDescriptor: target,
                 returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
             if let object { event.setParam(object, forKeyword: keyDirectObject) }
+            if let data { event.setParam(data, forKeyword: keyAEData) }
             let reply = try transport.send(event)
             if let code = reply.paramDescriptor(forKeyword: keyErrorNumber)?.int32Value, code != 0 {
                 throw NSError(domain: NSOSStatusErrorDomain, code: Int(code))
@@ -159,6 +178,9 @@ final class SpotifyPlayer: NSObject {
 
         do {
             if let command { _ = try send(fourCharCode("spfy"), fourCharCode(command)) }
+            if let seekTo {
+                _ = try send(kAECoreSuite, kAESetData, propertySpecifier("pPos", of: .null()), data: .init(double: seekTo))
+            }
 
             let state = try get("pPlS").enumCodeValue
             if state == fourCharCode("kPSS") { return (.stopped, nil) }
