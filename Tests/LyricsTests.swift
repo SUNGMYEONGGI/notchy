@@ -141,6 +141,57 @@ struct LyricsTests {
         }
     }
 
+    /// 음악 앱은 "김승민", 가사 서버는 "Kim Seungmin"으로 적어 가수 이름으로는 찾지 못하는 곡.
+    @Test func artistWrittenInAnotherScriptIsMatchedByTitleAndLength() async throws {
+        let session = LyricsDownload.makeSession(protocolClasses: [FakeLyricsServer.self])
+        defer { session.invalidateAndCancel() }
+        FakeLyricsServer.handler.withLock {
+            $0 = { url in
+                if url.path == "/api/get" { return (404, Data(), [:]) }
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                let json = switch items.map(\.name) {
+                case ["track_name"]: """
+                    [
+                      {"trackName":"Harbor","artistName":"이바다","duration":214,"syncedLyrics":"[00:01.00] 다른 한글 가수"},
+                      {"trackName":"Harbor","artistName":"Someone","duration":230,"syncedLyrics":"[00:01.00] 다른 길이"},
+                      {"trackName":"Harbor Lights","artistName":"Someone","duration":214,"syncedLyrics":"[00:01.00] 다른 제목"},
+                      {"trackName":"Harbor","artistName":"Someone","duration":214,"syncedLyrics":"[00:01.00] English song"},
+                      {"trackName":"Harbor (feat. B)","artistName":"Kim Seungmin/이바다","duration":215,"syncedLyrics":"[00:13.92] 맞는 곡"}
+                    ]
+                    """
+                case ["track_name", "album_name"] where items[1].value == "Harbor EP":
+                    #"[{"trackName":"Harbor","artistName":"Kim Seungmin","duration":214,"syncedLyrics":"[00:02.00] All English"}]"#
+                // 가사가 없는 결과는 다음 검색을 막지 않는다.
+                case ["track_name", "artist_name"]: #"[{"trackName":"Harbor","artistName":"김승민","duration":214}]"#
+                default: "[]"
+                }
+                return (200, Data(json.utf8), [:])
+            }
+        }
+        func fetch(_ artist: String, album: String = "", _ duration: TimeInterval?) async throws -> TrackLyrics {
+            let query = LyricsQuery(title: "Harbor (feat. A)", artist: artist, album: album, duration: duration)
+            return try await LyricsDownload.fetch(query, session: session, localDirectory: nil)
+        }
+        let match = TrackLyrics.synced([LyricLine(id: 0, time: 13.92, text: "맞는 곡")])
+        #expect(try await fetch("김승민, A", 214) == match)
+        #expect(try await fetch("김승민", album: "다른 표기", 214) == match)
+        // 앨범까지 맞으면 영어로만 된 가사도 받는다.
+        #expect(try await fetch("김승민", album: "Harbor EP", 214) == .synced([LyricLine(id: 0, time: 2, text: "All English")]))
+        // 길이를 모르면 같은 곡인지 알 수 없고, 로마자로 적힌 가수는 표기 차이가 아니다.
+        #expect(try await fetch("김승민", nil) == .unavailable)
+        #expect(try await fetch("Røyksopp", 214) == .unavailable)
+    }
+
+    @Test func plainLyricsSurviveAFailedSearch() async throws {
+        let session = LyricsDownload.makeSession(protocolClasses: [FakeLyricsServer.self])
+        defer { session.invalidateAndCancel() }
+        FakeLyricsServer.handler.withLock {
+            $0 = { url in url.path == "/api/get" ? (200, Data(#"{"plainLyrics":"Line 1"}"#.utf8), [:]) : (500, Data(), [:]) }
+        }
+        let query = LyricsQuery(title: "Harbor", artist: "Someone", duration: 214)
+        #expect(try await LyricsDownload.fetch(query, session: session, localDirectory: nil) == .plain(["Line 1"]))
+    }
+
     @Test func loadsLocalLRCAndRejectsSymlinks() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "MyNotchLyrics-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
