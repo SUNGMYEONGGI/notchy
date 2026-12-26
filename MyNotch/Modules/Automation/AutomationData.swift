@@ -126,6 +126,8 @@ nonisolated enum AutomationAction: Codable, Hashable, Sendable {
     case notice(text: String)
     case open(OpenTarget)
     case runScript(scriptID: UUID)
+    /// 분류와 기간은 파일 보관함의 정리 화면에서 정한 값을 따른다.
+    case tidyFolder(path: String)
 
     var symbol: String {
         switch self {
@@ -137,6 +139,7 @@ nonisolated enum AutomationAction: Codable, Hashable, Sendable {
             case .url: "link"
             }
         case .runScript: "terminal.fill"
+        case .tidyFolder: "folder.badge.gearshape"
         }
     }
 
@@ -145,6 +148,7 @@ nonisolated enum AutomationAction: Codable, Hashable, Sendable {
         case .notice: L10n.tr("알림 표시")
         case .open: L10n.tr("대상 열기")
         case .runScript: L10n.tr("스크립트 실행")
+        case .tidyFolder: L10n.tr("폴더 정리", en: "Tidy Folder")
         }
     }
 
@@ -159,6 +163,8 @@ nonisolated enum AutomationAction: Codable, Hashable, Sendable {
         case .runScript(let scriptID):
             guard let script = scripts.first(where: { $0.id == scriptID }) else { return L10n.tr("스크립트 없음") }
             return L10n.tr("실행 · %@", script.name)
+        case .tidyFolder(let path):
+            return L10n.tr("폴더 정리 · %@", en: "Tidy · %@", (path as NSString).lastPathComponent)
         }
     }
 }

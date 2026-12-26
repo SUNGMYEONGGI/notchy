@@ -57,13 +57,15 @@ struct WorkspaceView: View {
         HStack(spacing: 8) {
             Segments(
                 label: L10n.tr("보기"),
-                options: [(WorkspaceModule.Part.profiles, L10n.tr("프로필")), (.launcher, L10n.tr("실행기"))],
+                options: [(WorkspaceModule.Part.profiles, L10n.tr("프로필")), (.launcher, L10n.tr("실행기")), (.apps, L10n.tr("앱별", en: "By App"))],
                 selection: $module.part)
             switch module.part {
             case .profiles:
                 profilesToolbar
             case .launcher:
                 launcherToolbar
+            case .apps:
+                AppSheetPicker(module: module)
             }
         }
         .frame(height: 28)
@@ -93,7 +95,7 @@ struct WorkspaceView: View {
         if module.showsHistory {
             historyToolbar
         } else {
-            LauncherSearchField(module: module, prompt: L10n.tr("앱, 프로필, 스크립트 검색"))
+            LauncherSearchField(module: module, prompt: L10n.tr("앱, 스크립트 검색 또는 계산", en: "Search apps and scripts, or calculate"))
         }
         if !module.scripts.history.isEmpty || module.showsHistory {
             let hasRunning = module.scripts.history.contains { $0.status == .running }
@@ -159,6 +161,8 @@ struct WorkspaceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
                 .card()
+        case .apps:
+            AppSheetView(module: module)
         }
     }
 
@@ -431,6 +435,7 @@ private struct LauncherSearchField: View {
     @Bindable var module: WorkspaceModule
     let prompt: String
     @FocusState private var isFocused: Bool
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
         HStack(spacing: 6) {
@@ -451,16 +456,9 @@ private struct LauncherSearchField: View {
             }
         }
         .notchField()
-        .onAppear { focusIfRequested() }
-        .onChange(of: module.wantsFocus) { focusIfRequested() }
-    }
-
-    private func focusIfRequested() {
-        // 패널이 display: true로 펼쳐질 때 onAppear가 didOpen()보다 먼저 불린다.
-        // 다음 턴에 소비해야 didOpen()이 포커스 요청을 보고 검색어를 비우지 않는다.
-        guard module.wantsFocus else { return }
-        Task { @MainActor in
-            if module.takeFocusRequest() { isFocused = true }
+        // 패널이 키보드 포커스를 받기 전에 정한 포커스는 무시된다. 처음 나타날 때는 아직 받기 전이다.
+        .onChange(of: module.wantsFocus && activeState == .key, initial: true) { _, isReady in
+            if isReady, module.takeFocusRequest() { isFocused = true }
         }
     }
 }
@@ -480,6 +478,8 @@ private struct LauncherRow: View {
         if case .profile(let id) = entry.action { return module.openingProfile == id }
         return false
     }
+
+    private var isAnswer: Bool { if case .copy = entry.action { true } else { false } }
 
     private var isActive: Bool { runningScriptID != nil || isOpeningProfile }
 
@@ -510,6 +510,7 @@ private struct LauncherRow: View {
             .accessibilityLabel(entry.name)
             .accessibilityValue(isActive ? L10n.tr("실행 중") : entry.detail)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityHint(isAnswer ? L10n.tr("답을 복사합니다", en: "Copies the answer") : "")
             trailing
         }
         .padding(.horizontal, 6)
@@ -542,6 +543,10 @@ private struct LauncherRow: View {
             "square.stack.3d.up.fill"
         case .script:
             "terminal.fill"
+        case .copy:
+            "equal"
+        case .info:
+            "info"
         case .open(let target):
             switch target.kind {
             case .app: "app"
@@ -574,7 +579,12 @@ private struct LauncherRow: View {
                     .accessibilityLabel(L10n.tr("%@ 열기 취소", entry.name))
                     .help(L10n.tr("열기 취소"))
             }
+        } else if entry.action == .info {
+            EmptyView()
         } else if isSelected || isHovering {
+            if isAnswer {
+                Text(L10n.tr("복사")).font(.notchLabel).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }
             Image(systemName: "return")
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
@@ -593,6 +603,7 @@ private struct LauncherRow: View {
         switch entry.action {
         case .profile: L10n.tr("프로필")
         case .script: L10n.tr("스크립트", en: "Script")
+        case .copy, .info: L10n.tr("답", en: "Answer")
         case .open(let target):
             switch target.kind {
             case .app: L10n.tr("앱")

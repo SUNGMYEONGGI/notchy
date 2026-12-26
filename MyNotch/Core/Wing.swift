@@ -5,8 +5,10 @@ import AppKit
 struct Wing: Equatable {
     static let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
     static let symbolWidth: CGFloat = 16
+    static let imageWidth: CGFloat = 18
     static let spacing: CGFloat = 4
     static let padding: CGFloat = 8
+    static let meterWidth: CGFloat = 56
 
     let content: CompactContent
     let width: CGFloat
@@ -15,14 +17,21 @@ struct Wing: Equatable {
         self.content = content
         let text = content.text.isEmpty
             ? 0 : Self.spacing + (content.text as NSString).size(withAttributes: [.font: Self.font]).width
-        width = min((Self.padding * 2 + Self.symbolWidth + text).rounded(.up), maxWidth)
+        let meter = content.level == nil ? 0 : Self.spacing + Self.meterWidth
+        let icon = content.image == nil ? Self.symbolWidth : Self.imageWidth
+        let equalizer = Self.equalizerWidth(content)
+        width = min((Self.padding * 2 + icon + meter + text + equalizer).rounded(.up), maxWidth)
+    }
+
+    private static func equalizerWidth(_ content: CompactContent) -> CGFloat {
+        content.isPlaying ? spacing + Equalizer.size.width : 0
     }
 
     /// 첫 번째가 왼쪽, 두 번째가 오른쪽. 알림이 있으면 알림만 보여 준다.
     static func choose(notice: Notice?, modules: [CompactContent]) -> [Wing] {
         if let notice {
-            return [Wing(CompactContent(symbol: notice.symbol, text: notice.text), maxWidth: 170)]
+            return [Wing(CompactContent(symbol: notice.symbol, text: notice.text, level: notice.level), maxWidth: 170)]
         }
-        return modules.prefix(2).map { Wing($0, maxWidth: 110) }
+        return modules.prefix(2).map { Wing($0, maxWidth: 110 + equalizerWidth($0)) }
     }
 }

@@ -19,6 +19,10 @@ struct ResearchGallery {
             notices: NoticeCenter(), directory: dir, now: { self.fixedNow }, timeZone: { self.seoul },
             open: { _ in }, openURL: { _ in }, reveal: { _ in },
             texOutput: dir.appending(path: "cache"), texTools: tools, texTimeout: .seconds(30),
+            fetchArXiv: { _ in
+                ArXivRecord(id: "2401.01234", title: "Retrieval-Augmented Generation for Long Korean Documents", authors: ["Minsu Kim", "Hana Choi"], year: 2024, category: "cs.CL")
+            },
+            copy: { _ in },
             chooseFiles: { _, _, _, _ in [] })
     }
 
@@ -138,6 +142,20 @@ struct ResearchGallery {
         filled.part = .papers
         try await snapshot("research-papers", [filled])
         try await snapshot("research-papers-small", [filled], size: .small)
+
+        // arXiv 입력 칸: 빈 목록, 채워진 목록, 등록 결과, 영어
+        empty.showsArXivField = true
+        try await snapshot("research-arxiv-empty-small", [empty], size: .small)
+        filled.showsArXivField = true
+        filled.arXivText = "https://arxiv.org/abs/2401.01234v2"
+        try await snapshot("research-arxiv-small", [filled], size: .small)
+        filled.addArXiv()
+        try await waitUntil { filled.feedback != nil }
+        try await snapshot("research-arxiv-added-small", [filled], size: .small)
+        filled.arXivText = "2401"
+        defer { L10n.language = .system }
+        filled.addArXiv()
+        try await snapshot("research-arxiv-refused-small-en", [filled], size: .small, language: .en)
     }
 
     @Test func latex() async throws {

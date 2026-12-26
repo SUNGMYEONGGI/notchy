@@ -13,6 +13,12 @@ nonisolated struct AlbumPalette: Equatable, Sendable {
         cardBorder: Color(red: 0.25, green: 0.72, blue: 0.44).opacity(0.28)
     )
 
+    static let appleMusic = AlbumPalette(
+        glow: Color(red: 0.92, green: 0.30, blue: 0.42),
+        cardFill: Color(red: 0.20, green: 0.11, blue: 0.14),
+        cardBorder: Color(red: 0.92, green: 0.45, blue: 0.54).opacity(0.28)
+    )
+
     static let monochrome = AlbumPalette(
         glow: Color(white: 0.45),
         cardFill: Color(white: 0.17),
@@ -107,7 +113,7 @@ nonisolated struct AlbumPalette: Equatable, Sendable {
     }
 }
 
-/// 앨범 커버. 음악 화면이나 홈 카드가 보일 때 공식 Spotify 이미지 서버에서 내려받으며, 메모리에만 잠시 둔다.
+/// 앨범 커버. Spotify는 공식 이미지 서버에서 내려받고 Apple Music은 앱에서 읽는다. 메모리에만 잠시 둔다.
 @Observable
 final class ArtworkStore {
     var isEnabled: Bool {
@@ -117,10 +123,19 @@ final class ArtworkStore {
         }
     }
 
+    /// 접힌 노치에 커버와 이퀄라이저를 보일지.
+    var showsInCompact: Bool { didSet { defaults.set(showsInCompact, forKey: Self.compactKey) } }
+    /// 접힌 노치에 보이는 곡의 커버. 곡이 바뀔 때만 바뀐다.
+    private(set) var compactURL: URL?
+
     private static let enabledKey = "media.showsArtwork"
+    private static let compactKey = "media.showsCompactArtwork"
     /// 이전 곡으로 돌아갈 때 다시 받지 않을 만큼만 메모리에 둔다.
     private static let limit = 8
     private var images: [(url: URL, image: CGImage, palette: AlbumPalette)] = []
+    /// 접힌 노치와 펼친 화면이 같은 커버를 두 번 받지 않게 한다.
+    @ObservationIgnored private var loading: [URL: Task<(CGImage, AlbumPalette)?, Never>] = [:]
+    @ObservationIgnored private var compactTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetch: @Sendable (URL) async throws -> CGImage
 
@@ -128,27 +143,53 @@ final class ArtworkStore {
         self.defaults = defaults
         self.fetch = fetch
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        showsInCompact = defaults.object(forKey: Self.compactKey) as? Bool ?? true
     }
 
     func image(for url: URL?) -> CGImage? { images.first { $0.url == url }?.image }
-    func palette(for url: URL?) -> AlbumPalette { images.first { $0.url == url }?.palette ?? .fallback }
+    func palette(for url: URL?, app: MusicApp = .spotify) -> AlbumPalette {
+        images.first { $0.url == url }?.palette ?? (app == .spotify ? .fallback : .appleMusic)
+    }
 
     /// 받지 못하면 아무것도 바꾸지 않는다. 화면은 직접 그린 그림을 계속 보여 준다.
     func load(_ url: URL?) async {
-        guard isEnabled, let url, ArtworkDownload.isAllowed(url), image(for: url) == nil,
-              let image = try? await fetch(url) else { return }
-        let palette = await AlbumPalette.extractAsync(from: image)
+        guard isEnabled, let url, ArtworkDownload.isAllowed(url) || url.scheme == MusicApp.artworkScheme, image(for: url) == nil else { return }
+        let task = loading[url] ?? Task { [fetch] in
+            guard let image = try? await fetch(url) else { return nil }
+            return (image, await AlbumPalette.extractAsync(from: image))
+        }
+        loading[url] = task
+        let result = await task.value
+        loading[url] = nil
+        guard let (image, palette) = result else { return }
         // 받는 동안 설정을 껐거나 화면이 사라졌을 수 있다.
         guard isEnabled, !Task.isCancelled, self.image(for: url) == nil else { return }
         images.append((url, image, palette))
         if images.count > Self.limit { images.removeFirst() }
     }
 
-    func clear() { images = [] }
+    /// 접힌 노치에 보일 커버를 정한다. 같은 곡이면 아무 일도 하지 않는다.
+    func showInCompact(_ url: URL?) {
+        let url = isEnabled && showsInCompact ? url : nil
+        guard url != compactURL else { return }
+        compactURL = url
+        compactTask?.cancel()
+        compactTask = url.map { url in Task { [weak self] in await self?.load(url) } }
+    }
+
+    func clear() {
+        images = []
+        loading.values.forEach { $0.cancel() }
+        loading = [:]
+        compactTask?.cancel()
+        compactURL = nil
+    }
 }
 
 nonisolated enum ArtworkDownload {
     static let maxBytes = 2_000_000
+    /// 음악 앱에서 바로 읽는 커버는 원본 크기라 더 크다.
+    static let maxRawBytes = 12_000_000
     static let allowedHosts: Set<String> = [
         "i.scdn.co",
         "mosaic.scdn.co",
@@ -188,6 +229,12 @@ nonisolated enum ArtworkDownload {
             guard data.count < maxBytes else { throw URLError(.dataLengthExceedsMaximum) }
             data.append(byte)
         }
+        return try decode(data)
+    }
+
+    @concurrent static func decodeAsync(_ data: Data) async throws -> CGImage { try decode(data) }
+
+    private static func decode(_ data: Data) throws -> CGImage {
         // 압축된 크기가 작아도 펼치면 클 수 있으므로 화면에 필요한 크기로만 푼다.
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 640,

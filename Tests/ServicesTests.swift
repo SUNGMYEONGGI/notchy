@@ -50,8 +50,8 @@ struct ProcessRunnerTests {
 
     @Test func doesNotWaitForABackgroundChild() async throws {
         let start = ContinuousClock.now
-        let result = try await runner.run("/bin/sh", ["-c", "sleep 5 & echo done"])
-        #expect(result.text == "done\n" && ContinuousClock.now - start < .seconds(3))
+        let result = try await runner.run("/bin/sh", ["-c", "sleep 30 & echo done"])
+        #expect(result.text == "done\n" && ContinuousClock.now - start < .seconds(15))
     }
 
     @Test func handlesRapidExitWithImmediateCancellation() async {
@@ -94,6 +94,56 @@ struct OpenTargetTests {
     @Test func tellsAppsFromFiles() {
         #expect(OpenTarget.file(URL(filePath: "/System/Applications/Calculator.app")).value == "com.apple.calculator")
         #expect(OpenTarget.file(URL(filePath: "/tmp")).kind == .path)
+    }
+
+    private func makeApp(_ url: URL, id: String) throws {
+        let contents = url.appending(path: "Contents", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL"], format: .xml, options: 0)
+            .write(to: contents.appending(path: "Info.plist"))
+    }
+
+    @Test func opensTheAppAtItsPathAndFallsBackToTheBundleID() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = folder.appending(path: "Tool.app", directoryHint: .isDirectory), other = URL(filePath: "/other/Tool.app")
+        try makeApp(app, id: "test.tool")
+        let target = OpenTarget.file(app)
+        #expect(target.value == "test.tool" && target.path == app.path)
+        #expect(try target.appURL(find: { _ in other }).path == app.path)
+
+        // 그 자리의 앱이 바뀌었으면 Bundle ID가 같은 앱이 있어도 열지 않는다.
+        try makeApp(app, id: "test.changed")
+        #expect(throws: OpenTarget.Failure.replaced(target.name)) { try target.appURL(find: { _ in other }) }
+
+        try FileManager.default.removeItem(at: app)
+        #expect(try target.appURL(find: { $0 == "test.tool" ? other : nil }) == other)
+        #expect(throws: OpenTarget.Failure.missing(target.name)) { try target.appURL(find: { _ in nil }) }
+    }
+
+    @Test func readsAppsSavedBeforePathsExisted() throws {
+        let old = #"{"id":"6F9619FF-8B86-4D01-B42D-00CF4FC964FF","kind":"app","value":"com.apple.Safari","name":"Safari"}"#
+        let target = try JSONDecoder().decode(OpenTarget.self, from: Data(old.utf8))
+        #expect(target.path == nil)
+        #expect(LauncherEntry.id(target) == "app:com.apple.Safari")
+    }
+
+    @Test func scanShowsEveryCopyOfAnApp() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try makeApp(folder.appending(path: "A/Tool.app"), id: "test.tool")
+        try makeApp(folder.appending(path: "B/Tool.app"), id: "test.tool")
+        try makeApp(folder.appending(path: "B/Tool Beta.app"), id: "test.tool")
+        try FileManager.default.createSymbolicLink(at: folder.appending(path: "Link.app"), withDestinationURL: folder.appending(path: "A/Tool.app"))
+
+        let found = LauncherEntry.scan([folder])
+        #expect(found.count == 3 && Set(found.map(\.id)).count == 3)
+        #expect(found.count { $0.id == "app:test.tool" } == 1)
+        // 이름이 같은 둘만 폴더로 구분한다.
+        let same = found.filter { $0.name == "Tool" }
+        #expect(Set(same.map { ($0.detail as NSString).lastPathComponent }) == ["A", "B"])
+        #expect(found.first { $0.name == "Tool Beta" }?.detail == "앱")
+        #expect(Set(found.compactMap(\.appPath)).count == 3)
     }
 
     @Test func missingTargetsThrowInsteadOfOpening() async {

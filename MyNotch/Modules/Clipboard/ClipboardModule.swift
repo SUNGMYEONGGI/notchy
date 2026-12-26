@@ -84,6 +84,8 @@ final class ClipboardModule: NSObject, NotchModule {
     @ObservationIgnored private var isLoaded = false
     /// 마지막으로 확인한 changeCount. `nil`이면 아직 기준을 잡지 않은 상태.
     @ObservationIgnored private(set) var lastCount: Int?
+    /// 새 내용을 읽어 기록하는 중인 `poll`의 수.
+    @ObservationIgnored private var readsInProgress = 0
     /// 지난 확인 뒤에 맨 앞에 있었던 앱들.
     @ObservationIgnored private var recentApps: Set<String> = []
 
@@ -206,6 +208,8 @@ final class ClipboardModule: NSObject, NotchModule {
         }
         guard count != lastCount else { return }
         self.lastCount = count
+        readsInProgress += 1
+        defer { readsInProgress -= 1 }
 
         await refreshAccess()
         guard !Task.isCancelled, access == .allowed, !isExcluded(apps) else { return }
@@ -301,6 +305,52 @@ final class ClipboardModule: NSObject, NotchModule {
 
     func copy(_ snippet: Snippet) async {
         _ = await write(Data(snippet.text.utf8), as: .string, id: snippet.id)
+    }
+
+    /// 항목을 다른 형식으로 바꾼 글자를 복사한다. 기록은 원래 내용 그대로 둔다.
+    func copy(_ text: String, from item: ClipboardItem) async {
+        _ = await write(Data(text.utf8), as: .string, id: item.id)
+    }
+
+    func copyQR(_ image: CGImage) async -> Bool {
+        guard let png = await QRCode.png(image) else {
+            fail(L10n.tr("클립보드에 복사하지 못했습니다"))
+            return false
+        }
+        return await write(png, as: .png, id: UUID())
+    }
+
+    func handle(_ action: HotKeys.Action) {
+        if action == .plainText { Task { await stripFormatting() } }
+    }
+
+    /// 지금 클립보드를 글자만 남긴다. 사용자가 직접 요청한 동작이라 기록을 멈췄어도 한다.
+    func stripFormatting() async {
+        await refreshAccess()
+        guard access == .allowed else {
+            tell(access == .needsConsent
+                ? L10n.tr("기록 시작을 먼저 눌러 주세요", en: "Start recording first")
+                : L10n.tr("클립보드 접근을 허용해 주세요", en: "Allow clipboard access"), symbol: "lock.fill")
+            return
+        }
+        // 직접 쓴 내용은 기록하지 않으므로, 방금 복사한 원문을 먼저 기록해야 빠지지 않는다.
+        if loop != nil, !isPaused { await poll() }
+        while readsInProgress > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+
+        switch await pasteboard.stripFormatting() {
+        case .stripped: tell(L10n.tr("서식을 지웠습니다", en: "Formatting removed"))
+        case .alreadyPlain: tell(L10n.tr("이미 서식이 없습니다", en: "Already plain text"))
+        case .noText: tell(L10n.tr("복사한 글자가 없습니다", en: "No text to clean up"))
+        case .file: tell(L10n.tr("파일은 그대로 두었습니다", en: "Files left as is"))
+        case .marked: tell(L10n.tr("비밀 내용은 그대로 두었습니다", en: "Private item left as is"))
+        case .changed: tell(L10n.tr("새 내용은 그대로 두었습니다", en: "New copy left as is"))
+        case .failed: fail(L10n.tr("클립보드에 복사하지 못했습니다"))
+        }
+    }
+
+    /// 접힌 노치 옆에 다 보이도록 짧게 쓴다.
+    private func tell(_ text: String, symbol: String = "textformat") {
+        notices.post(Notice(id: id, symbol: symbol, text: text))
     }
 
     private func write(_ data: Data, as type: NSPasteboard.PasteboardType, id: UUID) async -> Bool {

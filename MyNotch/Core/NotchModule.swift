@@ -22,10 +22,13 @@ protocol NotchModule: AnyObject {
     func start()
     /// 모듈이 꺼지거나 앱이 끝날 때 호출된다. 관찰과 타이머를 모두 멈춘다.
     func stop()
-    /// 사용자가 노치를 펼쳐 이 모듈이 보이게 됐을 때 호출된다. 시스템 권한은 여기나 버튼 동작에서만 묻는다.
+    /// 사용자가 노치를 펼치거나 탭을 바꿔 이 모듈이 보이기 직전에 호출된다. 화면의 `onAppear`와 `task`보다 항상 먼저다.
+    /// 숨긴 상태나 전체화면이라 실제로 보이지 않으면 호출되지 않는다. 시스템 권한은 여기나 버튼 동작에서만 묻는다.
     func didOpen()
     /// 홈 탭이 보이게 됐을 때 호출된다. 내용을 새로 읽되 권한은 묻지 않는다.
     func willShowHomeCard()
+    /// 전역 단축키를 눌렀을 때 켜진 모듈 모두에 호출된다. 자기 것이 아니면 무시한다.
+    func handle(_ action: HotKeys.Action)
 }
 
 extension NotchModule {
@@ -34,6 +37,7 @@ extension NotchModule {
     func willShowHomeCard() {}
     var settingsView: AnyView? { nil }
     func didOpen() {}
+    func handle(_ action: HotKeys.Action) {}
 }
 
 /// 노치에 놓은 파일을 받는 모듈.
@@ -45,6 +49,12 @@ protocol FileDropModule: NotchModule {
 struct CompactContent: Equatable {
     var symbol: String
     var text: String
+    /// 0에서 1 사이의 양. 있으면 글자 앞에 짧은 막대를 그린다.
+    var level: Double?
+    /// 있으면 기호 자리에 작은 그림을 그린다.
+    var image: CGImage?
+    /// 글자 뒤에 움직이는 이퀄라이저 막대를 그린다.
+    var isPlaying = false
 }
 
 enum NotchLayout {

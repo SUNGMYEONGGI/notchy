@@ -9,14 +9,17 @@ nonisolated struct OpenTarget: Codable, Hashable, Identifiable, Sendable {
     /// 앱은 Bundle ID, 폴더·파일은 절대 경로, 웹은 주소 전체.
     var value: String
     var name: String
+    /// 앱의 위치. Bundle ID가 같은 앱이 여럿일 때 하나를 가리킨다. 전에 저장한 값에는 없다.
+    var path: String?
 
     enum Failure: LocalizedError, Equatable {
-        case missing(String), notAllowed(String)
+        case missing(String), notAllowed(String), replaced(String)
 
         var errorDescription: String? {
             switch self {
             case .missing(let name): L10n.tr("%@을(를) 찾지 못했습니다", name)
             case .notAllowed(let name): L10n.tr("%@은(는) 열 수 없는 주소입니다", name)
+            case .replaced(let name): L10n.tr("%@ 자리에 다른 앱이 있어 열지 않았습니다", en: "A different app is now at the location of %@, so it was not opened", name)
             }
         }
     }
@@ -34,10 +37,26 @@ nonisolated struct OpenTarget: Codable, Hashable, Identifiable, Sendable {
     }
 
     static func file(_ url: URL) -> OpenTarget {
-        if url.pathExtension == "app", let bundleID = Bundle(url: url)?.bundleIdentifier {
-            return OpenTarget(kind: .app, value: bundleID, name: FileManager.default.displayName(atPath: url.path))
+        if url.pathExtension == "app", let bundleID = bundleID(at: url) {
+            return OpenTarget(kind: .app, value: bundleID, name: FileManager.default.displayName(atPath: url.path), path: url.path)
         }
         return OpenTarget(kind: .path, value: url.path, name: url.lastPathComponent)
+    }
+
+    /// `Bundle`은 한 번 읽은 내용을 기억해서 그 자리의 앱이 바뀐 것을 모른다. iPad 앱처럼 직접 읽지 못하는 것만 맡긴다.
+    private static func bundleID(at url: URL) -> String? {
+        let info = CFBundleCopyInfoDictionaryForURL(url as CFURL) as? [String: Any]
+        return info?[kCFBundleIdentifierKey as String] as? String ?? Bundle(url: url)?.bundleIdentifier
+    }
+
+    /// 저장한 위치에 앱이 없으면 Bundle ID로 찾는다. 다른 앱으로 바뀌었으면 열지 않는다.
+    func appURL(find: (String) -> URL? = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) throws -> URL {
+        if let path, let found = Self.bundleID(at: URL(filePath: path)) {
+            guard found == value else { throw Failure.replaced(name) }
+            return URL(filePath: path)
+        }
+        guard let url = find(value) else { throw Failure.missing(name) }
+        return url
     }
 
     /// `file:`과 `javascript:`는 받지 않는다. zotero, obsidian 같은 앱 주소는 사용자가 직접 등록하므로 허용한다.
@@ -52,8 +71,7 @@ nonisolated struct OpenTarget: Codable, Hashable, Identifiable, Sendable {
         let workspace = NSWorkspace.shared
         switch target.kind {
         case .app:
-            guard let url = workspace.urlForApplication(withBundleIdentifier: target.value) else { throw Failure.missing(target.name) }
-            _ = try await workspace.openApplication(at: url, configuration: .init())
+            _ = try await workspace.openApplication(at: target.appURL(), configuration: .init())
         case .path:
             guard FileManager.default.fileExists(atPath: target.value) else { throw Failure.missing(target.name) }
             _ = try await workspace.open(URL(filePath: target.value), configuration: .init())

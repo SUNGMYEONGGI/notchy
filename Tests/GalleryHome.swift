@@ -11,7 +11,7 @@ struct HomeGallery {
         let spotify = FakeSpotify()
         spotify.state.withLock {
             $0.texts = ["pnam": "밤편지", "pArt": "아이유", "pAlb": "Palette"]
-            $0.numbers = ["pDur": 253_000, "pPos": 97]
+            $0.numbers = ["pDur": 253_000, "pPos": 97, "pVol": 60]
             setUp(&$0)
         }
         return MediaModule(transport: spotify.transport, defaults: MemoryDefaults())
@@ -26,7 +26,7 @@ struct HomeGallery {
                 return ResourceSnapshot(
                     time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
                     traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-            }, assertions: FakeAssertions().assertions)
+            }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
     }
 
     private func home(_ name: String, _ modules: [any NotchModule], size: PanelSize = .standard) async throws {

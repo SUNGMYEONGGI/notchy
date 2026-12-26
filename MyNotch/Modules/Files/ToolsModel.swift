@@ -10,6 +10,12 @@ nonisolated enum FileOperation: Equatable, Sendable {
     case splitPDF(String?)
     case convertImage(UTType)
     case resizeImage(Int)
+    case zip
+    case unzip
+    /// 세로 픽셀 수. 720이나 1080이다.
+    case convertVideo(Int)
+    case convertAudio
+    case makeGIF(MediaTools.GIF)
 
     /// 작업마다 새로 쓰는 임시 폴더의 위치.
     static func workFolder(in parent: URL = FileManager.default.temporaryDirectory) -> URL {
@@ -23,37 +29,44 @@ nonisolated enum FileOperation: Equatable, Sendable {
     ) async throws -> (results: [URL], skipped: Int, firstFrameOnly: Int) {
         try Task.checkCancellation()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { ToolOutput.remove(folder) }
 
         if self == .mergePDF {
             return (try ToolOutput.publish([PDFTools.merge(urls, in: folder, progress: progress)], fallback: fallback), 0, 0)
         }
+        if self == .zip {
+            return (try ToolOutput.publish([await ArchiveTools.zip(urls, in: folder)], fallback: fallback), 0, 0)
+        }
         var skipped = 0, firstFrameOnly = 0
-        let outputs = try urls.enumerated().flatMap { index, url -> [ToolOutput] in
+        var outputs: [ToolOutput] = []
+        for (index, url) in urls.enumerated() {
             try Task.checkCancellation()
             let done = Double(index), total = Double(urls.count)
             let step: @Sendable (Double) -> Void = { progress((done + $0) / total) }
             defer { step(1) }
             do {
-                return try autoreleasepool {
-                    switch self {
-                    case .mergePDF: preconditionFailure()
-                    case .rotatePDF(let degrees): return [try PDFTools.rotate(url, by: degrees, in: folder, progress: step)]
-                    case .extractPDF(let pages): return [try PDFTools.extract(url, pages: pages, in: folder, progress: step)]
-                    case .splitPDF(let ranges): return [try PDFTools.split(url, ranges: ranges, in: folder, progress: step)]
-                    case .convertImage(let type):
-                        let outputs = try ImageTools.convert(url, to: type, in: folder)
-                        firstFrameOnly += ImageTools.usesFirstFrameOnly(url) ? 1 : 0
-                        return outputs
-                    case .resizeImage(let edge):
-                        let outputs = try ImageTools.resize(url, longestEdge: edge, in: folder)
-                        firstFrameOnly += ImageTools.usesFirstFrameOnly(url) ? 1 : 0
-                        return outputs
-                    }
+                switch self {
+                case .mergePDF, .zip: preconditionFailure()
+                case .unzip: outputs.append(try await ArchiveTools.unzip(url, in: folder))
+                case .convertVideo(let height):
+                    outputs.append(try await MediaTools.convertVideo(url, height: height, in: folder, progress: step))
+                case .convertAudio: outputs.append(try await MediaTools.convertAudio(url, in: folder, progress: step))
+                case .makeGIF(let options): outputs.append(try await MediaTools.makeGIF(url, options, in: folder, progress: step))
+                case .rotatePDF(let degrees):
+                    try autoreleasepool { outputs.append(try PDFTools.rotate(url, by: degrees, in: folder, progress: step)) }
+                case .extractPDF(let pages):
+                    try autoreleasepool { outputs.append(try PDFTools.extract(url, pages: pages, in: folder, progress: step)) }
+                case .splitPDF(let ranges):
+                    try autoreleasepool { outputs.append(try PDFTools.split(url, ranges: ranges, in: folder, progress: step)) }
+                case .convertImage(let type):
+                    try autoreleasepool { outputs += try ImageTools.convert(url, to: type, in: folder) }
+                    firstFrameOnly += ImageTools.usesFirstFrameOnly(url) ? 1 : 0
+                case .resizeImage(let edge):
+                    try autoreleasepool { outputs += try ImageTools.resize(url, longestEdge: edge, in: folder) }
+                    firstFrameOnly += ImageTools.usesFirstFrameOnly(url) ? 1 : 0
                 }
             } catch let error as ToolError where error.isSkippable && urls.count > 1 {
                 skipped += 1
-                return []
             }
         }
         guard !outputs.isEmpty else { throw ToolError(L10n.tr("이미지 %lld개가 모두 이미 그 크기 이하입니다. 더 작은 값을 입력해 주세요", skipped)) }
@@ -78,6 +91,9 @@ final class FileTools {
     var phase = Phase.idle
     var pageRanges = ""
     var longestEdge = "1600"
+    /// GIF로 만들 구간. 초 단위다.
+    var gifStart = "0"
+    var gifLength = "5"
 
     @ObservationIgnored private let notices: NoticeCenter?
     @ObservationIgnored private let fallback: URL
@@ -143,7 +159,7 @@ final class FileTools {
         guard let workFolder else { return }
         let deadline = ContinuousClock.now + timeout
         while FileManager.default.fileExists(atPath: workFolder.path), ContinuousClock.now < deadline { usleep(5_000) }
-        try? FileManager.default.removeItem(at: workFolder)
+        ToolOutput.remove(workFolder)
     }
 
     /// `urls`를 골랐을 때 보여 줄 상태. 다른 파일의 결과나 오류는 보이지 않는다.

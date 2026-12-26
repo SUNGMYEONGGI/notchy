@@ -419,7 +419,9 @@ struct ClipboardTests {
 
     @Test(arguments: [
         ("https://example.com/a?b=1", ClipKind.link), ("https://example.com 참고", .text), ("~/Documents/a.pdf", .file),
-        ("#fff", .color(red: 1, green: 1, blue: 1)), (" #FF0000\n", .color(red: 1, green: 0, blue: 0)),
+        ("#fff", .color(ClipColor(red: 1, green: 1, blue: 1))), (" #FF0000\n", .color(ClipColor(red: 1, green: 0, blue: 0))),
+        ("HTTP://example.com\n", .link), ("https://", .text), ("https://a.com\nhttps://b.com", .text), ("http 이야기", .text),
+        ("#fff" + String(repeating: " ", count: 300) + "글", .text),
         ("#12", .text), ("#메모", .text), ("보통 글", .text),
     ])
     func kindOfText(text: String, expected: ClipKind) {

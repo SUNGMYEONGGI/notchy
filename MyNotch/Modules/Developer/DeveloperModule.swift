@@ -25,19 +25,30 @@ struct DeveloperSystem {
     }
     /// 신호를 보낸 뒤 끝날 때까지 기다리는 시간.
     var exitTimeout = Duration.seconds(3)
+    var processes: () async -> [RunningProcess] = { await RunningProcess.mine() }
+    var processName: (pid_t) -> String? = { ProcessIdentity.name($0) }
+    /// 끝나면 한 번 부른다. 돌려준 클로저로 그만둔다.
+    var watchExit: (ProcessIdentity, @escaping @MainActor @Sendable () -> Void) -> () -> Void = { RunningProcess.watchExit(of: $0, $1) }
+    var watchFolder: @MainActor (_ path: String, _ onChange: @escaping @MainActor ([String]) -> Void) -> (() -> Void)? = AutomationSources.live.watchFolder
+    var copy: (String) -> Void = {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString($0, forType: .string)
+    }
 }
 
-/// 저장소 상태, 열린 포트, 터미널 바로가기, Docker 상태. 화면을 열거나 새로고침할 때만 읽는다.
+/// 저장소 상태, 열린 포트, 터미널 바로가기, Docker 상태는 화면을 열거나 새로고침할 때만 읽는다.
+/// 작업 완료는 알림함 폴더와 고른 프로세스에서 신호가 올 때 알린다.
 @Observable
 final class DeveloperModule: NotchModule {
     enum Part: CaseIterable {
-        case repositories, ports, terminal, docker
+        case repositories, ports, terminal, docker, jobs
         var title: String {
             switch self {
             case .repositories: L10n.tr("저장소")
             case .ports: L10n.tr("포트")
             case .terminal: L10n.tr("터미널")
             case .docker: "Docker"
+            case .jobs: L10n.tr("작업", en: "Jobs")
             }
         }
     }
@@ -84,14 +95,39 @@ final class DeveloperModule: NotchModule {
         didSet { defaults.set(preferredTerminal?.rawValue, forKey: Self.terminalKey) }
     }
 
+    /// 최근에 끝난 작업. 새것부터.
+    private(set) var jobs: [JobReport] = []
+    /// 끝나기를 기다리는 프로세스. 앱을 끄면 잊는다.
+    private(set) var watched: [RunningProcess] = []
+    /// `nil`이면 아직 읽지 않았다.
+    private(set) var processes: [RunningProcess]?
+    private(set) var sendsNotifications = false
+    private(set) var isNotificationDenied = false
+
+    @ObservationIgnored private let notices: NoticeCenter
+    @ObservationIgnored private let notifications: SystemNotifications
+    @ObservationIgnored private let jobStore: JSONStore<[JobReport]>
+    @ObservationIgnored private let inbox: JobInbox
+    @ObservationIgnored private var inboxTask: Task<Void, Never>?
+    @ObservationIgnored private var stopInbox: (() -> Void)?
+    @ObservationIgnored private var stopWatching: [ProcessIdentity: () -> Void] = [:]
     @ObservationIgnored private let store: JSONStore<Saved>
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let system: DeveloperSystem
     @ObservationIgnored private var tasks: [Part: Task<Void, Never>] = [:]
     @ObservationIgnored private var isChoosing = false
     private static let terminalKey = "developer.terminal"
+    private static let notificationsKey = "developer.systemNotifications"
+    static let maxJobs = 20, maxWatched = 10
 
-    init(directory: URL = .myNotchData, defaults: UserDefaults = .standard, system: DeveloperSystem = DeveloperSystem()) {
+    init(
+        notices: NoticeCenter = NoticeCenter(), directory: URL = .myNotchData, defaults: UserDefaults = .standard,
+        system: DeveloperSystem = DeveloperSystem(), notifications: SystemNotifications = .live
+    ) {
+        self.notices = notices
+        self.notifications = notifications
+        jobStore = JSONStore("developer-jobs", directory: directory)
+        inbox = JobInbox(folder: directory.appending(path: "inbox", directoryHint: .isDirectory))
         store = JSONStore("developer", directory: directory)
         self.defaults = defaults
         self.system = system
@@ -107,13 +143,23 @@ final class DeveloperModule: NotchModule {
         preferredTerminal = defaults.string(forKey: Self.terminalKey).flatMap(TerminalApp.init)
         findTerminals()
         load()
+        sendsNotifications = defaults.bool(forKey: Self.notificationsKey)
+        jobs = jobStore.load() ?? []
+        guard stopInbox == nil, inbox.prepare() else { return }
+        stopInbox = system.watchFolder(inbox.folder.path) { [weak self] _ in self?.readInbox() }
+        readInbox(atLaunch: true)
     }
 
     func stop() {
         tasks.values.forEach { $0.cancel() }
         (tasks, loading) = ([:], [])
         (message, confirming) = (nil, nil)
-        (repositories, ports, docker) = ([:], nil, nil)
+        (repositories, ports, docker, processes) = ([:], nil, nil, nil)
+        stopInbox?()
+        inboxTask?.cancel()
+        (stopInbox, inboxTask) = (nil, nil)
+        stopWatching.values.forEach { $0() }
+        (stopWatching, watched) = ([:], [])
     }
 
     func didOpen() {
@@ -121,6 +167,8 @@ final class DeveloperModule: NotchModule {
         if store.problem == .unreadable { load() }
         findTerminals()
         refresh()
+        // 폴더 감시가 시작되는 순간에 놓인 파일은 다음 변화 때까지 알려지지 않는다.
+        if stopInbox != nil { readInbox() }
     }
 
     func dismissMessage() { (message, loadProblem) = (nil, nil) }
@@ -210,6 +258,11 @@ final class DeveloperModule: NotchModule {
             let result = await Self.result(system.docker)
             guard !Task.isCancelled else { return }
             docker = result
+        }
+        case .jobs: run(.jobs) { [self] in
+            let result = await system.processes()
+            guard !Task.isCancelled else { return }
+            processes = result
         }
         case .terminal: break
         }
@@ -303,6 +356,138 @@ final class DeveloperModule: NotchModule {
                 confirming = Termination(port: request.port, isForced: true)
             }
         }
+    }
+
+    // MARK: 작업 알림
+
+    /// 알림함에 쌓인 것을 읽어 알린다. 한꺼번에 여러 개면 하나로 묶는다.
+    private func readInbox(atLaunch: Bool = false) {
+        let previous = inboxTask
+        inboxTask = Task { [weak self, inbox] in
+            await previous?.value
+            var reports: [JobReport] = [], hasMore = true
+            while hasMore, !Task.isCancelled {
+                let batch = await inbox.drain()
+                hasMore = batch.hasMore
+                guard let self, !batch.reports.isEmpty else { continue }
+                reports += batch.reports
+                // 파일은 이미 지웠으므로 그사이 멈췄어도 기록은 남긴다.
+                record(batch.reports)
+                if !Task.isCancelled { announce(reports, atLaunch: atLaunch) }
+            }
+        }
+    }
+
+    private func record(_ reports: [JobReport]) {
+        jobs = Array((reports + jobs).sorted { $0.date > $1.date }.prefix(Self.maxJobs))
+        saveJobs()
+    }
+
+    func clearJobs() {
+        jobs = []
+        saveJobs()
+    }
+
+    private func saveJobs() {
+        do { try jobStore.save(jobs) } catch { message = L10n.tr("완료 목록을 저장하지 못했습니다", en: "Couldn't save the finished jobs") }
+    }
+
+    private func announce(_ reports: [JobReport], atLaunch: Bool = false) {
+        let failures = reports.count { $0.status == .failure }
+        var text = reports[0].headline, symbol = reports[0].symbol
+        var body = [reports[0].elapsed, reports[0].detail].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
+        if reports.count > 1 {
+            text = atLaunch
+                ? L10n.tr("꺼진 동안 작업 %lld개 끝남", en: "%lld jobs finished while away", reports.count) : L10n.tr("작업 %lld개 끝남", en: "%lld jobs finished", reports.count)
+            symbol = failures > 0 ? "xmark.circle.fill" : "checkmark.circle.fill"
+            body = failures > 0 ? L10n.tr("%lld개 실패", en: "%lld failed", failures) : ""
+        }
+        notices.post(Notice(id: "developer.job", symbol: symbol, text: text, priority: .alert, duration: 8))
+        guard sendsNotifications else { return }
+        // 묶음을 이어 읽는 동안에는 같은 알림을 고친다.
+        let id = "developer.job.\(reports[0].id)"
+        Task { [notifications] in
+            do { try await notifications.notify(id, text, body) } catch { isNotificationDenied = true }
+        }
+    }
+
+    /// 켤 때만 권한을 묻는다.
+    func setSendsNotifications(_ isOn: Bool) {
+        isNotificationDenied = false
+        guard isOn else { return saveSendsNotifications(false) }
+        Task {
+            let isAllowed = await notifications.authorize()
+            isNotificationDenied = !isAllowed
+            saveSendsNotifications(isAllowed)
+        }
+    }
+
+    private func saveSendsNotifications(_ isOn: Bool) {
+        sendsNotifications = isOn
+        defaults.set(isOn, forKey: Self.notificationsKey)
+    }
+
+    /// 앱에 들어 있는 `mynotch-notify`의 경로를 복사한다. 셸 설정은 고치지 않는다.
+    func copyScriptPath() {
+        guard let path = Bundle.main.path(forResource: "mynotch-notify", ofType: nil) else { return }
+        system.copy(path)
+    }
+
+    // MARK: 프로세스 감시
+
+    /// 지켜보기 시작했으면 `true`.
+    func watch(pid text: String) -> Bool {
+        message = nil
+        guard let pid = pid_t(text.trimmingCharacters(in: .whitespaces)), pid > 1 else {
+            message = L10n.tr("PID는 1보다 큰 숫자로 적어 주세요", en: "Enter a PID greater than 1")
+            return false
+        }
+        guard let identity = system.identity(pid) else {
+            message = system.signal(pid, 0) == EPERM
+                ? L10n.tr("다른 사용자의 프로세스는 볼 수 없습니다", en: "Can't watch another user's process")
+                : L10n.tr("PID %d는 실행 중이 아닙니다", en: "PID %d isn't running", pid)
+            return false
+        }
+        guard identity.canTerminate else {
+            message = L10n.tr("이 프로세스는 볼 수 없습니다", en: "Can't watch this process")
+            return false
+        }
+        return watch(RunningProcess(identity: identity, name: system.processName(pid) ?? "PID \(pid)"))
+    }
+
+    @discardableResult
+    func watch(_ process: RunningProcess) -> Bool {
+        message = nil
+        guard !watched.contains(where: { $0.id == process.id }) else { return true }
+        guard watched.count < Self.maxWatched else {
+            message = L10n.tr("한 번에 %lld개까지 볼 수 있습니다", en: "You can watch up to %lld at a time", Self.maxWatched)
+            return false
+        }
+        // 목록을 본 뒤 끝났거나 PID가 다른 프로세스로 넘어갔을 수 있다.
+        guard process.identity.canTerminate, system.identity(process.pid) == process.identity else {
+            message = L10n.tr("%@은(는) 이미 끝났습니다", en: "%@ has already ended", process.name)
+            processes?.removeAll { $0.id == process.id }
+            return false
+        }
+        watched.append(process)
+        stopWatching[process.id] = system.watchExit(process.identity) { [weak self] in self?.finish(process) }
+        return true
+    }
+
+    func stopWatching(_ process: RunningProcess) {
+        watched.removeAll { $0.id == process.id }
+        stopWatching.removeValue(forKey: process.id)?()
+    }
+
+    private func finish(_ process: RunningProcess) {
+        guard watched.contains(where: { $0.id == process.id }) else { return }
+        stopWatching(process)
+        processes?.removeAll { $0.id == process.id }
+        guard let report = JobReport(
+            title: L10n.tr("%@ 끝남", en: "%@ ended", process.name), status: .info, detail: "PID \(process.pid)",
+            seconds: Date().timeIntervalSince(process.startedAt)) else { return }
+        record([report])
+        announce([report])
     }
 
     // MARK: 터미널

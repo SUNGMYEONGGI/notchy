@@ -20,6 +20,7 @@ struct DeveloperView: View {
                 case .ports: PortsView(module: module)
                 case .terminal: TerminalView(module: module)
                 case .docker: DockerView(module: module)
+                case .jobs: JobsView(module: module)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,6 +58,8 @@ struct DeveloperView: View {
             if case .success(.containers(let context, let items)) = module.docker {
                 return L10n.tr("%@ · 실행 중 %lld개", context, items.count(where: \.isRunning))
             }
+        case .jobs:
+            if !module.watched.isEmpty { return L10n.tr("감시 중 %lld개", en: "Watching %lld", module.watched.count) }
         default: break
         }
         return nil
@@ -536,6 +539,138 @@ private struct DockerView: View {
     }
 }
 
+// MARK: 작업
+
+private struct JobsView: View {
+    let module: DeveloperModule
+    /// 숫자면 PID, 아니면 이름으로 찾는다.
+    @State private var text = ""
+
+    var body: some View {
+        HStack(spacing: 10) {
+            finished
+            running
+        }
+    }
+
+    private var finished: some View {
+        TitledCard(title: L10n.tr("최근 완료", en: "Recently Finished"), symbol: "checklist") {
+            if !module.jobs.isEmpty {
+                Button(L10n.tr("완료 목록 비우기", en: "Clear finished jobs"), systemImage: "trash") { module.clearJobs() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(IconButtonStyle(size: 22, quiet: true))
+                    .help(L10n.tr("완료 목록 비우기", en: "Clear finished jobs"))
+            }
+        } content: {
+            if module.jobs.isEmpty {
+                ModuleMessage(
+                    title: L10n.tr("끝난 작업이 없습니다", en: "No finished jobs"),
+                    detail: L10n.tr("설정 > 개발에서 터미널 명령의\n완료 알림을 받는 방법을 보세요", en: "See Settings > Developer to get\nnotified when a command ends"))
+            } else {
+                list { ForEach(module.jobs, content: row) }
+            }
+        }
+    }
+
+    private func row(_ job: JobReport) -> some View {
+        let date = job.date.formatted(.relative(presentation: .numeric).locale(L10n.locale))
+        return HStack(spacing: 10) {
+            Image(systemName: job.symbol)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(job.status == .failure ? AnyShapeStyle(.orange) : job.status == .success ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            RowText(title: job.headline, detail: [job.elapsed, date, job.detail].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 6)
+        .frame(height: 36)
+        .help(job.detail.isEmpty ? job.title : "\(job.title)\n\(job.detail)")
+        .accessibilityElement(children: .combine)
+    }
+
+    private var running: some View {
+        TitledCard(L10n.tr("끝나면 알림", en: "Notify When Done"), symbol: "bell") {
+            VStack(spacing: 6) {
+                let label = L10n.tr("PID나 프로세스 이름", en: "PID or process name")
+                HStack(spacing: 6) {
+                    TextField(label, text: $text, prompt: Text(verbatim: label).foregroundStyle(Theme.secondary))
+                        .notchField()
+                        .onSubmit(add)
+                    Button(L10n.tr("PID 감시", en: "Watch PID"), systemImage: "plus") {
+                        NSApp.keyWindow?.makeFirstResponder(nil)
+                        add()
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(IconButtonStyle())
+                    .disabled(pid.isEmpty)
+                    .help(L10n.tr("PID 감시", en: "Watch PID"))
+                }
+                let found = matches
+                if module.processes == nil, module.watched.isEmpty {
+                    Loading()
+                } else if found.isEmpty, module.watched.isEmpty {
+                    ModuleMessage(title: L10n.tr("찾는 프로세스가 없습니다", en: "No matching processes"))
+                } else {
+                    list {
+                        ForEach(module.watched) { row($0, isWatched: true) }
+                        ForEach(found) { row($0, isWatched: false) }
+                    }
+                }
+            }
+        }
+    }
+
+    private var pid: String {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return trimmed.allSatisfy(\.isNumber) ? trimmed : ""
+    }
+
+    private var matches: [RunningProcess] {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        return (module.processes ?? []).filter { process in
+            !module.watched.contains(process)
+                && (query.isEmpty || process.name.localizedStandardContains(query) || String(process.pid).hasPrefix(query))
+        }
+    }
+
+    private func add() {
+        if !pid.isEmpty, module.watch(pid: pid) { text = "" }
+    }
+
+    private func row(_ process: RunningProcess, isWatched: Bool) -> some View {
+        Button { if isWatched { module.stopWatching(process) } else { module.watch(process) } } label: {
+            HStack(spacing: 10) {
+                RowText(
+                    title: process.name,
+                    detail: "PID \(process.pid) · " + L10n.tr("%@ 시작", en: "started %@", process.startedAt.formatted(.relative(presentation: .numeric).locale(L10n.locale))))
+                Spacer(minLength: 0)
+                Image(systemName: isWatched ? "bell.fill" : "bell")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isWatched ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .frame(height: 36)
+            .background(isWatched ? Theme.selected : .clear, in: .rect(cornerRadius: 10, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(isWatched ? L10n.tr("알리지 않기", en: "Stop watching") : L10n.tr("끝나면 알리기", en: "Notify when it ends"))
+        .accessibilityHint(isWatched ? L10n.tr("알리지 않기", en: "Stop watching") : L10n.tr("끝나면 알리기", en: "Notify when it ends"))
+        .accessibilityAddTraits(isWatched ? .isSelected : [])
+    }
+
+    private func list(@ViewBuilder _ rows: () -> some View) -> some View {
+        ScrollView { LazyVStack(spacing: 2, content: rows) }
+            .scrollIndicators(.never)
+            .padding(.horizontal, -6)
+    }
+}
+
 // MARK: 설정
 
 struct DeveloperSettings: View {
@@ -580,6 +715,33 @@ struct DeveloperSettings: View {
                 Text("SSH")
             } footer: {
                 note(L10n.tr("~/.ssh/config에 적어 둔 별칭만 넣어도 됩니다. 비밀번호와 키는 저장하지 않으며, 인증은 터미널에서 합니다."))
+            }
+            Section {
+                Toggle(L10n.tr("macOS 알림으로도 보내기", en: "Also send macOS notifications"), isOn: Binding { module.sendsNotifications } set: { module.setSendsNotifications($0) })
+                if module.isNotificationDenied {
+                    LabeledContent {
+                        Button(L10n.tr("시스템 설정 열기", en: "Open System Settings")) { NSWorkspace.shared.open(SystemNotifications.settingsURL) }
+                    } label: {
+                        Text(L10n.tr("이 앱의 알림이 꺼져 있습니다", en: "Notifications are off for this app")).foregroundStyle(.red)
+                    }
+                }
+                LabeledContent {
+                    Button(L10n.tr("경로 복사", en: "Copy Path")) { module.copyScriptPath() }
+                } label: {
+                    Text(verbatim: "mynotch-notify")
+                    Text(L10n.tr("앱에 들어 있는 명령줄 도구", en: "Command-line tool inside the app"))
+                }
+            } header: {
+                Text(L10n.tr("작업 완료 알림", en: "Finished Jobs"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    note(L10n.tr("터미널 명령이 끝나면 결과와 걸린 시간을 알립니다. mynotch-notify 자리에 복사한 경로를 적으세요.", en: "Tells you how a terminal command ended and how long it took. Use the copied path in place of mynotch-notify."))
+                    note("mynotch-notify run make test").monospaced()
+                    note(L10n.tr("Claude Code에서는 Stop 훅의 command에 적습니다.", en: "In Claude Code, set this as the command of a Stop hook."))
+                    note("mynotch-notify \"Claude Code\" success").monospaced()
+                    note(L10n.tr("받은 글은 보여 주기만 하고 실행하지 않습니다.", en: "Received text is only shown, never run."))
+                }
+                .textSelection(.enabled)
             }
         }
         .formStyle(.grouped)
