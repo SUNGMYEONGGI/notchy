@@ -39,8 +39,8 @@ The notch has a character: a pair of eyes that replaces the icon in alerts, the 
 Build and run the Debug app:
 
 ```bash
-xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build build
-open build/Build/Products/Debug/MyNotch.app
+xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build/xcode.noindex build
+open build/xcode.noindex/Build/Products/Debug/MyNotch.app
 ```
 
 Requirements: macOS 27 or later and Xcode 27. A MacBook with a notch is recommended; other displays show a pill instead.
@@ -197,7 +197,7 @@ Panel tests need a physical notch session and take keyboard focus for a moment w
 Export module UI snapshots to PNGs:
 
 ```bash
-TEST_RUNNER_MYNOTCH_GALLERY=/tmp/mynotch-gallery xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build test
+TEST_RUNNER_MYNOTCH_GALLERY=/tmp/mynotch-gallery xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build/xcode.noindex test
 ```
 
 Run the soak monitor against the installed app (defaults to 10 minutes; pass `480 60` for 8 hours):

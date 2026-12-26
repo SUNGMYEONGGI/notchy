@@ -5,7 +5,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
-args=(-scheme MyNotch -destination 'platform=macOS' -derivedDataPath build)
+args=(-scheme MyNotch -destination 'platform=macOS' -derivedDataPath build/xcode.noindex)
+# 테스트용 앱이 설치된 앱과 섞이지 않게 등록을 지운다. 폴더 이름의 .noindex는 Spotlight 검색을 막는다.
+trap '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/build/xcode.noindex/Build/Products/Debug/MyNotch.app" >/dev/null 2>&1' EXIT
 report() { grep -E "error:|✘|Test run with|\*\* TEST" "$1" | sort -u; }
 if ! xcodebuild build-for-testing "${args[@]}" >build/test-build.log 2>&1; then
     grep -E "error:" build/test-build.log | sort -u; echo "빌드 실패: build/test-build.log"; exit 1
