@@ -220,12 +220,13 @@ nonisolated enum LyricsDownload {
         var searchItems = [URLQueryItem(name: "track_name", value: cleanTitle)]
         if !mainArtist.isEmpty { searchItems.append(URLQueryItem(name: "artist_name", value: mainArtist)) }
 
-        var records = try await search(items: searchItems, session: session)
-        if records.isEmpty {
-            let combined = [cleanTitle, mainArtist].filter { !$0.isEmpty }.joined(separator: " ")
-            if !combined.isEmpty {
-                records = try await search(items: [URLQueryItem(name: "q", value: combined)], session: session)
-            }
+        let records: [LRCLibRecord]
+        do {
+            records = try await findRecords(searchItems, query: query, cleanTitle: cleanTitle, mainArtist: mainArtist, session: session)
+        } catch {
+            // 이미 받은 일반 가사까지 잃지 않는다.
+            guard let fallbackPlain, !Task.isCancelled else { throw error }
+            return .plain(fallbackPlain)
         }
 
         if let best = bestCandidate(from: records, query: query, cleanTitle: cleanTitle, mainArtist: mainArtist) {
@@ -242,12 +243,44 @@ nonisolated enum LyricsDownload {
         return fallbackPlain.map(TrackLyrics.plain) ?? .unavailable
     }
 
+    private static func findRecords(
+        _ items: [URLQueryItem], query: LyricsQuery, cleanTitle: String, mainArtist: String, session: URLSession
+    ) async throws -> [LRCLibRecord] {
+        var records = try await search(items: items, session: session)
+        if !records.isEmpty { return records }
+        let combined = [cleanTitle, mainArtist].filter { !$0.isEmpty }.joined(separator: " ")
+        if !combined.isEmpty {
+            records = try await search(items: [URLQueryItem(name: "q", value: combined)], session: session)
+        }
+        // 음악 앱은 가수를 "김승민"으로, 가사 서버는 "Kim Seungmin"으로 적기도 해 가수 이름으로는 찾지 못한다.
+        guard records.isEmpty, hasNonLatin(mainArtist), let duration = query.duration else { return records }
+        func isSameSong(_ record: LRCLibRecord) -> Bool {
+            guard let name = record.trackName, let artist = record.artistName, let length = record.duration else { return false }
+            // 로마자가 아닌 이름끼리 다르면 다른 가수다.
+            return cleanedTitle(name).lowercased() == cleanTitle.lowercased()
+                && !hasNonLatin(primaryArtist(String(artist.prefix { !";/".contains($0) })))
+                && abs(length - Double(duration)) <= 2
+        }
+        let title = URLQueryItem(name: "track_name", value: cleanTitle)
+        if !query.album.isEmpty {
+            let album = URLQueryItem(name: "album_name", value: query.album)
+            records = try await search(items: [title, album], session: session).filter(isSameSong)
+            if !records.isEmpty { return records }
+        }
+        // 제목과 길이만 같은 외국 곡을 거르려고, 가사에도 로마자가 아닌 글자가 있어야 받아들인다.
+        return try await search(items: [title], session: session).filter {
+            isSameSong($0) && hasNonLatin($0.syncedLyrics ?? $0.plainLyrics ?? "")
+        }
+    }
+
+    private static func hasNonLatin(_ text: String) -> Bool { text.contains(/[\p{L}&&\P{Script=Latin}]/) }
+
     private static func search(items: [URLQueryItem], session: URLSession) async throws -> [LRCLibRecord] {
         guard let url = makeURL(path: "/api/search", items: items),
               let data = try await getData(from: url, session: session),
               let records = try? JSONDecoder().decode([LRCLibRecord].self, from: data)
         else { return [] }
-        return records
+        return records.filter { $0.syncedLyrics != nil || $0.plainLyrics != nil || $0.instrumental == true }
     }
 
     private static func bestCandidate(
