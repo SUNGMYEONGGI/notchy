@@ -33,8 +33,13 @@ final class NotchController: NSResponder {
     @ObservationIgnored var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     @ObservationIgnored private var isRunning = false
-    /// hover로 펼치거나 닫기 전의 대기.
+    /// hover로 펼치거나 keyLost 닫기 전의 대기.
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
+    /// hover 상태에서 mouseExited 누락에 대비해 포인터 위치를 감시하는 작업.
+    @ObservationIgnored private var hoverWatchTask: Task<Void, Never>?
+    @ObservationIgnored private var outsideSince: ContinuousClock.Instant?
+    @ObservationIgnored private var globalClickMonitor: Any?
+    @ObservationIgnored private var localClickMonitor: Any?
     @ObservationIgnored private var releaseTask: Task<Void, Never>?
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     @ObservationIgnored private var spaceTask: Task<Void, Never>?
@@ -85,7 +90,8 @@ final class NotchController: NSResponder {
         isRunning = false
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
-        for task in [hoverTask, releaseTask, settleTask, spaceTask] { task?.cancel() }
+        for task in [hoverTask, hoverWatchTask, releaseTask, settleTask, spaceTask] { task?.cancel() }
+        stopHoverWatch()
         // contentView가 이 객체를 붙잡고 있으므로 함께 놓아준다.
         panel.contentView = nil
         panel.close()
@@ -114,7 +120,7 @@ final class NotchController: NSResponder {
     @objc private func menuClosed(_ notification: Notification) {
         guard notification.object is NSMenu, isMenuOpen else { return }
         isMenuOpen = false
-        if state == .hovering { closeWhenPointerLeaves() }
+        if state == .hovering { startHoverWatch() }
     }
 
     // MARK: 포인터
@@ -125,8 +131,11 @@ final class NotchController: NSResponder {
     func pointerEntered() {
         // 닫히는 애니메이션 중에는 창이 노치보다 커서 바깥에서도 이벤트가 온다.
         guard isPointer(in: frame), state == .idle || state == .hovering else { return }
+        if state == .hovering {
+            outsideSince = nil
+            return
+        }
         hoverTask?.cancel()
-        guard state == .idle else { return }
         guard settings.openDelay > 0 else { return openByHover() }
         hoverTask = Task { [weak self, delay = settings.openDelay] in
             try? await Task.sleep(for: .seconds(delay))
@@ -145,30 +154,72 @@ final class NotchController: NSResponder {
         // 고정 상태에서는 hoverTask가 `keyLost()`의 닫기 대기일 수 있으므로 취소하지 않는다.
         guard state != .pinned, !isPointer(in: frame) else { return }
         if state == .hovering {
-            closeWhenPointerLeaves()
+            if !isBusy, settings.closeDelay <= 0 { return send(.pointerExited) }
+            outsideSince = outsideSince ?? .now
+            startHoverWatch()
         } else {
             hoverTask?.cancel()
             send(.pointerExited)
         }
     }
 
-    /// 드래그, 드롭, 메뉴를 거치면 mouseExited가 오지 않을 수 있어, 닫힐 때까지 포인터 위치를 직접 확인한다.
-    private func closeWhenPointerLeaves() {
-        hoverTask?.cancel()
-        hoverTask = Task { [weak self] in
-            while let self, state == .hovering {
-                if !isPointer(in: frame), !isBusy, settings.closeDelay == 0 { return send(.pointerExited) }
-                try? await Task.sleep(for: .seconds(max(settings.closeDelay, 0.05)))
-                if Task.isCancelled { return }
-                if !isPointer(in: frame), !isBusy { return send(.pointerExited) }
+    /// 드래그, 드롭, 메뉴, 툴팁을 거치면 mouseExited가 오지 않을 수 있어 hover 동안에만 감시한다.
+    private func startHoverWatch() {
+        if globalClickMonitor == nil {
+            globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.outsideClick() }
             }
         }
+        if localClickMonitor == nil {
+            localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                if let self, event.window !== panel, event.window?.parent !== panel {
+                    Task { @MainActor [weak self] in self?.outsideClick() }
+                }
+                return event
+            }
+        }
+        guard hoverWatchTask == nil else { return }
+        hoverWatchTask = Task { [weak self] in
+            while let self, state == .hovering, !Task.isCancelled {
+                if isPointer(in: frame) || isBusy {
+                    outsideSince = nil
+                } else {
+                    let since = outsideSince ?? .now
+                    outsideSince = since
+                    if settings.closeDelay <= 0 || ContinuousClock.now - since >= .seconds(settings.closeDelay) {
+                        send(.pointerExited)
+                        return
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            self?.hoverWatchTask = nil
+        }
+    }
+
+    private func stopHoverWatch() {
+        hoverWatchTask?.cancel()
+        hoverWatchTask = nil
+        outsideSince = nil
+        if let monitor = globalClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalClickMonitor = nil
+        }
+        if let monitor = localClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            localClickMonitor = nil
+        }
+    }
+
+    func outsideClick() {
+        guard state == .hovering, !isBusy, !isPointer(in: frame) else { return }
+        dismiss()
     }
 
     /// 끌어내기, 열린 메뉴, 확인 창처럼 포인터나 포커스가 패널을 떠나도 닫으면 안 되는 동안.
     private var isBusy: Bool {
         isPressing || isMenuOpen || panel.attachedSheet != nil
-            || panel.childWindows?.contains(where: \.isVisible) == true
+            || panel.childWindows?.contains(where: { $0.isVisible && !$0.ignoresMouseEvents }) == true
     }
 
     private func mouseDown(needsKeyboard: Bool) {
@@ -182,7 +233,7 @@ final class NotchController: NSResponder {
             }
             guard let self else { return }
             isPressing = false
-            if state == .hovering { closeWhenPointerLeaves() }
+            if state == .hovering { startHoverWatch() }
         }
     }
 
@@ -251,7 +302,7 @@ final class NotchController: NSResponder {
     func dragCancelled() {
         guard state.isDropping else { return }
         send(.dragCancelled)
-        if state == .hovering { closeWhenPointerLeaves() }
+        if state == .hovering { startHoverWatch() }
     }
 
     func drop(_ urls: [URL]) -> Bool {
@@ -259,7 +310,7 @@ final class NotchController: NSResponder {
         module.receive(urls)
         registry.select(module.id)
         send(.dropped)
-        if state == .hovering { closeWhenPointerLeaves() }
+        if state == .hovering { startHoverWatch() }
         return true
     }
 
@@ -270,6 +321,7 @@ final class NotchController: NSResponder {
         let next = previous.next(event)
         guard next != previous else { return }
         state = next
+        if next == .hovering { startHoverWatch() } else { stopHoverWatch() }
         panel.acceptsKey = next == .pinned || next == .dropping(from: .pinned)
         update(animated: true)
         // 숨겨야 하는 상황이면 상태가 idle로 돌아갔다. 보이지 않는 모듈을 열면 권한 창만 뜬다.
@@ -332,6 +384,7 @@ final class NotchController: NSResponder {
 
     private func hide() {
         hoverTask?.cancel()
+        stopHoverWatch()
         settleTask?.cancel()
         state = .idle
         panel.acceptsKey = false
