@@ -58,6 +58,7 @@ final class WorkspaceModule: NotchModule {
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var scriptTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private let store: JSONStore<Saved>
     @ObservationIgnored private let notices: NoticeCenter
     @ObservationIgnored private let open: (OpenTarget) async throws -> Void
@@ -65,6 +66,7 @@ final class WorkspaceModule: NotchModule {
     @ObservationIgnored private let screens: () -> [CGRect]
     @ObservationIgnored private let placementWait: Duration
     @ObservationIgnored private let scan: @Sendable () -> [LauncherEntry]
+    @ObservationIgnored private let scriptSource: () -> String
 
     init(
         notices: NoticeCenter, scripts: ScriptLibrary, directory: URL = .myNotchData,
@@ -72,7 +74,8 @@ final class WorkspaceModule: NotchModule {
         windowClient: WindowClient = .live,
         screens: @escaping () -> [CGRect] = { WindowLayout.screens() },
         placementWait: Duration = .seconds(10),
-        scan: @escaping @Sendable () -> [LauncherEntry] = { LauncherEntry.scan(LauncherEntry.appFolders) }
+        scan: @escaping @Sendable () -> [LauncherEntry] = { LauncherEntry.scan(LauncherEntry.appFolders) },
+        scriptSource: @escaping () -> String = { WorkspaceModule.source }
     ) {
         self.notices = notices
         self.scripts = scripts
@@ -82,6 +85,7 @@ final class WorkspaceModule: NotchModule {
         self.screens = screens
         self.placementWait = placementWait
         self.scan = scan
+        self.scriptSource = scriptSource
     }
 
     var expandedView: AnyView { AnyView(WorkspaceView(module: self)) }
@@ -101,7 +105,11 @@ final class WorkspaceModule: NotchModule {
         cancelOpening()
         scanTask?.cancel()
         (isScanning, pending) = (false, nil)
-        scripts.cancelAll(source: Self.source)
+        for (id, task) in scriptTasks {
+            task.cancel()
+            scripts.cancel(id)
+        }
+        scriptTasks = [:]
     }
 
     func didOpen() {
@@ -367,9 +375,11 @@ final class WorkspaceModule: NotchModule {
             pending = script
             return
         }
-        Task {
+        scriptTasks[id] = Task { [weak self] in
+            guard let self else { return }
+            defer { scriptTasks[id] = nil }
             do {
-                let run = try await scripts.run(id, source: Self.source, confirmed: confirmed)
+                let run = try await scripts.run(id, source: scriptSource(), confirmed: confirmed)
                 (feedback, lastRun) = (nil, run)
                 guard isRunning, run.status != .cancelled else { return }
                 let isSuccess = run.status == .success

@@ -122,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let settings = try Backup().applyStaged(), let domain = Bundle.main.bundleIdentifier else { return }
             UserDefaults.standard.setPersistentDomain(settings, forName: domain)
         } catch {
-            NSLog("MyNotch: 백업을 복원하지 못함: \(error)")
+            NSLog("%@", "MyNotch: 백업을 복원하지 못함: \(Redactor.redact(error.localizedDescription))")
         }
     }
 

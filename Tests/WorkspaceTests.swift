@@ -431,4 +431,33 @@ struct WorkspaceTests {
         module.didOpen()
         #expect(module.query == "ㅅㅍ")
     }
+
+    @Test func stopCancelsLauncherScriptsEvenAfterLanguageChange() async throws {
+        let f = try WorkspaceFixture()
+        defer { f.cleanUp() }
+        let slowPath = try f.makeScript("sleep 20", name: "slow-lang.sh")
+        let script = RegisteredScript(name: "언어전환", path: slowPath, timeout: 30)
+        var sourceName = "실행기"
+        let module = WorkspaceModule(
+            notices: f.notices,
+            scripts: f.scripts,
+            directory: f.data,
+            open: { _ in },
+            windowClient: WindowClient(isTrusted: { false }, requestTrust: {}, frames: { _ in [] }, place: { _, _ in .done }),
+            screens: { [] },
+            placementWait: .milliseconds(40),
+            scan: { [] },
+            scriptSource: { sourceName })
+        module.start()
+        try module.scripts.register(script)
+
+        let entry = try #require(module.results.first { $0.id == "script:\(script.id)" })
+        module.launch(entry)
+        try await waitUntil { module.scripts.isRunning(script.id) }
+
+        sourceName = "Launcher"
+        module.stop()
+        try await waitUntil { !module.scripts.isRunning(script.id) }
+        #expect(module.scripts.history.first?.status == .cancelled)
+    }
 }

@@ -470,4 +470,57 @@ struct ResearchModuleTests {
         #expect(module.data.texFiles.isEmpty)
         #expect(FileManager.default.fileExists(atPath: texURL.path))
     }
+
+    @Test func rejectsDisguisedSchemesAndTrimsCitationURLs() throws {
+        let bib = """
+        @article{evil1, title={Bad Scheme 1}, url={http-evil://payload}}
+        @article{evil2, title={Bad Scheme 2}, url={httpcustom://x}}
+        @article{evil3, title={Bad Scheme 3}, url={ssh://host}}
+        """
+        let bibContents = CitationFile.bibTeX(bib)
+        #expect(bibContents.citations.count == 3)
+        for citation in bibContents.citations {
+            #expect(citation.link == nil, "Expected nil link for \(citation.title), got \(String(describing: citation.link))")
+        }
+
+        let json = """
+        [
+          {"title": "Bad 1", "URL": "http-evil://payload"},
+          {"title": "Bad 2", "URL": "httpcustom://x"},
+          {"title": "Bad 3", "URL": "ssh://host"},
+          {"title": "Trimmed Web", "URL": "  https://example.org/p  "}
+        ]
+        """
+        let jsonContents = try CitationFile.cslJSON(Data(json.utf8))
+        #expect(jsonContents.citations.count == 4)
+        #expect(jsonContents.citations[0].link == nil)
+        #expect(jsonContents.citations[1].link == nil)
+        #expect(jsonContents.citations[2].link == nil)
+        #expect(jsonContents.citations[3].link == "https://example.org/p")
+    }
+
+    @Test func openPaperLinkRevalidatesAllowedSchemes() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var opened: [OpenTarget] = []
+        let module = ResearchModule(
+            notices: NoticeCenter(), directory: dir, open: { opened.append($0) },
+            openURL: { _ in }, reveal: { _ in }, texOutput: dir.appending(path: "cache"),
+            texTools: [], chooseFiles: { _, _, _, _ in [] })
+
+        module.openPaperLink(Paper(title: "Evil SSH", link: "ssh://evil.example"))
+        #expect(module.problem != nil)
+        module.openPaperLink(Paper(title: "Evil Shortcut", link: "shortcuts://run-shortcut?name=x"))
+        #expect(module.problem != nil)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(opened.isEmpty)
+
+        module.openPaperLink(Paper(title: "Good Web", link: "https://example.org/p"))
+        try await waitUntil { opened.count == 1 }
+        #expect(opened[0].value == "https://example.org/p")
+
+        module.openPaperLink(Paper(title: "Good Zotero", link: "zotero://select/library/items/ABCD"))
+        try await waitUntil { opened.count == 2 }
+        #expect(opened[1].value == "zotero://select/library/items/ABCD")
+    }
 }

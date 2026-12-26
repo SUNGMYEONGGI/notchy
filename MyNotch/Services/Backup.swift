@@ -33,7 +33,7 @@ struct Backup {
                 try files.createDirectory(at: copy, withIntermediateDirectories: false)
             }
             // macOS가 창 위치 등을 저장한 값은 빼고 앱이 정한 값만 담는다.
-            let own = settings.filter { !$0.key.hasPrefix("NS") && !$0.key.hasPrefix("com.apple.") }
+            let own = Self.filterSettings(settings)
             try PropertyListSerialization.data(fromPropertyList: own, format: .xml, options: 0)
                 .write(to: folder.appending(path: Self.settingsName), options: .atomic)
         } catch {
@@ -46,14 +46,14 @@ struct Backup {
 
     /// 백업을 확인하고 옆에 복사해 둔다. 지금 데이터는 그대로다.
     func stage(_ backup: URL) throws {
-        guard try settings(in: backup) != nil,
-              (try? backup.appending(path: Self.dataName).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-        else { throw Failure.notABackup }
+        try validateBackup(backup)
+        guard try settings(in: backup) != nil else { throw Failure.notABackup }
         try cancelStaged()
         let partial = staged.appendingPathExtension("partial")
         try? files.removeItem(at: partial)
         try files.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
         try files.copyItem(at: backup, to: partial)
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: partial.path)
         try files.moveItem(at: partial, to: staged)
     }
 
@@ -66,13 +66,14 @@ struct Backup {
     /// 준비된 복원이 있으면 적용하고 설정을 돌려준다. 지금 데이터는 지우지 않고 이름을 바꿔 남긴다.
     func applyStaged(now: Date = Date()) throws -> [String: Any]? {
         guard isStaged else { return nil }
+        try validateBackup(staged)
         guard let settings = try settings(in: staged) else { throw Failure.notABackup }
         let old = data.deletingLastPathComponent().appending(path: "\(data.lastPathComponent) 복원 전 \(Self.stamp(now))")
         let hadData = files.fileExists(atPath: data.path)
         if hadData { try files.moveItem(at: data, to: old) }
         do {
             try files.moveItem(at: staged.appending(path: Self.dataName), to: data)
-            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: data.path)
+            try tightenPermissions(at: data)
         } catch {
             if hadData, !files.fileExists(atPath: data.path) { try? files.moveItem(at: old, to: data) }
             throw error
@@ -83,8 +84,70 @@ struct Backup {
 
     private func settings(in folder: URL) throws -> [String: Any]? {
         let url = folder.appending(path: Self.settingsName)
-        guard files.fileExists(atPath: url.path) else { return nil }
-        return try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any]
+        guard Self.isRealFile(url.path) else { return nil }
+        guard let raw = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any] else { return nil }
+        return Self.filterSettings(raw)
+    }
+
+    private static func filterSettings(_ settings: [String: Any]) -> [String: Any] {
+        settings.filter { !$0.key.hasPrefix("NS") && !$0.key.hasPrefix("com.apple.") }
+    }
+
+    private func validateBackup(_ folder: URL) throws {
+        guard Self.isRealDirectory(folder.path),
+              Self.isRealFile(folder.appending(path: Self.settingsName).path),
+              Self.isRealDirectory(folder.appending(path: Self.dataName).path)
+        else { throw Failure.notABackup }
+        try validateTree(at: folder.appending(path: Self.dataName))
+    }
+
+    private func validateTree(at directory: URL) throws {
+        let children: [String]
+        do {
+            children = try files.contentsOfDirectory(atPath: directory.path)
+        } catch {
+            throw Failure.notABackup
+        }
+        for name in children {
+            let child = directory.appending(path: name)
+            var info = stat()
+            guard lstat(child.path, &info) == 0 else { throw Failure.notABackup }
+            switch info.st_mode & S_IFMT {
+            case S_IFREG:
+                continue
+            case S_IFDIR:
+                try validateTree(at: child)
+            default:
+                throw Failure.notABackup
+            }
+        }
+    }
+
+    private func tightenPermissions(at directory: URL) throws {
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        for name in try files.contentsOfDirectory(atPath: directory.path) {
+            let child = directory.appending(path: name)
+            var info = stat()
+            guard lstat(child.path, &info) == 0 else { throw Failure.notABackup }
+            switch info.st_mode & S_IFMT {
+            case S_IFREG:
+                try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: child.path)
+            case S_IFDIR:
+                try tightenPermissions(at: child)
+            default:
+                throw Failure.notABackup
+            }
+        }
+    }
+
+    private static func isRealDirectory(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFDIR
+    }
+
+    private static func isRealFile(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
     }
 
     private static func stamp(_ date: Date) -> String {

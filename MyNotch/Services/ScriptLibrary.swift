@@ -156,12 +156,41 @@ final class ScriptLibrary {
 
     /// 링크를 따라간 실제 파일이 나만 고칠 수 있는 실행 파일인지 본다.
     nonisolated static func check(_ path: String) throws {
+        guard path.hasPrefix("/") else { throw FileProblem.missing }
+        var linkInfo = stat()
+        guard lstat(path, &linkInfo) == 0 else { throw FileProblem.missing }
+        if (linkInfo.st_mode & S_IFMT) == S_IFLNK {
+            guard linkInfo.st_uid == getuid() || linkInfo.st_uid == 0 else { throw FileProblem.wrongOwner }
+        }
         var info = stat()
-        guard path.hasPrefix("/"), stat(path, &info) == 0 else { throw FileProblem.missing }
+        guard stat(path, &info) == 0 else { throw FileProblem.missing }
         guard info.st_mode & S_IFMT == S_IFREG else { throw FileProblem.notFile }
         guard info.st_uid == getuid() || info.st_uid == 0 else { throw FileProblem.wrongOwner }
         guard info.st_mode & (S_IWGRP | S_IWOTH) == 0 else { throw FileProblem.writableByOthers }
+        try checkAncestors(of: path)
+        if let resolved = realpath(path, nil) {
+            defer { free(resolved) }
+            try checkAncestors(of: String(cString: resolved))
+        }
         guard FileManager.default.isExecutableFile(atPath: path) else { throw FileProblem.notExecutable }
+    }
+
+    private nonisolated static func checkAncestors(of path: String) throws {
+        var dir = (path as NSString).deletingLastPathComponent
+        while !dir.isEmpty {
+            var linkInfo = stat()
+            guard lstat(dir, &linkInfo) == 0 else { throw FileProblem.missing }
+            if (linkInfo.st_mode & S_IFMT) == S_IFLNK {
+                guard linkInfo.st_uid == getuid() || linkInfo.st_uid == 0 else { throw FileProblem.wrongOwner }
+            }
+            var dirInfo = stat()
+            guard stat(dir, &dirInfo) == 0 else { throw FileProblem.missing }
+            guard dirInfo.st_uid == getuid() || dirInfo.st_uid == 0 else { throw FileProblem.wrongOwner }
+            guard (dirInfo.st_mode & S_IWOTH) == 0 || (dirInfo.st_mode & S_ISVTX) != 0 else { throw FileProblem.writableByOthers }
+            let parent = (dir as NSString).deletingLastPathComponent
+            if parent == dir { break }
+            dir = parent
+        }
     }
 
     // MARK: 실행
