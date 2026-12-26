@@ -4,6 +4,10 @@ import Foundation
 nonisolated struct LauncherEntry: Identifiable, Sendable {
     enum Action: Sendable, Equatable {
         case open(OpenTarget), profile(UUID), script(UUID)
+        /// 답을 클립보드에 복사한다.
+        case copy(String)
+        /// 실행할 것이 없는 안내.
+        case info
     }
 
     let id: String
@@ -18,37 +22,43 @@ nonisolated struct LauncherEntry: Identifiable, Sendable {
         keys = ([name] + aliases.filter { $0 != name }).map(SearchKey.init)
     }
 
-    init(_ target: OpenTarget) {
+    /// - Parameter source: 어디에 등록한 것인지. 설명 앞에 붙는다.
+    init(_ target: OpenTarget, source: String? = nil) {
         let detail = switch target.kind {
         case .app: L10n.tr("앱")
         case .path: (target.value as NSString).abbreviatingWithTildeInPath
         case .url: target.value
         }
-        self.init(id: Self.id(target), name: target.name, detail: detail, action: .open(target), aliases: target.kind == .url ? [target.value] : [])
+        self.init(id: Self.id(target), name: target.name, detail: [source, detail].compactMap(\.self).joined(separator: " · "), action: .open(target), aliases: target.kind == .url ? [target.value] : [])
     }
 
-    static func id(_ target: OpenTarget) -> String { "\(target.kind.rawValue):\(target.value)" }
+    var appPath: String? {
+        if case .open(let target) = action { target.path } else { nil }
+    }
+
+    static func id(_ target: OpenTarget) -> String {
+        ["\(target.kind.rawValue):\(target.value)", target.path].compactMap(\.self).joined(separator: ":")
+    }
 
     /// 작을수록 잘 맞는다. 맞지 않으면 `nil`.
     func score(_ query: SearchKey) -> Int? { keys.compactMap { $0.score(query) }.min() }
 
     /// 폴더 바로 아래와 한 단계 아래 폴더에 있는 앱. 메인 스레드에서 부르지 않는다.
-    /// ponytail: 같은 Bundle ID는 먼저 찾은 하나만 보여 준다. `OpenTarget`이 앱을 Bundle ID로 열어 둘을 구분하지 못한다.
     static func scan(_ folders: [URL]) -> [LauncherEntry] {
         let files = FileManager.default
         func children(_ folder: URL) -> [URL] {
             ((try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? [])
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
         }
-        var found: [LauncherEntry] = []
+        var found: [(target: OpenTarget, fileName: String)] = []
         var seen: Set<String> = []
         func add(_ app: URL) {
             guard !Task.isCancelled else { return }
+            // 심볼릭 링크로 이어진 같은 앱은 한 번만 보여 준다.
+            guard seen.insert(app.resolvingSymlinksInPath().path).inserted else { return }
             var target = OpenTarget.file(app)
-            guard seen.insert(target.value).inserted else { return }
-            let fileName = app.deletingPathExtension().lastPathComponent
             if target.name.hasSuffix(".app") { target.name.removeLast(4) }
-            found.append(LauncherEntry(id: id(target), name: target.name, detail: L10n.tr("앱"), action: .open(target), aliases: [fileName]))
+            found.append((target, app.deletingPathExtension().lastPathComponent))
         }
         for folder in folders {
             for url in children(folder) {
@@ -59,7 +69,17 @@ nonisolated struct LauncherEntry: Identifiable, Sendable {
                 }
             }
         }
-        return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let names = Dictionary(grouping: found, by: \.target.name)
+        var bundleIDs: Set<String> = []
+        return found.map { target, fileName in
+            let folder = ((target.path ?? target.value) as NSString).deletingLastPathComponent
+            return LauncherEntry(
+                // 먼저 찾은 앱은 위치를 뺀 id를 써서, 전에 저장한 최근 항목과 이어진다.
+                id: bundleIDs.insert(target.value).inserted ? "\(target.kind.rawValue):\(target.value)" : id(target), name: target.name,
+                detail: names[target.name]!.count > 1 ? "\(L10n.tr("앱")) · \((folder as NSString).abbreviatingWithTildeInPath)" : L10n.tr("앱"),
+                action: .open(target), aliases: [fileName])
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     static let appFolders: [URL] = [

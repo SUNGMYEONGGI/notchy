@@ -72,6 +72,55 @@ struct PlanGallery {
         try await snapshot("timer-storage-small", [failing], size: .small)
     }
 
+    /// 집중 소리. 재생기는 아무것도 하지 않는다.
+    @Test func timerAmbient() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // 영어로 찍은 뒤 다른 화면까지 영어가 되지 않게 한다.
+        let language = L10n.language
+        defer { L10n.language = language }
+        var fail: (() -> Void)?
+        func ambientTimer(allowed: Bool = true) -> TimerModule {
+            let module = TimerModule(
+                notices: NoticeCenter(), directory: directory.appending(path: UUID().uuidString),
+                alerts: TimerAlerts(authorize: { allowed }, notify: { _, _ in }, playSound: {}),
+                player: AmbientPlayer(
+                    play: { _, onFailure in fail = { onFailure(.missingFile) } }, setGain: { _ in }, stop: { _ in }))
+            module.start()
+            module.ambient.isOn = true
+            return module
+        }
+        let module = ambientTimer()
+        try await snapshot("timer-ambient-idle", [module], size: .small)
+        module.showsPomodoro = true
+        module.startPomodoro()
+        try await snapshot("timer-ambient-focus-small", [module], size: .small)
+        try await snapshot("timer-ambient-focus", [module])
+        module.skip()
+        try await snapshot("timer-ambient-break-small", [module], size: .small)
+        module.ambient.isOn = false
+        module.skip()
+        try await snapshot("timer-ambient-off-small", [module], size: .small)
+        module.cancel()
+        module.startCountdown(minutes: 90)
+        try await snapshot("timer-ambient-countdown-off", [module], size: .small)
+        module.ambient.isOn = true
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "카페.m4a")
+        try Data([1]).write(to: file)
+        module.useAmbientFile(file)
+        fail?()
+        try await snapshot("timer-ambient-problem-small", [module], size: .small)
+
+        // 안내 줄이 있어 세로로 가장 좁고 제목이 가장 긴 경우.
+        let tight = ambientTimer(allowed: false)
+        tight.startPomodoro()
+        try await waitUntil { tight.notificationsUnavailable }
+        tight.ambient.sound = .brown
+        try await snapshot("timer-ambient-focus-en", [tight], size: .small, language: .en)
+        tight.skip()
+        try await snapshot("timer-ambient-tight-en", [tight], size: .small, language: .en)
+    }
+
     // MARK: 일정
 
     func calendar(_ state: FakeCalendar.State, opens: Bool = true) -> CalendarModule {

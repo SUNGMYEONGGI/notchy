@@ -56,7 +56,7 @@ struct EnglishShowcaseGallery {
         let spotify = FakeSpotify()
         spotify.state.withLock {
             $0.texts = ["pnam": "Midnight Signal", "pArt": "Mina Park", "pAlb": "City Lights", "aUrl": "https://i.scdn.co/image/a"]
-            $0.numbers = ["pDur": 253_000, "pPos": 97]
+            $0.numbers = ["pDur": 253_000, "pPos": 97, "pVol": 60]
         }
         let sampleLyrics: TrackLyrics = .synced([
             LyricLine(id: 0, time: 88, text: "City lights fading into quiet blue"),

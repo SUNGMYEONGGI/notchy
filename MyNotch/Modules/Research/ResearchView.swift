@@ -39,6 +39,8 @@ struct ResearchView: View {
                     module.choosePDFs()
                 }
                 .disabled(module.isUnreadable || module.isBusy)
+                iconButton(L10n.tr("arXiv로 추가", en: "Add from arXiv"), "link.badge.plus") { module.showsArXivField.toggle() }
+                    .disabled(module.isUnreadable)
                 iconButton(L10n.tr("BibTeX/Zotero 가져오기"), "square.and.arrow.down") {
                     module.chooseCitations()
                 }
@@ -548,13 +550,48 @@ private struct ProjectDetailCard: View {
 // MARK: 논문
 
 private struct PapersPart: View {
-    let module: ResearchModule
+    @Bindable var module: ResearchModule
+    @FocusState private var isArXivFocused: Bool
 
     var body: some View {
+        VStack(spacing: 0) {
+            if module.showsArXivField { arXivForm.padding([.top, .horizontal], 8) }
+            papers
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+        .card()
+    }
+
+    private var arXivForm: some View {
+        let label = L10n.tr("arXiv 번호나 주소", en: "arXiv ID or link")
+        return HStack(spacing: 6) {
+            TextField(label, text: $module.arXivText, prompt: Text(verbatim: label + " · 2401.01234").foregroundStyle(Theme.secondary))
+                .notchField()
+                .focused($isArXivFocused)
+                .onSubmit(module.addArXiv)
+                .help(L10n.tr("추가를 누를 때만 arxiv.org에 번호를 보냅니다", en: "Sends the ID to arxiv.org only when you add it"))
+            Button {
+                finishComposing()
+                module.addArXiv()
+            } label: {
+                if module.isBusy { ProgressView().controlSize(.mini) } else { Text(L10n.tr("추가")) }
+            }
+            .buttonStyle(PillButtonStyle(prominent: true))
+            .disabled(module.isBusy || module.isUnreadable || module.arXivText.allSatisfy(\.isWhitespace))
+            .accessibilityLabel(L10n.tr("arXiv로 추가", en: "Add from arXiv"))
+            Button { module.showsArXivField = false } label: { Image(systemName: "xmark") }
+                .buttonStyle(IconButtonStyle(size: 26, quiet: true))
+                .accessibilityLabel(L10n.tr("닫기"))
+        }
+        .onAppear { isArXivFocused = true }
+    }
+
+    private var papers: some View {
         Group {
             if module.data.papers.isEmpty {
                 ModuleMessage(
-                    symbol: "doc.text.fill",
+                    symbol: module.showsArXivField ? nil : "doc.text.fill",
                     title: L10n.tr("등록한 논문이 없습니다"),
                     detail: L10n.tr("PDF 원본은 옮기거나 복사하지 않고 북마크만 저장합니다")
                 ) {
@@ -572,9 +609,6 @@ private struct PapersPart: View {
                 .padding(8)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
-        .card()
     }
 
     private var filterBar: some View {
@@ -785,6 +819,9 @@ private struct PaperRow: View {
             Button(isZoteroLink ? L10n.tr("Zotero에서 열기") : L10n.tr("링크 열기"), systemImage: "arrow.up.right.square") {
                 module.openPaperLink(paper)
             }
+        }
+        if paper.arXiv != nil {
+            Button(L10n.tr("BibTeX 복사", en: "Copy BibTeX"), systemImage: "doc.on.doc") { module.copyBibTeX(paper) }
         }
         Menu(L10n.tr("읽기 상태")) {
             ForEach(Paper.Status.allCases, id: \.self) { status in

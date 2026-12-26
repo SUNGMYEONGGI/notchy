@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A10000000000000000000051 /* mynotch-notify in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000050 /* mynotch-notify */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		A10000000000000000000001 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -19,6 +23,7 @@
 /* Begin PBXFileReference section */
 		A10000000000000000000002 /* MyNotch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyNotch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000003 /* MyNotchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyNotchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000050 /* mynotch-notify */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; name = "mynotch-notify"; path = "Scripts/mynotch-notify"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -34,6 +39,7 @@
 				A10000000000000000000004 /* MyNotch */,
 				A10000000000000000000005 /* Tests */,
 				A10000000000000000000006 /* Config */,
+				A10000000000000000000050 /* mynotch-notify */,
 				A10000000000000000000008 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -129,6 +135,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000051 /* mynotch-notify in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -371,7 +371,8 @@ extension DeveloperSystem {
         DeveloperSystem(
             hasGit: { true }, repository: { _ in throw DeveloperProblem("가짜") }, ports: { [] }, docker: { .notInstalled },
             identity: { _ in nil }, signal: { _, _ in EPERM }, application: { URL(filePath: "/Applications/\($0.name).app") },
-            open: { _, _ in }, openWeb: { _ in }, chooseFolders: { _ in [] }, exitTimeout: .zero)
+            open: { _, _ in }, openWeb: { _ in }, chooseFolders: { _ in [] }, exitTimeout: .zero,
+            processes: { [] }, processName: { _ in nil }, watchExit: { _, _ in {} }, watchFolder: { _, _ in {} }, copy: { _ in })
     }
 }
 

@@ -97,10 +97,31 @@ struct TextGallery {
         try await snapshot("clip-paused", [f.module])
     }
 
+    @Test func colorsAndQR() async throws {
+        defer {
+            f.cleanUp()
+            L10n.language = .system
+        }
+        f.clock.now = Date()
+        try await f.start()
+        for text in ["보통 글", "rgba(255, 99, 71, 0.5)", "hsl(150 60% 45%)", "#fff", "#5E5CE6", "이슈 번호는 색이 아님", "#123"] { await f.copy(text) }
+        try await snapshot("clip-colors", [f.module], size: .small)
+        let long = "https://example.com/share?token=" + String(repeating: "a1b2", count: 300)
+        try await snapshot("clip-qr", screen(ClipboardView(module: f.module, qrText: "https://developer.apple.com/documentation/appkit/nspasteboard")))
+        try await snapshot("clip-qr-small", screen(ClipboardView(module: f.module, qrText: long)), size: .small)
+        try await snapshot("clip-qr-large", screen(ClipboardView(module: f.module, qrText: long)), size: .large)
+        try await snapshot("clip-qr-too-long", screen(ClipboardView(module: f.module, qrText: long + long + long)), size: .small)
+        await f.module.stripFormatting()
+        try await snapshot("clip-strip", [f.module], notices: f.notices, size: .small)
+        try await snapshot("clip-strip-en", [f.module], notices: f.notices, size: .small, language: .en)
+        try await snapshot("clip-qr-en", screen(ClipboardView(module: f.module, qrText: long)), size: .small, language: .en)
+    }
+
     @Test func rowActions() async throws {
         defer { f.cleanUp() }
         let action = { (label: String, symbol: String) in ClipRowAction(label: label, symbol: symbol) {} }
-        let actions = [action("스니펫으로 저장", "quote.opening"), action("고정", "pin"), action("삭제", "trash")]
+        let formats = ClipRowAction(label: "다른 색 형식으로 복사", symbol: "paintpalette", children: [action("HEX로 복사", "paintpalette")]) {}
+        let actions = [formats, action("QR 코드 보기", "qrcode"), action("스니펫으로 저장", "quote.opening"), action("고정", "pin"), action("삭제", "trash")]
         let title = "다음 주 화요일 회의는 3시로 옮기고, 발표 순서는 디자인 → 개발 → 운영으로 합니다. 자료는 월요일까지 올려 주세요."
         try await snapshot("clip-hover", [GalleryScreen(f.module, VStack(spacing: 2) {
             ForEach([true, false], id: \.self) { hovering in
