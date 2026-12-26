@@ -23,10 +23,12 @@ struct CompactGallery {
         return controller
     }
 
-    private func module(title: String = "밤편지", cover: Bool = true) -> MediaModule {
+    private func module(title: String = "밤편지", cover: Bool = true, line: String? = nil) -> MediaModule {
         let spotify = FakeSpotify()
         spotify.state.withLock { $0.texts["pnam"] = title }
-        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults(), fetchArtwork: { _ in try await fakeCover() })
+        let module = MediaModule(transport: spotify.transport, defaults: MemoryDefaults(), fetchLyrics: { _ in
+            line.map { .synced([LyricLine(id: 0, time: 1, text: $0)]) } ?? .unavailable
+        }, fetchArtwork: { _ in try await fakeCover() })
         module.artwork.isEnabled = cover
         return module
     }
@@ -40,6 +42,21 @@ struct CompactGallery {
             let controller = try await open(module)
             defer { controller.stop(); module.stop() }
             if cover { try await waitUntil { controller.wings.first?.content.image != nil } }
+            try await save(controller, name)
+        }
+    }
+
+    @Test func lyrics() async throws {
+        for (name, line, cover) in [
+            ("lyrics-short", "이 밤 그날의 반딧불을", true),
+            ("lyrics-long-ko", "나의 일기장 안에 모든 말을 다 꺼내어 줄 순 없지만 사랑한다는 말", true),
+            ("lyrics-long-en", "Hold the rhythm till the morning breaks tonight", true),
+            ("lyrics-no-cover", "당신의 창 가까이 보낼게요", false),
+        ] {
+            let module = module(cover: cover, line: line)
+            let controller = try await open(module)
+            defer { controller.stop(); module.stop() }
+            try await waitUntil { controller.wings.first?.content.text == line && (controller.wings.first?.content.image != nil) == cover }
             try await save(controller, name)
         }
     }

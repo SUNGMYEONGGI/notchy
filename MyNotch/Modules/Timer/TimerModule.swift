@@ -157,8 +157,11 @@ final class TimerModule: NotchModule {
 
     var compact: CompactContent? {
         session.map {
-            let symbol = !isRunning ? "pause.fill" : $0.phase == .shortBreak || $0.phase == .longBreak ? "cup.and.saucer.fill" : "timer"
-            return CompactContent(symbol: symbol, text: Self.format(remaining))
+            let isBreak = $0.phase == .shortBreak || $0.phase == .longBreak
+            // 멈춘 것은 표정으로 구분하기 어려워 기호를 쓴다.
+            guard isRunning else { return CompactContent(symbol: "pause.fill", text: Self.format(remaining)) }
+            return CompactContent(
+                symbol: isBreak ? "cup.and.saucer.fill" : "timer", text: Self.format(remaining), mood: isBreak ? .sleep : .focus)
         }
     }
 

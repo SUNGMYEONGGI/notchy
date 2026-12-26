@@ -56,8 +56,8 @@ struct MediaView: View {
             }
         case .stopped:
             ModuleMessage(symbol: "music.note", title: L10n.tr("재생 중인 곡이 없습니다")) { PlaybackControls(player: player, isPlaying: false) }
-        case .track(_, let artist, let isPlaying):
-            trackStage(title: player.title, artist: artist, isPlaying: isPlaying).tint(app.accent)
+        case .track(let title, let artist, let isPlaying):
+            trackStage(title: player.title, lyricsTitle: title, artist: artist, isPlaying: isPlaying).tint(app.accent)
         case .failed(let code):
             ModuleMessage(
                 symbol: "exclamationmark.triangle.fill", title: L10n.tr("%@ 상태를 읽지 못했습니다", en: "Couldn't read %@ status", app.name),
@@ -70,12 +70,13 @@ struct MediaView: View {
 
     private var openTitle: String { L10n.tr("%@ 열기", en: "Open %@", player.app.name) }
 
-    private func trackStage(title: String, artist: String, isPlaying: Bool) -> some View {
+    /// `title`은 곡 제목이 없으면 앱 이름이라, 가사는 `lyricsTitle`로 찾는다.
+    private func trackStage(title: String, lyricsTitle: String, artist: String, isPlaying: Bool) -> some View {
         let details = player.details
         let album = details?.album ?? ""
         let artworkURL = details?.artworkURL
         let palette = artwork.palette(for: artworkURL, app: player.app)
-        let query = LyricsQuery(title: title, artist: artist, album: album, duration: details?.duration)
+        let query = LyricsQuery(title: lyricsTitle, artist: artist, album: album, duration: details?.duration)
         let trackLyrics = lyrics.isEnabled ? lyrics.lyrics(for: query) : nil
         let isLoadingLyrics = lyrics.isEnabled && (lyrics.isLoading(query) || (trackLyrics == nil && !query.title.isEmpty))
         let hasSyncedLyrics: Bool = {
@@ -991,11 +992,19 @@ struct MediaSettings: View {
             }
             Section {
                 Toggle(L10n.tr("실시간 가사 표시"), isOn: $lyrics.isEnabled)
+                Toggle(L10n.tr("접힌 노치에 가사 표시", en: "Show lyrics in the closed notch"), isOn: $lyrics.showsInCompact)
+                    .disabled(!lyrics.isEnabled)
             } footer: {
-                Text(L10n.tr("켜면 음악 화면을 볼 때 lrclib.net에서 현재 곡의 동기화 가사(LRC)를 내려받습니다. 가사는 메모리에만 잠시 두고, ~/Library/Application Support/MyNotch/lyrics 폴더의 .lrc 파일도 우선 읽습니다."))
+                Text(L10n.tr(
+                    "켜면 음악 화면을 볼 때 lrclib.net에 곡 제목, 가수, 앨범, 길이를 보내 동기화 가사(LRC)를 내려받습니다. 접힌 노치에 표시하면 화면을 열지 않아도 곡이 바뀔 때마다 한 번 받고, 동기화 가사가 없으면 제목을 보여 줍니다. 가사는 메모리에만 잠시 두고, ~/Library/Application Support/MyNotch/lyrics 폴더의 .lrc 파일을 먼저 읽습니다.",
+                    en: "When on, viewing Media sends the track title, artist, album, and length to lrclib.net to fetch synced (LRC) lyrics. When shown in the closed notch, lyrics are fetched once each time the track changes, even if Media isn't open, and the title is shown if there are no synced lyrics. Lyrics stay in memory only, and .lrc files in ~/Library/Application Support/MyNotch/lyrics take priority."))
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        // 켠 것이 다음 곡을 기다리지 않고 접힌 노치에 바로 보이게 한다.
+        .onChange(of: [artwork.isEnabled, artwork.showsInCompact, lyrics.isEnabled, lyrics.showsInCompact]) {
+            player.refresh(askUser: false)
+        }
     }
 }

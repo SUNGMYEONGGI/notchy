@@ -48,7 +48,9 @@ nonisolated struct LauncherAnswer: Equatable, Sendable {
             let base = ((isNegative ? -amount : amount) + from.offset) * from.scale
             // 절대 영도보다 낮은 온도는 없다.
             guard from.kind != .temperature || base >= 0 else { return nil }
-            let value = base / to.scale - to.offset
+            var exact = base / to.scale - to.offset, value = exact
+            // 화씨의 5/9는 끝없는 소수라 0도가 -3E-36처럼 남는다.
+            if from.kind == .temperature { NSDecimalRound(&value, &exact, 20, .plain) }
             guard value.isFinite else { return nil }
             return LauncherAnswer(text: "\(text(value, decimals: 6)) \(to.title)", copy: "\(text(value, decimals: 6, groups: false)) \(to.title)")
         }

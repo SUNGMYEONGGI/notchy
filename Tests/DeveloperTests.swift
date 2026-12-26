@@ -218,7 +218,8 @@ struct DeveloperPortTests {
     @Test(arguments: [false, true]) func findsAndStopsARealListener(ignoresTerm: Bool) async throws {
         let child = Process()
         child.executableURL = URL(filePath: "/bin/sh")
-        child.arguments = ["-c", (ignoresTerm ? "trap '' TERM; " : "") + "exec /usr/bin/nc -l 127.0.0.1 0"]
+        // 테스트가 중간에 죽어도 nc가 남지 않게 60초 뒤 스스로 끝난다. 남은 nc는 macOS가 앱을 실행 중으로 보게 만든다.
+        child.arguments = ["-c", (ignoresTerm ? "trap '' TERM; " : "") + "exec /usr/bin/perl -e 'alarm 60; exec @ARGV' /usr/bin/nc -l 127.0.0.1 0"]
         try child.run()
         let pid = child.processIdentifier
         defer { if child.isRunning { kill(pid, SIGKILL) } }

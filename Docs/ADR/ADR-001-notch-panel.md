@@ -1,51 +1,51 @@
-# ADR-001: 노치 패널을 NSPanel로 직접 구현
+# ADR-001: Build the Notch Panel Directly with NSPanel
 
-- 상태: 채택
-- 날짜: 2026-12-25
-- 관련 항목: S0-01, S0-02, S0-03, CORE-01, CORE-02
+- Status: Accepted
+- Date: 2026-12-25
+- Related items: S0-01, S0-02, S0-03, CORE-01, CORE-02
 
-## 측정 환경
+## Measurement Environment
 
-| 항목 | 값 |
+| Item | Value |
 |---|---|
-| 기기 | MacBook Pro (Mac17,2, Apple M5) |
+| Device | MacBook Pro (Mac17,2, Apple M5) |
 | macOS / Xcode | 27.3 / 27.3 |
-| 화면 | 1512×982pt, 배율 2 |
-| 노치 | x 663.5~848.5, 너비 185pt, 높이 32pt |
+| Screen | 1512×982pt, scale 2 |
+| Notch | x 663.5 to 848.5, width 185pt, height 32pt |
 
-## 결정
+## Decision
 
-DynamicNotchKit을 쓰지 않고 `NSPanel`을 직접 구현한다.
+Implement `NSPanel` directly instead of using DynamicNotchKit.
 
-| 기준 | DynamicNotchKit 1.1.0 | 직접 구현 |
+| Criterion | DynamicNotchKit 1.1.0 | Direct Implementation |
 |---|---|---|
-| 라이선스 / 지원 OS | MIT / macOS 13 이상 | 해당 없음 / macOS 27 이상 |
-| 키보드 포커스 | 패널의 `canBecomeKey`가 항상 `true` | 고정 상태에서만 `true` |
-| 창 레벨 | `.screenSaver` | `.statusBar` |
-| 의존성 | 패키지와 swift-docc-plugin | 없음 |
+| License / supported OS | MIT / macOS 13 or later | Not applicable / macOS 27 or later |
+| Keyboard focus | The panel's `canBecomeKey` is always `true` | `true` only while pinned |
+| Window level | `.screenSaver` | `.statusBar` |
+| Dependencies | The package and swift-docc-plugin | None |
 
-라이선스와 지원 OS는 걸림돌이 아니다. PRD CORE-02는 포커스가 필요 없을 때 기존 앱을 유지하도록 요구하고, 이후 Drop 상태도 추가해야 한다. 이 두 가지를 직접 제어하는 편이 라이브러리에 맞추는 것보다 단순하다고 판단했다.
+The license and supported OS are not obstacles. PRD CORE-02 requires keeping the current app when focus is not needed, and a Drop state has to be added later. Controlling these two directly was judged simpler than fitting them to the library.
 
-## 확인한 내용
+## What Was Confirmed
 
-- `NSWindow`는 좌표를 정수로 내림한다. 663.5에서 시작하는 창은 663으로 옮겨져 노치 오른쪽 0.5pt가 비었다. idle 영역을 바깥쪽 정수로 넓혀 x 663, 너비 186pt로 쓴다.
-- `.nonactivatingPanel`은 키보드 포커스를 받아도 전면 앱과 메뉴바 소유 앱을 바꾸지 않는다. 이때 `NSApp.isActive`는 `true`가 되므로 활성 여부 판단에 쓸 수 없다.
-- 패널을 `orderOut` 후 다시 올리면 키보드 포커스가 해제된다.
-- idle 패널은 노치와 거의 같은 크기라 메뉴바 항목을 가리지 않는다. 펼친 패널(480×160pt)은 노치 양쪽 메뉴바를 약 147pt씩 덮는다.
-- Release 빌드의 20초 측정에서 CPU 시간은 0.01초 늘었고 RSS는 약 79MB였다. PRD의 10분 측정을 대신하지는 않는다.
+- `NSWindow` rounds coordinates down to integers. A window starting at 663.5 moved to 663, leaving 0.5pt empty on the right side of the notch. The idle area is widened outward to integers: x 663, width 186pt.
+- `.nonactivatingPanel` does not change the frontmost app or the app that owns the menu bar, even when it takes keyboard focus. `NSApp.isActive` becomes `true` in this case, so it cannot be used to tell whether the app is active.
+- Taking the panel off screen with `orderOut` and bringing it back releases keyboard focus.
+- The idle panel is almost the same size as the notch, so it does not cover menu bar items. The expanded panel (480×160pt) covers about 147pt of the menu bar on each side of the notch.
+- In a 20-second measurement of the Release build, CPU time grew by 0.01 seconds and RSS was about 79MB. This does not replace the 10-minute measurement in the PRD.
 
-## 제약
+## Limitations
 
-- hover로 펼친 패널은 키보드 포커스가 없어 Esc를 받지 못한다. 전역 키 감시에는 추가 권한이 필요하므로, hover 상태는 포인터가 나가면 닫고 Esc는 고정 상태에서만 지원한다.
-- 노치가 없는 화면에서는 패널을 표시하지 않는다. 외부 모니터 대응은 CORE-06에서 다룬다.
-- 펼침 애니메이션은 넣지 않았다. CORE-07에서 Reduce Motion 설정과 함께 다룬다.
+- A panel expanded by hover has no keyboard focus, so it cannot receive Esc. Watching keys globally needs an extra permission, so the hover state closes when the pointer leaves, and Esc is supported only while pinned.
+- The panel is not shown on screens without a notch. External monitor support is handled in CORE-06.
+- There is no expansion animation. It is handled in CORE-07 together with the Reduce Motion setting.
 
-## 실제 조작 확인
+## Checked with Real Input
 
-자동 테스트는 패널에 이벤트를 직접 넣어 검증했다. 실제 포인터 조작은 2026-12-25에 사용자가 직접 확인했다. 메뉴바 가림은 사용하면서 판단한다.
+Automated tests verified the panel by sending it events directly. The user checked real pointer input on 2026-12-25. Whether the menu bar coverage is a problem will be judged through use.
 
-- [x] 노치에 포인터를 올리고 뺄 때 펼침과 닫힘
-- [x] 화면 맨 위 가장자리에서 hover 유지
-- [x] 노치 위에서 Esc로 닫은 뒤 다시 펼쳐지지 않음
-- [x] 닫은 뒤 원래 앱에 바로 입력 가능
-- [ ] 펼친 패널이 가리는 메뉴바 항목이 불편하지 않은지
+- [x] The panel expands and closes as the pointer enters and leaves the notch
+- [x] Hover holds at the very top edge of the screen
+- [x] After closing with Esc over the notch, the panel does not expand again
+- [x] After closing, you can type in the original app right away
+- [ ] The menu bar items covered by the expanded panel are not an inconvenience

@@ -76,7 +76,7 @@ struct MusicAppTests {
 
     @Test func appleMusicIsAskedOnlyWhenOpenedWithSpotifyOff() async throws {
         spotify.state.withLock { $0.pid = nil }
-        let module = MediaModule(transport: FakeSpotify.transport(spotify, music), defaults: defaults)
+        let module = MediaModule(transport: FakeSpotify.transport(spotify, music), defaults: defaults, fetchLyrics: { _ in .unavailable })
         defer { module.stop() }
         module.start()
         module.willShowHomeCard()
@@ -238,7 +238,7 @@ struct MusicAppTests {
 
     @Test func compactCoverIsFetchedOncePerTrackAndFollowsSettings() async throws {
         let fetched = Mutex<[String]>([])
-        let module = MediaModule(transport: spotify.transport, defaults: defaults, fetchArtwork: { url in
+        let module = MediaModule(transport: spotify.transport, defaults: defaults, fetchLyrics: { _ in .unavailable }, fetchArtwork: { url in
             fetched.withLock { $0.append(url.lastPathComponent) }
             return FakeImageServer.image(side: 8)
         })
@@ -271,7 +271,10 @@ struct MusicAppTests {
 
     @Test func hiddenCompactInfoDownloadsNothing() async throws {
         defaults.set(false, forKey: "showsCompact")
-        let module = MediaModule(transport: spotify.transport, defaults: defaults, fetchArtwork: { _ in
+        let module = MediaModule(transport: spotify.transport, defaults: defaults, fetchLyrics: { _ in
+            Issue.record("보이지 않는 가사를 받음")
+            return .unavailable
+        }, fetchArtwork: { _ in
             Issue.record("보이지 않는 커버를 받음")
             throw URLError(.unknown)
         })

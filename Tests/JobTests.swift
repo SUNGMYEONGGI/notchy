@@ -43,6 +43,10 @@ struct JobInboxTests {
         reports = await inbox.drain().reports
         #expect(reports.map(\.title) == [String(repeating: "가", count: 80)])
 
+        // 오류는 끝에 있으므로 긴 글은 뒤를 남긴다.
+        #expect(try script("긴 기록", "failure", String(repeating: "가", count: 5000) + "마지막 오류").status == 0)
+        #expect(await inbox.drain().reports.first?.detail.hasSuffix("마지막 오류") == true)
+
         #expect(try script("a", "bogus").status == 2 && script("run").status == 2 && script().status == 2)
         #expect(try names().isEmpty)
     }

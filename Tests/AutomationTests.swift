@@ -243,6 +243,76 @@ struct AutomationTests {
         try await waitUntil { detected.contains { $0.contains("added.pdf") } }
     }
 
+    @Test func liveFolderWatcherFollowsARecreatedFolder() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "mynotch-watch-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("old".utf8).write(to: dir.appending(path: "old.pdf"))
+        var detected: [String] = []
+        let cancel = try #require(AutomationSources.live.watchFolder(dir.path) { detected += $0 })
+        defer { cancel() }
+        try await Task.sleep(for: .milliseconds(80))
+        try FileManager.default.removeItem(at: dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("new".utf8).write(to: dir.appending(path: "first.pdf"))
+        try await waitUntil { detected.contains("first.pdf") }
+        try Data("new".utf8).write(to: dir.appending(path: "second.pdf"))
+        try await waitUntil { detected.contains("second.pdf") }
+    }
+
+    /// 상위 폴더만 옮기면 감시하던 폴더에는 이벤트가 오지 않는다.
+    @Test func folderWatcherNoticesAReplacedParentFolder() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "mynotch-watch-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let parent = root.appending(path: "parent", directoryHint: .isDirectory)
+        let dir = parent.appending(path: "watched", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var detected: [String] = []
+        let watch = FolderWatch(path: dir.path, checkInterval: .milliseconds(100)) { detected += $0 }
+        watch.start()
+        defer { watch.cancel() }
+        try await Task.sleep(for: .milliseconds(80))
+        try FileManager.default.moveItem(at: parent, to: root.appending(path: "moved"))
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("new".utf8).write(to: dir.appending(path: "first.pdf"))
+        try await waitUntil { detected.contains("first.pdf") }
+    }
+
+    @Test func timeZoneChangeReschedules() throws {
+        let f = try Fixture()
+        defer { f.cleanup() }
+        let module = makeModule(f, clock: { f.now }, uptime: { f.uptime })
+        module.start()
+        #expect(module.saveRule(AutomationRule(name: "매일", trigger: .schedule(hour: 10, minute: 0, weekdays: []), action: .notice(text: "a"))))
+        let count = f.fakeSources.scheduledTimers.count
+        NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        #expect(f.fakeSources.scheduledTimers.count == count + 1)
+        #expect(f.fakeSources.scheduledTimers.filter { !$0.cancelled }.count == 1)
+        module.stop()
+        NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        #expect(f.fakeSources.scheduledTimers.count == count + 1)
+    }
+
+    /// 같은 스크립트가 이미 돌고 있는 것은 규칙의 실패가 아니다.
+    @Test func scriptAlreadyRunningElsewhereIsNotAFailure() async throws {
+        let f = try Fixture()
+        defer { f.cleanup() }
+        let module = makeModule(f, clock: { f.now }, uptime: { f.uptime })
+        module.start()
+        defer { module.stop() }
+        let script = try f.makeScript("sleep 5")
+        let rule = AutomationRule(name: "겹침", trigger: .device(.didWake), action: .runScript(scriptID: script.id), cooldownSeconds: 0)
+        #expect(module.saveRule(rule))
+        let first = Task { try? await f.scripts.run(script.id, source: "실행기", confirmed: true) }
+        defer { first.cancel() }
+        try await waitUntil { f.scripts.isRunning(script.id) }
+        for step in 1...3 {
+            f.fakeSources.deviceHandler?(.didWake)
+            try await waitUntil { module.logs.count { $0.ruleID == rule.id && $0.status == .skippedDuplicate } == step }
+        }
+        #expect(module.rules.first { $0.id == rule.id }?.isEnabled == true)
+    }
+
     // MARK: 쿨다운 & 중복 방지
 
     @Test func cooldownSkipsWithinWindowAndAllowsAfter() async throws {

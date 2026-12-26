@@ -14,16 +14,18 @@ struct ResourceView: View {
     var body: some View {
         HStack(spacing: 10) {
             gauge(
-                "CPU", symbol: "cpu", progress: resources.rates.cpu,
+                "CPU", symbol: "cpu", progress: resources.rates.cpu, history: resources.history.compactMap(\.rates.cpu),
                 value: resources.rates.cpu.map { (String(Int(($0 * 100).rounded())), "%") }, missing: resources.missing)
             gauge(
                 L10n.tr("메모리"), detail: " / \(Self.memory(Self.totalMemory, digits: 0))GB", symbol: "memorychip",
                 progress: resources.memoryUsage,
+                history: resources.history.compactMap(\.usedMemory).map { Double($0) / Double(Self.totalMemory) },
                 value: resources.usedMemory.map { (Self.memory($0, digits: 1), "GB") }, missing: L10n.tr("읽지 못함"))
                 .help(L10n.tr("앱 메모리, 와이어드, 압축된 메모리를 더한 값입니다. 파일 캐시는 뺐습니다"))
             VStack(alignment: .leading, spacing: 0) {
                 SpeedRow(title: L10n.tr("받는 속도"), symbol: "arrow.down", bytes: resources.rates.received, missing: resources.missing)
-                Spacer(minLength: 6)
+                Sparkline(values: traffic, capacity: ResourceMonitor.historyLength).frame(maxHeight: 40).padding(.vertical, 6)
+                    .frame(maxHeight: .infinity)
                 SpeedRow(title: L10n.tr("보내는 속도"), symbol: "arrow.up", bytes: resources.rates.sent, missing: resources.missing)
             }
             .tile()
@@ -32,19 +34,30 @@ struct ResourceView: View {
         .task(id: resources.interval) { await resources.run() }
     }
 
+    /// 주고받은 양을 더해, 보이는 구간에서 가장 빨랐던 때를 꼭대기로 그린다.
+    private var traffic: [Double] {
+        let totals = resources.history.map { ($0.rates.received ?? 0) + ($0.rates.sent ?? 0) }
+        // 거의 쓰지 않을 때의 잔 신호가 큰 봉우리로 보이지 않게 한다.
+        let peak = max(totals.max() ?? 0, 100_000)
+        return totals.map { $0 / peak }
+    }
+
     private func gauge(
-        _ title: String, detail: String = "", symbol: String, progress: Double?,
+        _ title: String, detail: String = "", symbol: String, progress: Double?, history: [Double],
         value: (number: String, unit: String)?, missing: String
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Ring(progress: progress ?? 0, lineWidth: 5)
-                .overlay {
-                    Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary)
-                }
-                .aspectRatio(1, contentMode: .fit)
-                .frame(minHeight: 34, maxHeight: 44)
-                // 둥근 선 끝 때문에 0일 때도 점이 남지 않게 한다.
-                .tinted(.clear, when: progress ?? 0 < 0.005)
+            HStack(spacing: 10) {
+                Ring(progress: progress ?? 0, lineWidth: 5)
+                    .overlay {
+                        Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary)
+                    }
+                    .aspectRatio(1, contentMode: .fit)
+                    // 둥근 선 끝 때문에 0일 때도 점이 남지 않게 한다.
+                    .tinted(.clear, when: progress ?? 0 < 0.005)
+                Sparkline(values: history, capacity: ResourceMonitor.historyLength).padding(.vertical, 4)
+            }
+            .frame(minHeight: 34, maxHeight: 44)
             Spacer(minLength: 4)
             ResourceNumber(value: value, missing: missing, size: 24)
             Text(verbatim: title + (value == nil ? "" : detail)).font(.notchLabel).foregroundStyle(Theme.secondary)

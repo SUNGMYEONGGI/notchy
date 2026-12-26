@@ -1,60 +1,60 @@
-# ADR-002: Spotify와 Apple Music을 Apple Events로 연동
+# ADR-002: Integrate Spotify and Apple Music with Apple Events
 
-- 상태: 채택
-- 날짜: 2026-12-25
-- 관련 항목: S0-04, S0-05, MED-01
+- Status: Accepted
+- Date: 2026-12-25
+- Related items: S0-04, S0-05, MED-01
 
-## 결정
+## Decision
 
-Spotify 앱이 공개한 스크립팅 정의(`Spotify.sdef`, 1.3.13에서 확인)를 Apple Events로 직접 호출한다.
+Call the scripting definition published by the Spotify app (`Spotify.sdef`, checked in 1.3.13) directly with Apple Events.
 
-| 방식 | 판단 |
+| Approach | Assessment |
 |---|---|
-| Apple Events | 채택. 제목, 아티스트, 재생 상태, 이전/재생·일시정지/다음을 모두 제공하고 키나 로그인이 필요 없음 |
-| Spotify Web API | 제외. 네트워크와 계정 인증이 필요해 오프라인 우선 원칙과 맞지 않음 |
-| 시스템 Now Playing(MediaRemote) | 제외. 비공개 API |
+| Apple Events | Accepted. Provides the title, artist, playback state, and previous, play/pause, and next, with no key or login |
+| Spotify Web API | Rejected. Needs a network and account authentication, which does not fit the offline-first principle |
+| System Now Playing (MediaRemote) | Rejected. Private API |
 
-## 동작 방식
+## How It Works
 
-- 실행 중인 Spotify의 pid로만 이벤트를 보낸다. 앱 이름으로 보내면 꺼져 있는 Spotify가 실행될 수 있다.
-- 이벤트 전송과 권한 확인은 전용 직렬 큐에서 한다. 권한 창이 떠 있어도 화면이 멈추지 않고, 버튼을 누른 순서가 유지된다.
-- 권한은 노치를 펼치거나 버튼을 눌렀을 때만 묻는다. 앱 시작이나 백그라운드 갱신에서는 묻지 않는다.
-- 주기적으로 조회하지 않는다. 노치 펼침, 버튼 조작, Spotify 실행과 종료, 재생 상태 알림이 있을 때만 다시 읽는다.
-- 버튼 클릭은 패널을 고정하지 않는다. 음악만 넘길 때 키보드 포커스를 가져가지 않기 위해서다.
+- Events are sent only to the pid of a running Spotify. Sending by app name could launch Spotify when it is closed.
+- Sending events and checking permission happen on a dedicated serial queue. The screen does not freeze while a permission prompt is open, and the order of button presses is kept.
+- Permission is requested only when the notch expands or a button is pressed. It is never requested at launch or during background updates.
+- There is no periodic polling. State is read again only when the notch expands, a button is used, Spotify launches or quits, or a playback state notification arrives.
+- Clicking a button does not pin the panel, so skipping a track does not take keyboard focus.
 
 ## Apple Music
 
-2026-12-26에 추가했다. macOS 27의 `com.apple.Music.sdef`에서 확인한 구조가 Spotify와 거의 같아 같은 코드를 쓰고, 다른 값만 `MusicApp`에 둔다.
+Added on 2026-12-26. The structure found in `com.apple.Music.sdef` on macOS 27 is almost the same as Spotify's, so both use the same code and only the differing values live in `MusicApp`.
 
-| 항목 | Spotify | Apple Music |
+| Item | Spotify | Apple Music |
 |---|---|---|
-| 명령 suite | `spfy` | `hook` |
-| 곡 길이 | 밀리초(사전에는 초) | 초 |
-| 커버 | 이미지 주소 `aUrl` | `artwork 1`의 원본 데이터 `pRaw`. 12MB까지만 읽고 메모리에만 둠 |
-| 변경 알림 | `com.spotify.client.PlaybackStateChanged` | `com.apple.Music.playerInfo` |
+| Command suite | `spfy` | `hook` |
+| Track length | Milliseconds (the dictionary says seconds) | Seconds |
+| Cover | Image address `aUrl` | Raw data `pRaw` of `artwork 1`. Reads up to 12MB and keeps it in memory only |
+| Change notification | `com.spotify.client.PlaybackStateChanged` | `com.apple.Music.playerInfo` |
 
-- 기본은 자동이다. 재생 중인 앱을 보여 주고, 둘 다 켜져 있으면 Spotify를 먼저 본다. 일시정지한 곡은 다른 앱이 재생될 때까지 남겨 둔다.
-- 자동일 때 Apple Music 권한은 Spotify가 꺼져 있고 Apple Music이 켜져 있을 때 음악 탭을 열면 묻는다. Spotify만 쓰면 권한 창이 늘지 않는다.
-- 셔플, 반복, 앱 볼륨은 두 앱 모두 읽고 쓸 수 있다. 반복은 Spotify가 켜짐과 꺼짐, Apple Music이 끔, 전체, 한 곡이다. 읽지 못한 값은 버튼을 숨긴다.
-- 라디오처럼 길이가 없는 곡은 진행 막대를 숨기고, 방송이 알려 주는 곡 이름을 보여 준다.
-- 브라우저 탭 제어는 뺐다. 사용자가 브라우저에서 "Apple Events의 JavaScript 허용"을 켜야 하고, 음악만 제어하려는 앱이 모든 페이지의 내용에 접근할 수 있게 된다.
+- The default is automatic. It shows the app that is playing, and checks Spotify first when both are running. A paused track stays until another app starts playing.
+- In automatic mode, the Apple Music permission is requested when you open the Media tab while Spotify is closed and Apple Music is running. If you use only Spotify, you see no extra permission prompt.
+- Shuffle, repeat, and app volume can be read and written in both apps. Repeat is on or off in Spotify, and off, all, or one in Apple Music. Buttons are hidden for values that cannot be read.
+- For tracks without a length, such as radio, the progress bar is hidden and the track name reported by the station is shown.
+- Browser tab control was left out. The user would have to turn on "Allow JavaScript from Apple Events" in the browser, and an app that only wants to control music would gain access to the content of every page.
 
-## 제약
+## Limitations
 
-- `com.spotify.client.PlaybackStateChanged`와 `com.apple.Music.playerInfo`는 문서화되지 않은 알림이다. 내용은 쓰지 않고 다시 읽는 신호로만 쓴다. 알림이 사라지면 곡이 바뀌어도 노치를 다시 펼칠 때까지 갱신되지 않는다.
-- 버튼을 누른 직후에는 이전 곡이 잠깐 보일 수 있다.
-- 음악 앱이 2초 안에 응답하지 않으면 오류 코드 -1712를 표시한다. 다음 갱신 때 다시 시도한다.
-- 자동화 권한은 앱 서명에 묶인다. ad-hoc 서명으로 다시 빌드하면 권한을 다시 물을 수 있어 `Config/Local.xcconfig`의 고정 인증서를 쓴다. 실제 유지 여부는 S0-05에서 확인한다.
+- `com.spotify.client.PlaybackStateChanged` and `com.apple.Music.playerInfo` are undocumented notifications. Their contents are not used; they only signal that state should be read again. If the notifications disappear, a track change is not reflected until the notch is expanded again.
+- Right after a button press, the previous track may show briefly.
+- If the music app does not respond within 2 seconds, error code -1712 is shown. The next update tries again.
+- Automation permission is tied to the app signature. Rebuilding with an ad-hoc signature can trigger the permission prompt again, so the fixed certificate in `Config/Local.xcconfig` is used. Whether the permission really persists is checked in S0-05.
 
-- 실제 Apple Music의 동작은 아직 확인하지 않았다. 보관함에 없는 스트리밍 곡은 `current track`을 읽지 못할 수 있고, 이때는 앱 이름과 버튼만 보여 준다.
+- Behavior with the real Apple Music app has not been checked yet. `current track` may not be readable for streamed tracks that are not in the library, in which case only the app name and buttons are shown.
 
-## 실제 Spotify 확인
+## Checked with Real Spotify
 
-자동 테스트는 가짜 응답으로 검증했다. 실제 Spotify 동작은 2026-12-25에 사용자가 직접 확인했다.
+Automated tests used fake responses. The user checked the behavior with the real Spotify app on 2026-12-25.
 
-- [x] 앱 시작 시에는 권한 창이 뜨지 않고, 노치를 처음 펼칠 때 뜸
-- [x] 허용 후 제목과 아티스트가 Spotify와 일치
-- [x] hover 상태에서 버튼 3개가 첫 클릭에 동작하고, 입력 중이던 앱의 포커스가 유지됨
-- [x] 노치를 펼친 채 Spotify에서 곡을 바꾸거나 멈추면 자동으로 갱신됨
-- [x] Spotify를 종료하면 안내가 나오고, 펼쳐도 Spotify가 다시 실행되지 않음
-- [x] 권한을 끄면 안내와 설정 버튼이 나오고, 다시 켜면 복구됨
+- [x] No permission prompt at launch; it appears the first time the notch expands
+- [x] After allowing access, the title and artist match Spotify
+- [x] While hovering, all 3 buttons respond to the first click and the app you were typing in keeps focus
+- [x] Changing or pausing the track in Spotify updates the expanded notch automatically
+- [x] Quitting Spotify shows a message, and expanding the notch does not relaunch Spotify
+- [x] Turning the permission off shows a message and a settings button, and turning it back on recovers

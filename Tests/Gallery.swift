@@ -6,11 +6,13 @@ import Testing
 nonisolated let galleryFolder = ProcessInfo.processInfo.environment["MYNOTCH_GALLERY"].map { URL(filePath: $0, directoryHint: .isDirectory) }
 
 /// 모듈 하나를 실제 노치 화면에 넣어 저장한다. `modules`의 첫 모듈이 선택된다. 화면 밖에서 그린다.
+/// `backdrop`이 `nil`이면 웹 페이지에 얹을 수 있게 바탕을 비운다.
 /// `pill`은 노치가 없는 화면의 알약, `expands`가 `false`면 접힌 모습이다.
 func snapshot(
     _ name: String, _ modules: [any NotchModule], notices: NoticeCenter = NoticeCenter(),
     size: PanelSize = .standard, drop: Bool = false, wait: Duration = .milliseconds(300),
-    folder: URL? = galleryFolder, language: AppLanguage? = nil, pill: Bool = false, expands: Bool = true
+    folder: URL? = galleryFolder, language: AppLanguage? = nil, pill: Bool = false, expands: Bool = true,
+    dragTo: CGPoint? = nil, backdrop: NSColor? = NSColor(white: 0.55, alpha: 1)
 ) async throws {
     let folder = try #require(folder)
     let settings = AppSettings(defaults: MemoryDefaults())
@@ -42,6 +44,7 @@ func snapshot(
     pointer = CGPoint(x: -9000 + 756, y: -9000 + 970)
     if drop { _ = controller.dragEntered() } else if expands { controller.pointerEntered() }
     try await waitUntil { controller.state.isExpanded == (drop || expands) }
+    if let dragTo { controller.dragMoved(to: dragTo) }
     try await Task.sleep(for: wait)
 
     let view = try #require(controller.panel.contentView)
@@ -50,10 +53,10 @@ func snapshot(
     // 메뉴 막대와 바탕화면 위에서 보이는 모습에 가깝게 회색 바탕과 물리적 노치를 함께 그린다.
     let size = CGSize(width: view.bounds.width + 60, height: view.bounds.height + (pill ? 60 : 30))
     let image = NSImage(size: size, flipped: false) { rect in
-        NSColor(white: 0.55, alpha: 1).setFill(); rect.fill()
+        if let backdrop { backdrop.setFill(); rect.fill() }
         bitmap.draw(in: CGRect(x: 30, y: 30, width: view.bounds.width, height: view.bounds.height),
                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        if pill { return true }
+        if pill || backdrop == nil { return true }
         NSColor(white: 0.12, alpha: 1).setFill()
         NSBezierPath(roundedRect: CGRect(x: size.width / 2 - 93, y: size.height - 32, width: 186, height: 42), xRadius: 9, yRadius: 9).fill()
         return true
@@ -97,6 +100,22 @@ struct ShellGallery {
         try await snapshot("shell-large", [], size: .large)
     }
 
+    /// 노치 캐릭터의 표정과 쓰이는 자리.
+    @Test func character() async throws {
+        for (index, mood) in FaceMood.allCases.enumerated() {
+            let module = FakeModule("timer")
+            module.compact = CompactContent(symbol: "timer", text: "24:59", mood: mood)
+            try await snapshot("face-\(index)-\(mood)", [module], pill: true, expands: false)
+        }
+        let notices = NoticeCenter()
+        notices.post(Notice(id: "c", symbol: "checkmark.circle.fill", text: "빌드 완료", duration: 60))
+        try await snapshot("face-notice", [], notices: notices, pill: true, expands: false)
+        try await snapshot("face-notice-open", [NotesModule(notices: notices, directory: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory))], notices: notices)
+        for (index, point) in [CGPoint(x: 40, y: 40), CGPoint(x: 700, y: 60), CGPoint(x: 360, y: 20)].enumerated() {
+            try await snapshot("face-drop-\(index)", [], drop: true, dragTo: point)
+        }
+    }
+
     @Test func pill() async throws {
         let timer = FakeModule("timer"), media = FakeModule("media")
         try await snapshot("pill-0", [timer], pill: true, expands: false)
@@ -112,5 +131,28 @@ struct ShellGallery {
         try await snapshot("pill-drop", [], drop: true, pill: true)
         defer { L10n.language = .system }
         try await snapshot("pill-open-en", [HomeModule()], language: .en, pill: true)
+    }
+}
+
+/// 그래프가 채워진 모습을 찍기 위해 처음 측정값들을 기다리지 않고 만든다.
+final class SampleResources {
+    private var step = 0.0, busy = 0.0, idle = 0.0, received = 0.0, sent = 0.0
+
+    func read() -> ResourceSnapshot {
+        step += 1
+        // 마지막 값이 늘 CPU 34%, 12.3MB/s가 되도록 끝에서 거꾸로 센다.
+        let left = max(Double(ResourceMonitor.historyLength) + 1 - step, 0)
+        let load = min(max(0.34 + 0.16 * sin(left * 0.55) + (left == 14 ? 0.35 : 0) + (left == 13 ? 0.2 : 0), 0.04), 1)
+        busy += load * 1000
+        idle += (1 - load) * 1000
+        received += 12_340_000 * (1 - 0.5 * abs(sin(left * 0.32)))
+        sent += 482_000
+        return ResourceSnapshot(
+            time: step, cpu: .init(busy: UInt32(busy), idle: UInt32(idle)), usedMemory: UInt64(12_670_000_000 - left * 45_000_000),
+            traffic: ["en0": .init(received: UInt64(received), sent: UInt64(sent))])
+    }
+
+    func sleep(_ time: Duration) async throws {
+        if step > Double(ResourceMonitor.historyLength) { try await Task.sleep(for: .seconds(600)) } else { await Task.yield() }
     }
 }

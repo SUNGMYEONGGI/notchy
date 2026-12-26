@@ -12,10 +12,12 @@ Repository: `notchy` · App name: `MyNotch` (working title) · Showcase: https:/
 
 The tab bar on the left side of the notch shows up to 10 modules and puts the rest in the `…` menu. You can reorder or disable modules in Settings. Both English and Korean UI languages are supported (`Settings > General > Language`: Match System, English, Korean).
 
+The notch has a character: a pair of eyes that replaces the icon in alerts, the timer, file drops, and empty screens. It follows the file you drag, squints while you focus, and dozes during breaks. Turn it off under `Settings > Appearance`; it holds still when animations are off or Reduce Motion is on.
+
 | Module | Features |
 |---|---|
 | Home | Summary cards for Media, Timer, Calendar, Tasks, System, Usage, and Life. Click a card title to open its tab. |
-| Media | Spotify and Apple Music controls with artwork, synced lyrics, shuffle, repeat, and the player's own volume. The closed notch shows the cover, title, and a small equalizer while music plays. |
+| Media | Spotify and Apple Music controls with artwork, synced lyrics, shuffle, repeat, and the player's own volume. The closed notch shows the cover and the lyric line being sung, or the title and a small equalizer when there are no synced lyrics. |
 | Files | Drag-and-drop shelf with drag-out and sharing, recent screenshots, folder tidying with preview and undo, PDF merge/split/extract/rotate, image conversion and resizing, Vision OCR, ZIP, and video/audio/GIF conversion. |
 | Clipboard | Searchable clipboard history, pinning, snippets, retention rules, app exclusions, color swatches with HEX/RGB/HSL/SwiftUI copy, QR codes for links, and formatting removal. |
 | Timer | Countdown timer, Pomodoro mode, finish alerts, focus sounds (noise, rain, or your own file), and focus-time logging to Usage. |
@@ -23,12 +25,12 @@ The tab bar on the left side of the notch shows up to 10 modules and puts the re
 | Calendar | Today's events, in-progress highlight, meeting links, and system notifications. |
 | Mirror | Camera preview that runs only while the tab is visible, and microphone mute that follows device changes. |
 | Tasks | Checklist, D-day countdowns, optional Apple Reminders sync, and completion logging to Usage. |
-| System | Battery, CPU, memory, network throughput, Keep Awake, Bluetooth devices with battery levels, connected displays, and external volumes with safe eject. |
+| System | Battery, CPU, memory, and network throughput with a short history while the panel is open, Keep Awake, Bluetooth devices with battery levels, connected displays, and external volumes with safe eject. |
 | Sound | Volume, mute, output device picker, and global volume shortcuts with a level display in the closed notch. |
 | Workspace | App/folder/file/URL profiles, quick launcher (substring and Hangul `chosung` search) that also answers math, units, time zones, and currency, shortcut and bookmark sheets per app, and optional window layout restore. |
 | Developer | Read-only Git status, local port viewer with kill confirmation, terminal/SSH shortcuts, local Docker status, and alerts when long-running work ends. |
 | Research | Projects with time-zone and AoE deadlines, PDF bookmarks, arXiv lookup, BibTeX/Zotero CSL JSON import, local LaTeX builds, and log parsing. |
-| Usage | Active app time, idle detection, focus and completed-task totals, daily/weekly reports, and CSV export. |
+| Usage | Active app time, idle detection, focus and completed-task totals, daily/weekly reports with per-day values on hover, and CSV export. |
 | Life | Habit check-ins and weekly completion rates, spending log, monthly budget, subscription reminders, and EMOM/AMRAP/interval timer. |
 | Automation | Schedule, app-switch, folder-change, and device-event rules with a kill switch, cooldowns, dry-run, confirmation gate, auto-pause, and redacted logs. |
 
@@ -37,8 +39,8 @@ The tab bar on the left side of the notch shows up to 10 modules and puts the re
 Build and run the Debug app:
 
 ```bash
-xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build build
-open build/Build/Products/Debug/MyNotch.app
+xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build/xcode.noindex build
+open build/xcode.noindex/Build/Products/Debug/MyNotch.app
 ```
 
 Requirements: macOS 27 or later and Xcode 27. A MacBook with a notch is recommended; other displays show a pill instead.
@@ -195,7 +197,7 @@ Panel tests need a physical notch session and take keyboard focus for a moment w
 Export module UI snapshots to PNGs:
 
 ```bash
-TEST_RUNNER_MYNOTCH_GALLERY=/tmp/mynotch-gallery xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build test
+TEST_RUNNER_MYNOTCH_GALLERY=/tmp/mynotch-gallery xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build/xcode.noindex test
 ```
 
 Run the soak monitor against the installed app (defaults to 10 minutes; pass `480 60` for 8 hours):

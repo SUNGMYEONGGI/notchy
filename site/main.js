@@ -2,24 +2,7 @@ const REPO = "SUNGMYEONGGI/notchy";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
 
-const MODULES = [
-  { id: "home", title: "Home", hue: "#9aa0b2", img: "home", desc: "Summary cards for music, timer, calendar, tasks, system stats, usage, and life. Click a card title to open its tab." },
-  { id: "media", title: "Media", hue: "#54e085", img: "media", desc: "Spotify track metadata, progress bar, playback controls, and optional album artwork." },
-  { id: "files", title: "Files", hue: "#66b3ff", img: "files", desc: "Bookmark-based file shelf with PDF merge/split/rotate, image conversion, resizing, and Vision OCR." },
-  { id: "clipboard", title: "Clipboard", hue: "#fab35c", img: "clipboard", desc: "Searchable text history that skips password-manager items and excluded apps, with snippets and retention rules." },
-  { id: "timer", title: "Timer", hue: "#ff805c", img: "timer", desc: "Countdown and Pomodoro timers using monotonic-clock drift correction. Focus time logs to Usage." },
-  { id: "calendar", title: "Calendar", hue: "#ff7078", img: "calendar", desc: "Today's EventKit schedule and meeting links, with system alerts even when the notch is hidden." },
-  { id: "tasks", title: "Tasks", hue: "#5cd6d1", img: "tasks", desc: "Local checklists, D-day countdowns, and optional Apple Reminders sync with IME composition support." },
-  { id: "system", title: "System", hue: "#9edb66", img: "system", desc: "Battery, CPU, memory, network throughput, and Keep Awake controls." },
-  { id: "workspace", title: "Workspace", hue: "#8f9eff", img: "workspace", desc: "Open app, folder, file, and URL bundles together. Optional Accessibility access restores window frames." },
-  { id: "launcher", title: "Launcher", hue: "#8f9eff", img: "launcher", desc: "Search apps, profiles, shortcuts, and scripts by substring or Hangul initial consonant (chosung)." },
-  { id: "developer", title: "Developer", hue: "#5cccf5", img: "developer", desc: "Read-only Git status, local port viewer with kill confirmation, terminal/SSH shortcuts, and local Docker status." },
-  { id: "research", title: "Research", hue: "#ed94e6", img: "research", desc: "Time-zone and AoE conference deadlines, folder and Zotero links, and BibTeX or CSL JSON paper lists." },
-  { id: "latex", title: "LaTeX", hue: "#ed94e6", img: "latex", desc: "Cache builds with -norc and -no-shell-escape, plus parsed error, warning, and typesetting logs." },
-  { id: "usage", title: "Usage", hue: "#f59e6b", img: "usage", desc: "Active app Bundle IDs, idle time, focus time, and completed tasks without keystrokes. Exports to CSV." },
-  { id: "life", title: "Life", hue: "#ff8fb3", img: "life", desc: "Weekly habits, manual spending and budget logs, subscription reminders, and EMOM/AMRAP/interval timers." },
-  { id: "automation", title: "Automation", hue: "#e6cc75", img: "automation", desc: "Schedule, app, folder, and device-event rules with a kill switch, cooldowns, dry-run, confirm prompts, and auto-pause." },
-];
+const smooth = reducedMotion ? "auto" : "smooth";
 
 // ---------- theme toggle ----------
 const root = document.documentElement;
@@ -34,121 +17,232 @@ $("theme-toggle")?.addEventListener("click", () => {
   localStorage.setItem("notchy-theme", next);
 });
 
-// ---------- cast pills (hero & footer) ----------
-const cast = $("cast");
-if (cast) {
-  cast.innerHTML = MODULES.map(
-    (m) => `<button type="button" data-open-mod="${m.id}" style="--hue:${m.hue}"><i></i>${m.title}</button>`
-  ).join("");
+const press = (buttons, active) => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === active)));
+
+// ---------- the character ----------
+const CLOSED_EYE = '<svg viewBox="0 0 37 26" aria-hidden="true"><path d="M6 19C9 5 28 5 31 19" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg>';
+const drawEyes = (el) => { el.innerHTML = `<i></i><i></i>${CLOSED_EYE}${CLOSED_EYE}`; };
+document.querySelectorAll(".eyes").forEach(drawEyes);
+
+/** Looks at a point on the page, the same way the app does while you drag a file. */
+function lookAt(x, y) {
+  for (const el of document.querySelectorAll(".eyes[data-follow]")) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
+    const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2), d = Math.max(Math.hypot(dx, dy), 60);
+    el.style.setProperty("--gx", (dx / d).toFixed(2));
+    el.style.setProperty("--gy", (dy / d).toFixed(2));
+  }
 }
-const cast2 = $("cast2");
-if (cast2) {
-  cast2.innerHTML = MODULES.slice(0, 12).map((m) => `<span style="--hue:${m.hue}" title="${m.title}"></span>`).join("");
+if (!reducedMotion) {
+  let queued = false;
+  addEventListener("pointermove", (e) => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; lookAt(e.clientX, e.clientY); });
+  }, { passive: true });
 }
-const hubDots = $("hub-dots");
-if (hubDots) {
-  hubDots.innerHTML = MODULES.slice(0, 12).map((m) => `<i style="--hue:${m.hue}"></i>`).join("");
+
+const MOOD_TEXT = {
+  open: "The notch is the body, so the app only draws two eyes. They blink every few seconds and follow the file you drag.",
+  wide: "Something needs you: a meeting is about to start, or a file is on its way.",
+  focus: "A focus session is running. It narrows its eyes and leaves you alone.",
+  happy: "The timer ran out, the build passed, or the files are converted.",
+  sleep: "You are on a break, and so is the notch.",
+  worried: "A script failed or a permission is missing. The message next to the eyes says which.",
+};
+const moodButtons = [...$("moods").children];
+function setMood(button) {
+  press(moodButtons, button);
+  $("face-eyes").dataset.mood = button.dataset.mood;
+  $("face-text").textContent = MOOD_TEXT[button.dataset.mood] + (button.dataset.mood === "open" ? " Turn it off in Settings if you prefer plain icons." : "");
 }
+moodButtons.forEach((b) => b.addEventListener("click", () => setMood(b)));
+setMood(moodButtons[0]);
 
 // ---------- live menu bar clocks ----------
 function updateClocks() {
   const text = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-  for (const id of ["menu-clock", "inst-clock"]) {
-    const el = $(id);
-    if (el) el.textContent = text;
-  }
+  document.querySelectorAll(".clock, #inst-clock").forEach((el) => { el.textContent = text; });
 }
 updateClocks();
 setInterval(updateClocks, 15000);
 
-// ---------- interactive MacBook notch demo ----------
-const desktop = $("desktop");
-const notchImg = $("notch-screen");
-const caption = $("demo-caption");
-const tabBar = $("mod-tabs");
-const toggleBtn = $("toggle-notch");
-const autoBtn = $("auto-play");
-let currentMod = 0;
-let isOpen = true;
-let autoTimer = null;
+// ---------- live notch ----------
+const LYRICS = ["City lights fading into quiet blue", "Midnight signal calling back to you", "Hold the rhythm till the morning breaks"];
+const eyes = (mood) => `<span class="eyes" data-mood="${mood}"><i></i><i></i>${CLOSED_EYE}${CLOSED_EYE}</span>`;
+const clockText = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+let tick = 0;
+/** left, right: what each side shows and how wide it is, in % of the screen. shot: the panel that opens on hover. */
+const STATES = {
+  music: { left: () => `<span class="cover"></span><span class="grow">${LYRICS[Math.floor(tick / 3) % 3]}</span>`, right: () => '<span class="eq"><i></i><i></i><i></i><i></i></span>', size: [25, 5], shot: "media",
+    text: "The closed notch shows the cover and the line being sung. Hover over it to open the player." },
+  volume: { left: () => '<svg class="ic"><use href="#i-volume-2"/></svg>' + `<span class="meter"><i style="width:${volume()}%"></i></span>`, right: () => `<b>${volume()}%</b>`, size: [15, 6], shot: "sound",
+    text: "Change the volume with your own shortcut and the level appears here, then goes away." },
+  timer: { left: () => eyes("focus"), right: () => `<b>${clockText(1499 - tick)}</b>`, size: [6, 7], shot: "timer",
+    text: "Focus time counts down beside the camera. Hover to pause it or skip to the break." },
+  done: { left: () => `${eyes("happy")}<span class="grow">Tests passed in 4m 12s</span>`, right: () => "", size: [20, 0], shot: "developer",
+    text: "A finished timer, build, or download gets one short line. Nothing covers your work." },
+};
+const volume = () => [38, 44, 50, 56, 62, 62][tick % 6];
+const live = $("live"), notch = $("notch"), panelImg = $("panel-img"), file = $("file"), stage = $("stage");
+const stateButtons = [...$("states").children];
+let state = "music", rotates = !reducedMotion;
 
-if (tabBar) {
-  tabBar.innerHTML = MODULES.map(
-    (m, i) => `<button type="button" role="tab" data-idx="${i}" aria-selected="${i === 0}" style="--hue:${m.hue}"><i></i>${m.title}</button>`
-  ).join("");
+const SHOT_TITLE = { media: "Media", sound: "Sound", timer: "Timer", developer: "Developer", files: "Files", home: "Home" };
+function openPanel(shot) {
+  live.dataset.open = shot;
+  notch.setAttribute("aria-expanded", "true");
+  if (shot === "drop") return;
+  panelImg.src = `screens/${shot}.webp`;
+  panelImg.alt = `MyNotch ${SHOT_TITLE[shot]} screen`;
 }
-
-function setOpen(next) {
-  isOpen = next;
-  if (desktop) desktop.dataset.open = String(next);
-  if (toggleBtn) toggleBtn.textContent = next ? "Collapse" : "Expand";
+function closePanel() {
+  delete live.dataset.open;
+  notch.setAttribute("aria-expanded", "false");
 }
-
-function showModule(index, { scroll = false } = {}) {
-  currentMod = (index + MODULES.length) % MODULES.length;
-  const mod = MODULES[currentMod];
-  setOpen(true);
-  if (notchImg) {
-    notchImg.src = `screens/${mod.img}.webp`;
-    notchImg.alt = `MyNotch ${mod.title} module screenshot`;
+function drawNotch() {
+  const s = STATES[state];
+  if (!s) return;
+  const [left, right] = [notch.querySelector(".left"), notch.querySelector(".right")];
+  // Redraw only what changed, so blinking eyes and bars do not restart every second.
+  for (const [el, html, size] of [[left, s.left(), s.size[0]], [right, s.right(), s.size[1]]]) {
+    if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+    el.style.width = size ? `max(${size}cqw, ${size * 5.2}px)` : "0";
   }
-  if (caption) caption.innerHTML = `<b>${mod.title}:</b> ${mod.desc}`;
-  tabBar?.querySelectorAll("button").forEach((btn, i) => {
-    btn.setAttribute("aria-selected", String(i === currentMod));
-  });
-  if (scroll) $("demo")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
 }
-
-function stopAuto() {
-  clearInterval(autoTimer);
-  autoTimer = null;
-  if (autoBtn) autoBtn.setAttribute("aria-pressed", "false");
-}
-
-function startAuto() {
-  stopAuto();
-  if (reducedMotion) return;
-  autoTimer = setInterval(() => showModule(currentMod + 1), 3200);
-  if (autoBtn) autoBtn.setAttribute("aria-pressed", "true");
-}
-
-showModule(0);
-
-tabBar?.addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-idx]");
-  if (!btn) return;
-  stopAuto();
-  showModule(Number(btn.dataset.idx));
-});
-
-cast?.addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-open-mod]");
-  if (!btn) return;
-  const idx = MODULES.findIndex((m) => m.id === btn.dataset.openMod);
-  if (idx >= 0) {
-    stopAuto();
-    showModule(idx, { scroll: true });
+function setState(next, byUser = false) {
+  if (byUser) rotates = false;
+  state = next;
+  tick = 0;
+  press(stateButtons, stateButtons.find((b) => b.dataset.state === next));
+  closePanel();
+  if (next === "open") {
+    openPanel("home");
+    $("demo-caption").textContent = "Seventeen modules behind one tab bar. Click empty space to pin the panel, press Esc to close it.";
+  } else if (next === "drop") {
+    $("demo-caption").textContent = "Drag Q4-Report.pdf from the desktop onto the notch.";
+    if (byUser) sendFile();
+  } else {
+    drawNotch();
+    $("demo-caption").textContent = STATES[next].text;
   }
-});
-
-$("notch-compact")?.addEventListener("click", () => { stopAuto(); setOpen(true); });
-toggleBtn?.addEventListener("click", () => { stopAuto(); setOpen(!isOpen); });
-autoBtn?.addEventListener("click", () => (autoTimer ? stopAuto() : startAuto()));
-
-// ---------- marquee ----------
-const ITEMS = [
-  "SwiftUI", "AppKit NSPanel", "Spotify AppleScript", "EventKit Calendar", "Apple Reminders",
-  "PDFKit", "Vision OCR", "CoreAudio", "Read-only Git", "Local Docker Socket",
-  "Zotero BibTeX / CSL", "LaTeX Log Parser", "Carbon Global Hotkeys", "Accessibility Layouts",
-  "JSONStore 0600", "ProcessRunner", "Redactor Masking",
-];
-const marquee = $("marquee");
-if (marquee) {
-  const row = ITEMS.map((t) => `<span><b></b>${t}</span>`).join("");
-  marquee.innerHTML = `<div class="track">${row}</div><div class="track" aria-hidden="true">${row}</div>`;
 }
+stateButtons.forEach((b) => b.addEventListener("click", () => setState(b.dataset.state, true)));
+notch.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && STATES[state] && !drag) { rotates = false; openPanel(STATES[state].shot); } });
+notch.addEventListener("click", () => { rotates = false; openPanel(STATES[state]?.shot ?? "home"); });
+$("panel").addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && STATES[state] && !drag) closePanel(); });
+stage.addEventListener("click", (e) => { if (e.target === stage && live.dataset.open) closePanel(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && live.dataset.open) closePanel(); });
+
+let stageVisible = false;
+new IntersectionObserver(([entry]) => { stageVisible = entry.isIntersecting; }).observe(stage);
+const ORDER = ["music", "volume", "timer", "done"];
+if (!reducedMotion) setInterval(() => {
+  if (!stageVisible || document.hidden || live.dataset.open) return;
+  tick += 1;
+  if (rotates && tick >= 7) setState(ORDER[(ORDER.indexOf(state) + 1) % ORDER.length]);
+  else drawNotch();
+}, 1000);
+
+// ---------- drag a file onto the notch ----------
+let drag = null;
+const moveFile = (x, y) => { file.style.transform = `translate(${x}px, ${y}px)`; };
+function dropped() {
+  openPanel("files");
+  $("demo-caption").textContent = "Files keeps a bookmark, so the original stays where it was. Drag it back out, merge it, or send it on.";
+  file.style.opacity = "0";
+  setTimeout(() => { file.style.transform = ""; file.style.opacity = ""; }, 900);
+}
+file.addEventListener("pointerdown", (e) => {
+  rotates = false;
+  drag = { x: e.clientX, y: e.clientY, moved: false };
+  file.setPointerCapture(e.pointerId);
+});
+file.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+  if (!drag.moved) { drag.moved = true; setState("drop"); file.dataset.dragging = ""; }
+  moveFile(dx, dy);
+  const r = stage.getBoundingClientRect();
+  const isNear = e.clientY - r.top < r.height * 0.45 && Math.abs(e.clientX - (r.left + r.width / 2)) < r.width * 0.4;
+  if (isNear !== (live.dataset.open === "drop")) isNear ? openPanel("drop") : closePanel();
+});
+const endDrag = (cancelled) => {
+  if (!drag) return;
+  const { moved } = drag;
+  drag = null;
+  delete file.dataset.dragging;
+  if (!moved) return;
+  if (!cancelled && live.dataset.open === "drop") return dropped();
+  closePanel();
+  file.style.transform = "";
+};
+file.addEventListener("pointerup", () => { const wasClick = drag && !drag.moved; endDrag(false); if (wasClick) setState("drop", true); });
+file.addEventListener("pointercancel", () => endDrag(true));
+file.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setState("drop", true); } });
+
+/** Plays the drag for people who press the button instead. */
+function sendFile() {
+  const r = stage.getBoundingClientRect(), f = file.getBoundingClientRect();
+  const x = r.left + r.width / 2 - (f.left + f.width / 2), y = r.top + r.height * 0.3 - (f.top + f.height / 2);
+  openPanel("drop");
+  if (reducedMotion) return dropped();
+  file.animate([{ transform: "none" }, { transform: `translate(${x}px, ${y}px)` }], { duration: 1100, easing: "cubic-bezier(.4,0,.2,1)" }).finished
+    .then(() => { if (state === "drop") dropped(); }).catch(() => {});
+  const start = performance.now();
+  const follow = (now) => {
+    const f = file.getBoundingClientRect();
+    lookAt(f.left + f.width / 2, f.top + f.height / 2);
+    if (now - start < 1100) requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+}
+setState("music");
+
+// ---------- tour: one screen per module in the list below ----------
+const tour = $("tour"), dock = $("dock");
+const SHOTS = [...document.querySelectorAll("#mods button")].map((b) => ({
+  id: b.dataset.module, shot: b.dataset.shot, hue: b.style.getPropertyValue("--hue"),
+  title: b.querySelector("b").textContent, desc: b.querySelector(".desc").textContent, icon: b.querySelector(".tile").innerHTML,
+}));
+tour.style.setProperty("--steps", SHOTS.length);
+dock.innerHTML = SHOTS.map((s) => `<button type="button" data-goto="${s.id}" aria-pressed="false" aria-label="${s.title}" title="${s.title}" style="--hue:${s.hue}">${s.icon}</button>`).join("");
+const dockButtons = [...dock.children];
+let step = -1;
+function showStep(next) {
+  if (next === step) return;
+  step = next;
+  const s = SHOTS[step];
+  const img = Object.assign(new Image(1440, 664), { src: `screens/${s.shot}.webp`, alt: `MyNotch ${s.title} screen` });
+  // Swap after decoding so a slow connection never shows an empty screen.
+  img.decode().catch(() => {}).then(() => { if (step === next) $("tour-shot").replaceChildren(img); });
+  for (const near of [SHOTS[step + 1], SHOTS[step - 1]]) if (near) new Image().src = `screens/${near.shot}.webp`;
+  press(dockButtons, dockButtons[step]);
+  if (dock.scrollWidth > dock.clientWidth) dock.scrollTo({ left: dockButtons[step].offsetLeft - dock.clientWidth / 2, behavior: smooth });
+  $("tour-caption").innerHTML = `<b>${s.title}</b><span>${s.desc}</span><small>${step + 1} of ${SHOTS.length}</small>`;
+}
+const tourRange = () => tour.offsetHeight - innerHeight + 57;
+function onScroll() {
+  const progress = Math.min(Math.max((57 - tour.getBoundingClientRect().top) / tourRange(), 0), 1);
+  $("tour-progress").style.transform = `scaleX(${progress})`;
+  showStep(Math.min(Math.floor(progress * SHOTS.length), SHOTS.length - 1));
+}
+addEventListener("scroll", onScroll, { passive: true });
+addEventListener("resize", onScroll);
+onScroll();
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-goto], [data-module]");
+  if (!button) return;
+  const index = SHOTS.findIndex((s) => s.id === (button.dataset.goto ?? button.dataset.module));
+  // From the Dock the jump is instant: a smooth scroll would flash every screen in between.
+  scrollTo({ top: scrollY + tour.getBoundingClientRect().top - 57 + ((index + 0.5) / SHOTS.length) * tourRange(), behavior: "instant" });
+});
 
 // ---------- SVG bezier beams ----------
+const hubDots = $("hub-dots");
+hubDots.innerHTML = SHOTS.map((m) => `<i style="--hue:${m.hue}"></i>`).join("");
 const beams = $("beams");
 const beamSvg = beams?.querySelector(".beam-svg");
 function drawBeams() {
@@ -177,36 +271,6 @@ function drawBeams() {
 if (beams) {
   new ResizeObserver(drawBeams).observe(beams);
   document.fonts?.ready.then(drawBeams);
-}
-
-// ---------- animated local safety log ----------
-const EVENTS = [
-  ["#8f9eff", "ContextSwitcher: Xcode → Developer tab", "Switched", "safe"],
-  ["#5cccf5", "GitClient: core.fsmonitor=false", "Read-only", "ok"],
-  ["#fab35c", "Clipboard: password manager blocked", "Excluded", "safe"],
-  ["#e6cc75", "Automation: PDF cleanup rule dry-run", "Dry-run", "ok"],
-  ["#e6cc75", "ScriptLibrary: chmod go-w check passed", "Allowed", "ok"],
-  ["#e6cc75", "Automation: temp-file cleanup script", "Confirm", "wait"],
-  ["#e6cc75", "Redactor: token=••• masked", "Redacted", "safe"],
-  ["#66b3ff", "JSONStore: notes.json (0600 atomic swap)", "Saved", "ok"],
-  ["#9edb66", "Soak: CPU 0.06% · RSS 63MB", "Stable", "ok"],
-  ["#ed94e6", "TexBuilder: -no-shell-escape build", "Isolated", "safe"],
-];
-const log = $("log");
-if (log) {
-  let idx = 0;
-  let sec = 9 * 3600 + 12 * 60;
-  const push = () => {
-    const [hue, text, label, cls] = EVENTS[idx++ % EVENTS.length];
-    sec += 3 + (idx % 5) * 4;
-    const ts = [sec / 3600, (sec / 60) % 60, sec % 60].map((v) => String(Math.floor(v)).padStart(2, "0")).join(":");
-    const li = document.createElement("li");
-    li.innerHTML = `<time>${ts}</time><i class="ldot" style="--hue:${hue}"></i><code>${text}</code><span class="tag ${cls}">${label}</span>`;
-    log.append(li);
-    while (log.children.length > 8) log.firstElementChild.remove();
-  };
-  for (let i = 0; i < 6; i++) push();
-  if (!reducedMotion) setInterval(push, 1900);
 }
 
 // ---------- install steps ----------
@@ -285,7 +349,7 @@ fetch(`https://api.github.com/repos/${REPO}/tags?per_page=1`)
     el.replaceChildren(
       document.createTextNode("Latest tag "),
       strong,
-      document.createTextNode(" · Apple Silicon MacBook (notch) · macOS 27+ · "),
+      document.createTextNode(", macOS 27 or later, English and Korean. "),
       link
     );
   })

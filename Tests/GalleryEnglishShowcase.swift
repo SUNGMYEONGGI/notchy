@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import PDFKit
 import SwiftUI
 import Testing
@@ -6,14 +7,14 @@ import Testing
 
 nonisolated let showcaseFolder = ProcessInfo.processInfo.environment["MYNOTCH_SHOWCASE"].map { URL(filePath: $0, directoryHint: .isDirectory) }
 
-/// Renders all 16 English showcase screenshots for GitHub Pages (`site/screens/*.webp`).
+/// Renders all 20 English showcase screenshots for GitHub Pages (`site/screens/*.webp`).
 @Suite(.serialized, .enabled(if: showcaseFolder != nil))
 struct EnglishShowcaseGallery {
     private let pacific = TimeZone(identifier: "America/Los_Angeles")!
     private let fixedNow = Date(timeIntervalSince1970: 1_799_086_440) // 2027-01-04 10:14 PST
 
     private func snap(_ name: String, _ modules: [any NotchModule], size: PanelSize = .standard, wait: Duration = .milliseconds(350)) async throws {
-        try await snapshot(name, modules, size: size, wait: wait, folder: showcaseFolder, language: .en)
+        try await snapshot(name, modules, size: size, wait: wait, folder: showcaseFolder, language: .en, backdrop: nil)
     }
 
     private func makeTempDir(_ prefix: String) throws -> URL {
@@ -136,16 +137,11 @@ struct EnglishShowcaseGallery {
     }
 
     private func makeSystem() -> SystemModule {
-        var step = 0.0
+        let sample = SampleResources()
         return SystemModule(
             notices: NoticeCenter(), defaults: MemoryDefaults(),
             power: FakePower(BatteryState(level: 82, power: .onBattery, minutes: 312)).source,
-            readResources: {
-                step += 1
-                return ResourceSnapshot(
-                    time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
-                    traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-            }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
+            readResources: sample.read, sampleSleep: sample.sleep, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
     }
 
     private func makeFile(_ dir: URL, _ name: String, size: Int) throws -> URL {
@@ -186,7 +182,7 @@ struct EnglishShowcaseGallery {
         return url
     }
 
-    @Test func renderAll16() async throws {
+    @Test func renderAll() async throws {
         let previousLanguage = L10n.language
         L10n.language = .en
         defer { L10n.language = previousLanguage }
@@ -194,7 +190,7 @@ struct EnglishShowcaseGallery {
         defer { try? FileManager.default.removeItem(at: root) }
 
             // 1. home
-            let mediaHome = makeMedia()
+            let mediaHome = makeMedia(cover: true)
             let (timerHome, stopTimerHome) = makeTimer(dir: root.appending(path: "timer-home"))
             let calHome = makeCalendar()
             let tasksHome = makeTasks(dir: root.appending(path: "tasks-home"))
@@ -297,7 +293,7 @@ struct EnglishShowcaseGallery {
             let system = makeSystem()
             system.start()
             let sampling = Task { await system.resources.run() }
-            try await waitUntil { system.resources.hasRates }
+            try await waitUntil { system.resources.history.count == ResourceMonitor.historyLength }
             try await snap("system", [system])
             sampling.cancel()
             system.stop()
@@ -508,5 +504,55 @@ struct EnglishShowcaseGallery {
             auto.saveRule(AutomationRule(name: "Open weekly doc after wake", isEnabled: false, trigger: .device(.didWake), action: .open(OpenTarget(kind: .url, value: "https://example.com/weekly", name: "example.com")), cooldownSeconds: 120, consecutiveFailures: 3))
             try await snap("automation", [auto])
             auto.stop()
+    }
+
+    @Test func renderNewModules() async throws {
+        let previousLanguage = L10n.language
+        L10n.language = .en
+        defer { L10n.language = previousLanguage }
+        let root = try makeTempDir("new")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let camera = FakeCamera(), mic = FakeMic()
+        camera.state.withLock { $0.cameras = [Camera(id: "a", name: "FaceTime HD Camera")] }
+        mic.state.withLock {
+            $0.devices["main"]?.isRunning = true
+            $0.devices["main"]?.name = "MacBook Pro Microphone"
+        }
+        let mirror = MirrorModule(notices: NoticeCenter(), camera: camera.client, mic: mic.system, defaults: MemoryDefaults(), open: { _ in true })
+        mirror.camera.startsOnOpen = true
+        mirror.start()
+        try await waitUntil { mirror.mic.isLoaded }
+        try await snap("mirror", [mirror])
+        mirror.stop()
+
+        let sound = AudioState(devices: [
+            AudioDevice(id: 1, name: "MacBook Pro Speakers", transport: kAudioDeviceTransportTypeBuiltIn, dataSource: nil),
+            AudioDevice(id: 2, name: "AirPods Pro", transport: kAudioDeviceTransportTypeBluetooth, dataSource: nil),
+            AudioDevice(id: 3, name: "Studio Display", transport: kAudioDeviceTransportTypeUSB, dataSource: nil),
+        ], current: 2, volume: 0.62, isMuted: false)
+        let audio = AudioModule(notices: NoticeCenter(), system: AudioSystem(read: { sound }, perform: { _ in noErr }, listen: { _, _, _ in {} }))
+        audio.start()
+        try await waitUntil { audio.audio.state != nil }
+        try await snap("sound", [audio])
+        audio.stop()
+
+        let clock = TestClock()
+        let notes = NotesModule(notices: NoticeCenter(), directory: root, now: { clock.now }, undoTime: .seconds(60))
+        notes.start()
+        for (days, text) in [
+            (12.0, "Packing list\nPassport, charger, notebook"), (3, "Reading list\nThe Design of Everyday Things"),
+            (0.1, "Weekly meeting\n\nOrder: design, engineering, operations.\nUpload slides to the shared folder by Monday evening.\n\nTo check\n- Room moved to Tuesday 3 PM\n- Visitor passes sent"),
+        ] {
+            clock.now = Date() - days * 86_400
+            notes.create()
+            notes.edit(try #require(notes.selection), text: text)
+        }
+        clock.now = Date()
+        notes.togglePin(try #require(notes.notes.last).id)
+        try await snap("notes", [notes])
+        notes.stop()
+
+        try await snapshot("drop", [], drop: true, folder: showcaseFolder, language: .en, dragTo: CGPoint(x: 560, y: 260), backdrop: nil)
     }
 }

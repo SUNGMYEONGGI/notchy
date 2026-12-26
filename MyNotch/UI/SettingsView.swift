@@ -47,7 +47,7 @@ struct SettingsView: View {
     private var detail: some View {
         switch pane {
         case .general, nil:
-            GeneralSettings(settings: settings, loginItem: loginItem).navigationTitle(L10n.tr("일반"))
+            GeneralSettings(settings: settings, loginItem: loginItem, registry: registry).navigationTitle(L10n.tr("일반"))
         case .modules:
             ModuleSettings(registry: registry).navigationTitle(L10n.tr("모듈"))
         case .appearance:
@@ -71,6 +71,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @Bindable var settings: AppSettings
     let loginItem: LoginItem
+    let registry: ModuleRegistry
 
     var body: some View {
         Form {
@@ -86,6 +87,10 @@ private struct GeneralSettings: View {
                     ForEach(ScreenChoice.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Toggle(L10n.tr("접힌 상태에 정보 표시"), isOn: $settings.showsCompact)
+                    .onChange(of: settings.showsCompact) {
+                        // 꺼 둔 동안에는 커버와 가사를 받지 않으므로 켜면 바로 다시 읽는다.
+                        registry.enabled.lazy.compactMap { $0 as? MediaModule }.first?.player.refresh(askUser: false)
+                    }
                 delay(L10n.tr("펼치기 전 대기"), $settings.openDelay)
                 delay(L10n.tr("닫기 전 대기"), $settings.closeDelay)
             } header: {
@@ -208,6 +213,14 @@ private struct AppearanceSettings: View {
                         Image(systemName: "circle.fill").foregroundStyle(choice.color(for: "media"))
                     }
                 }
+            }
+            Section {
+                Toggle(L10n.tr("노치 캐릭터 표시", en: "Show the notch character"), isOn: $settings.showsCharacter)
+            } footer: {
+                Text(L10n.tr(
+                    "알림, 타이머, 파일 놓기, 빈 화면에 기호 대신 노치의 눈이 나타납니다.",
+                    en: "The notch shows its eyes instead of an icon in alerts, the timer, file drops, and empty screens."))
+                    .foregroundStyle(.secondary)
             }
             Section {
                 Picker(L10n.tr("애니메이션 속도"), selection: $settings.animationSpeed) {

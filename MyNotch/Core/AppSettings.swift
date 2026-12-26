@@ -110,6 +110,8 @@ final class AppSettings {
     var screenChoice: ScreenChoice { didSet { defaults.set(screenChoice.rawValue, forKey: "screenChoice") } }
     var panelSize: PanelSize { didSet { defaults.set(panelSize.rawValue, forKey: "panelSize") } }
     var accent: AccentChoice { didSet { defaults.set(accent.rawValue, forKey: "accent") } }
+    /// 알림, 타이머, 파일 놓기, 빈 화면에 기호 대신 노치 캐릭터의 눈을 보일지.
+    var showsCharacter: Bool { didSet { defaults.set(showsCharacter, forKey: "showsCharacter") } }
     var animationSpeed: AnimationSpeed { didSet { defaults.set(animationSpeed.rawValue, forKey: "animationSpeed") } }
     var language: AppLanguage {
         didSet {
@@ -139,6 +141,7 @@ final class AppSettings {
         screenChoice = choice("screenChoice", .notch)
         panelSize = choice("panelSize", .standard)
         accent = choice("accent", .module)
+        showsCharacter = bool("showsCharacter", true)
         animationSpeed = choice("animationSpeed", .normal)
         language = choice("language", .system)
     }

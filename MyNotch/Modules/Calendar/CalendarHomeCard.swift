@@ -104,7 +104,7 @@ struct CalendarHomeCard: View {
     private func time(_ event: CalendarEvent, now: Date) -> String {
         let calendar = module.calendar()
         let time = event.isAllDay ? L10n.tr("종일") : event.start <= now ? L10n.tr("진행 중") : module.timeText(event.start)
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: event.start)).day ?? 0
+        let days = CalendarDay(now, in: calendar.timeZone).days(until: CalendarDay(event.start, in: calendar.timeZone))
         if days <= 0 { return time }
         if days == 1 { return L10n.tr("내일 %@", time) }
         if L10n.isEnglish {

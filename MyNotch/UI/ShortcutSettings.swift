@@ -60,15 +60,20 @@ struct KeyRecorder: View {
     let title: String
     let onRecord: (KeyCombo) -> Void
     @State private var monitor: Any?
+    /// 키를 기다리는 버튼은 하나뿐이다. 둘이 기다리면 누른 키가 엉뚱한 단축키에 들어간다.
+    private static var cancelActive: (() -> Void)?
 
     var body: some View {
         Button { monitor == nil ? record() : finish() } label: {
             Text(monitor != nil ? L10n.tr("키를 누르세요 (Esc 취소)") : title).frame(minWidth: 130)
         }
         .onDisappear(perform: finish)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in finish() }
     }
 
     private func record() {
+        Self.cancelActive?()
+        Self.cancelActive = finish
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53, event.modifierFlags.isDisjoint(with: KeyCombo.allowed) {
                 finish()

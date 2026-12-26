@@ -33,7 +33,10 @@ notify() {
     LC_ALL=en_US.UTF-8
     local title detail temporary
     escape "$1"; title=$escaped
-    escape "$3"; detail=$escaped
+    # 오류는 대개 끝에 있다. 짧은 글에 음수 위치를 쓰면 bash 3.2는 빈 글을 준다.
+    detail=$3
+    [ ${#detail} -gt 2000 ] && detail=${detail: -2000}
+    escape "$detail"; detail=$escaped
     temporary=$(mktemp "$inbox/.notify.XXXXXXXX") || return 1
     if printf '{"title":"%s","status":"%s","detail":"%s"%s}\n' "$title" "$2" "$detail" "${4:+,\"seconds\":$4}" >"$temporary" &&
         mv "$temporary" "$inbox/$(date +%s)-${temporary##*.}.json"; then

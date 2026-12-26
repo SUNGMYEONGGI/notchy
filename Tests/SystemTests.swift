@@ -300,6 +300,32 @@ struct ResourceTests {
         #expect(ResourceMonitor(defaults: suite.defaults, read: { ResourceSnapshot(time: 0) }).interval == 5)
     }
 
+    @Test func historyKeepsOnlyTheLatestSamplesOfThisOpening() async throws {
+        var reads = 0
+        let monitor = ResourceMonitor(
+            defaults: SystemTestDefaults().defaults,
+            read: {
+                reads += 1
+                return ResourceSnapshot(time: Double(reads), usedMemory: UInt64(reads))
+            },
+            sleep: { _ in
+                if reads >= ResourceMonitor.historyLength + 5 { throw CancellationError() }
+            })
+        await monitor.run()
+        #expect(monitor.history.count == ResourceMonitor.historyLength)
+        #expect(monitor.history.last?.usedMemory == UInt64(reads))
+        // 다시 열면 닫혀 있던 시간을 이어 그리지 않는다.
+        await monitor.run()
+        #expect(monitor.history.isEmpty)
+    }
+
+    @Test func sparklineEndsAtTheRightEdge() {
+        let size = CGSize(width: 90, height: 10)
+        #expect(Sparkline.points([0, 1, 2], capacity: 10, in: size) == [CGPoint(x: 70, y: 10), CGPoint(x: 80, y: 0), CGPoint(x: 90, y: 0)])
+        #expect(Sparkline.points(Array(repeating: 0.5, count: 30), capacity: 10, in: size).first == CGPoint(x: 0, y: 5))
+        #expect(Sparkline.points([], capacity: 10, in: size).isEmpty)
+    }
+
     /// macOS가 같은 CPU 카운터를 다시 돌려줘도 읽지 못한 것으로 보이지 않는다.
     @Test func repeatedCPUCounterKeepsTheLastRate() async throws {
         var reads = 0

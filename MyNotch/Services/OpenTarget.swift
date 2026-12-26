@@ -30,7 +30,7 @@ nonisolated struct OpenTarget: Codable, Hashable, Identifiable, Sendable {
         guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { return nil }
         // 로컬 개발 서버는 대개 https가 아니다. "example.com:8080"의 앞부분은 URL이 scheme으로 읽으므로 "://"로 가린다.
         let isLocal = trimmed.hasPrefix("localhost") || trimmed.hasPrefix("127.0.0.1")
-        let hasScheme = trimmed.contains("://") || ["mailto:", "file:", "javascript:", "data:"].contains { trimmed.lowercased().hasPrefix($0) }
+        let hasScheme = trimmed.prefixMatch(of: /[A-Za-z][A-Za-z0-9+.\-]*:\/\//) != nil || ["mailto:", "file:", "javascript:", "data:"].contains { trimmed.lowercased().hasPrefix($0) }
         let address = hasScheme ? trimmed : (isLocal ? "http://" : "https://") + trimmed
         guard let url = URL(string: address), isAllowed(url) else { return nil }
         return OpenTarget(kind: .url, value: url.absoluteString, name: url.host() ?? address)

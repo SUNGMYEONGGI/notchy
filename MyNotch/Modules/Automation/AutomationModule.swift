@@ -54,6 +54,7 @@ final class AutomationModule: NotchModule {
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var watcherCancels: [() -> Void] = []
     @ObservationIgnored private var scheduleCancels: [UUID: () -> Void] = [:]
+    @ObservationIgnored private var timeZoneToken: (any NSObjectProtocol)?
     @ObservationIgnored private var runningTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var runningScriptsByRule: [UUID: UUID] = [:]
     @ObservationIgnored private var directScriptTasks: [UUID: Task<Void, Never>] = [:]
@@ -111,10 +112,16 @@ final class AutomationModule: NotchModule {
         isStarted = true
         load()
         if isAutomationEnabled { armWatchers() }
+        // 예약은 절대 시각이라 시간대를 옮기면 다시 계산해야 한다.
+        timeZoneToken = NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rearmIfRunning() }
+        }
     }
 
     func stop() {
         isStarted = false
+        if let timeZoneToken { NotificationCenter.default.removeObserver(timeZoneToken) }
+        timeZoneToken = nil
         stopWatchers()
         cancelAllTasks()
         pending.removeAll()
@@ -743,6 +750,9 @@ final class AutomationModule: NotchModule {
                 }
             } catch is CancellationError {
                 return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다"))
+            } catch let refusal as ScriptLibrary.Refusal where refusal.isAlreadyRunning {
+                // 다른 규칙이나 실행기가 돌리는 중이다. 실패로 세면 정상 규칙이 자동 중지된다.
+                return ExecutionOutcome(status: .skippedDuplicate, detail: refusal.localizedDescription)
             } catch {
                 if Task.isCancelled { return ExecutionOutcome(status: .cancelled, detail: L10n.tr("취소했습니다")) }
                 return ExecutionOutcome(status: .failed, detail: error.localizedDescription)

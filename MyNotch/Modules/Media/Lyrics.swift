@@ -32,10 +32,13 @@ nonisolated enum TrackLyrics: Equatable, Sendable {
     case instrumental
     case unavailable
 
-    /// Returns the last line active at `elapsed` (with a small 150ms lookahead so transitions feel crisp).
+    /// Small lead so transitions feel crisp.
+    static let lookahead: TimeInterval = 0.15
+
+    /// Returns the last line active at `elapsed`, `lookahead` early.
     func activeIndex(at elapsed: TimeInterval) -> Int? {
         guard case .synced(let lines) = self, !lines.isEmpty else { return nil }
-        let target = elapsed + 0.15
+        let target = elapsed + Self.lookahead
         var result: Int?
         for (index, line) in lines.enumerated() {
             if line.time <= target {
@@ -99,7 +102,8 @@ nonisolated enum LRCParser {
 
         guard !entries.isEmpty else { return [] }
         let adjusted = entries.map { entry in
-            (time: max(0, entry.time + offsetSeconds), order: entry.order, text: entry.text)
+            // LRC에서 양수 offset은 가사를 앞당긴다.
+            (time: max(0, entry.time - offsetSeconds), order: entry.order, text: entry.text)
         }
         let sorted = adjusted.sorted { lhs, rhs in
             if lhs.time != rhs.time { return lhs.time < rhs.time }
@@ -217,12 +221,13 @@ nonisolated enum LyricsDownload {
         var searchItems = [URLQueryItem(name: "track_name", value: cleanTitle)]
         if !mainArtist.isEmpty { searchItems.append(URLQueryItem(name: "artist_name", value: mainArtist)) }
 
-        var records = try await search(items: searchItems, session: session)
-        if records.isEmpty {
-            let combined = [cleanTitle, mainArtist].filter { !$0.isEmpty }.joined(separator: " ")
-            if !combined.isEmpty {
-                records = try await search(items: [URLQueryItem(name: "q", value: combined)], session: session)
-            }
+        let records: [LRCLibRecord]
+        do {
+            records = try await findRecords(searchItems, query: query, cleanTitle: cleanTitle, mainArtist: mainArtist, session: session)
+        } catch {
+            // 이미 받은 일반 가사까지 잃지 않는다.
+            guard let fallbackPlain, !Task.isCancelled else { throw error }
+            return .plain(fallbackPlain)
         }
 
         if let best = bestCandidate(from: records, query: query, cleanTitle: cleanTitle, mainArtist: mainArtist) {
@@ -230,7 +235,7 @@ nonisolated enum LyricsDownload {
                 let lines = LRCParser.parse(synced)
                 if !lines.isEmpty { return .synced(lines) }
             }
-            if best.instrumental == true { return .instrumental }
+            if best.instrumental == true { return fallbackPlain.map(TrackLyrics.plain) ?? .instrumental }
             if let plain = best.plainLyrics {
                 let lines = plainLines(plain)
                 if !lines.isEmpty { return .plain(lines) }
@@ -239,12 +244,44 @@ nonisolated enum LyricsDownload {
         return fallbackPlain.map(TrackLyrics.plain) ?? .unavailable
     }
 
+    private static func findRecords(
+        _ items: [URLQueryItem], query: LyricsQuery, cleanTitle: String, mainArtist: String, session: URLSession
+    ) async throws -> [LRCLibRecord] {
+        var records = try await search(items: items, session: session)
+        if !records.isEmpty { return records }
+        let combined = [cleanTitle, mainArtist].filter { !$0.isEmpty }.joined(separator: " ")
+        if !combined.isEmpty {
+            records = try await search(items: [URLQueryItem(name: "q", value: combined)], session: session)
+        }
+        // 음악 앱은 가수를 "김승민"으로, 가사 서버는 "Kim Seungmin"으로 적기도 해 가수 이름으로는 찾지 못한다.
+        guard records.isEmpty, hasNonLatin(mainArtist), let duration = query.duration else { return records }
+        func isSameSong(_ record: LRCLibRecord) -> Bool {
+            guard let name = record.trackName, let artist = record.artistName, let length = record.duration else { return false }
+            // 로마자가 아닌 이름끼리 다르면 다른 가수다.
+            return cleanedTitle(name).lowercased() == cleanTitle.lowercased()
+                && !hasNonLatin(primaryArtist(String(artist.prefix { !";/".contains($0) })))
+                && abs(length - Double(duration)) <= 2
+        }
+        let title = URLQueryItem(name: "track_name", value: cleanTitle)
+        if !query.album.isEmpty {
+            let album = URLQueryItem(name: "album_name", value: query.album)
+            records = try await search(items: [title, album], session: session).filter(isSameSong)
+            if !records.isEmpty { return records }
+        }
+        // 제목과 길이만 같은 외국 곡을 거르려고, 가사에도 로마자가 아닌 글자가 있어야 받아들인다.
+        return try await search(items: [title], session: session).filter {
+            isSameSong($0) && hasNonLatin($0.syncedLyrics ?? $0.plainLyrics ?? "")
+        }
+    }
+
+    private static func hasNonLatin(_ text: String) -> Bool { text.contains(/[\p{L}&&\P{Script=Latin}]/) }
+
     private static func search(items: [URLQueryItem], session: URLSession) async throws -> [LRCLibRecord] {
         guard let url = makeURL(path: "/api/search", items: items),
               let data = try await getData(from: url, session: session),
               let records = try? JSONDecoder().decode([LRCLibRecord].self, from: data)
         else { return [] }
-        return records
+        return records.filter { $0.syncedLyrics != nil || $0.plainLyrics != nil || $0.instrumental == true }
     }
 
     private static func bestCandidate(
@@ -285,6 +322,18 @@ nonisolated enum LyricsDownload {
         }
 
         return records
+            .compactMap { record -> LRCLibRecord? in
+                guard let target = query.duration, let length = record.duration, abs(length - Double(target)) > 10
+                else { return record }
+                // 길이가 다른 연주곡은 다른 녹음이라 이 곡에 가사가 없다는 뜻이 아니다.
+                if record.instrumental == true { return nil }
+                // 길이가 다른 녹음의 시간은 맞지 않으므로 글만 쓴다.
+                guard let synced = record.syncedLyrics else { return record }
+                var record = record
+                record.syncedLyrics = nil
+                record.plainLyrics = record.plainLyrics ?? LRCParser.parse(synced).map(\.text).joined(separator: "\n")
+                return record
+            }
             .map { (record: $0, score: score($0)) }
             .filter { $0.score > 0 }
             .max { $0.score < $1.score }?.record
@@ -348,11 +397,30 @@ final class LyricsStore {
         }
     }
 
+    /// 접힌 노치에 제목 대신 지금 부르는 가사를 보일지.
+    var showsInCompact: Bool {
+        didSet {
+            defaults.set(showsInCompact, forKey: Self.compactKey)
+            if !showsInCompact { stopFollowing() }
+        }
+    }
+    /// 접힌 노치에 보일 가사 한 줄. 줄이 바뀔 때만 바뀐다. 전주이거나 동기화 가사가 없으면 `nil`.
+    private(set) var compactLine: String?
+
     private(set) var loadingKey: LyricsQuery?
 
     private static let enabledKey = "media.showsLyrics"
+    private static let compactKey = "media.showsCompactLyrics"
+    /// 음악 앱에서 재생 위치를 옮긴 것을 놓쳐도 이 시간 안에 따라잡는다.
+    private static let rereadInterval: TimeInterval = 15
     private static let limit = 24
     private var entries: [(key: LyricsQuery, lyrics: TrackLyrics)] = []
+    /// 접힌 노치와 펼친 화면이 같은 가사를 두 번 받지 않게 한다.
+    @ObservationIgnored private var loading: [LyricsQuery: Task<TrackLyrics?, Never>] = [:]
+    /// 네트워크 오류로 받지 못한 곡. "가사 없음"으로 보여 주되 다음에 볼 때 다시 받는다.
+    @ObservationIgnored private var failed: Set<LyricsQuery> = []
+    @ObservationIgnored private var compactQuery: LyricsQuery?
+    @ObservationIgnored private var compactTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetch: @Sendable (LyricsQuery) async throws -> TrackLyrics
 
@@ -360,6 +428,7 @@ final class LyricsStore {
         self.defaults = defaults
         self.fetch = fetch
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        showsInCompact = defaults.object(forKey: Self.compactKey) as? Bool ?? true
     }
 
     func lyrics(for query: LyricsQuery) -> TrackLyrics? {
@@ -370,7 +439,7 @@ final class LyricsStore {
 
     func load(_ query: LyricsQuery) async {
         guard isEnabled, !query.title.isEmpty else { return }
-        if let index = entries.firstIndex(where: { $0.key == query }) {
+        if !failed.contains(query), let index = entries.firstIndex(where: { $0.key == query }) {
             let entry = entries.remove(at: index)
             entries.append(entry)
             return
@@ -378,21 +447,64 @@ final class LyricsStore {
         loadingKey = query
         defer { if loadingKey == query { loadingKey = nil } }
 
-        let result: TrackLyrics
-        do {
-            result = try await fetch(query)
-        } catch {
-            guard !Task.isCancelled else { return }
-            result = .unavailable
-        }
-        guard isEnabled, !Task.isCancelled else { return }
+        let task = loading[query] ?? Task { [fetch] in try? await fetch(query) }
+        loading[query] = task
+        let result = await task.value
+        if loading[query] == task { loading[query] = nil }
+        // 받는 동안 설정을 껐거나 화면이 사라졌을 수 있다.
+        guard isEnabled, !Task.isCancelled, !task.isCancelled else { return }
         entries.removeAll { $0.key == query }
-        entries.append((query, result))
+        entries.append((query, result ?? .unavailable))
+        if result == nil { failed.insert(query) } else { failed.remove(query) }
         if entries.count > Self.limit { entries.removeFirst() }
     }
 
+    /// 재생 위치에 맞춰 `compactLine`을 바꾼다. 곡, 위치, 재생 상태를 새로 읽을 때마다 부른다.
+    /// 다음 줄이 시작할 때만 깨어나고, 동기화 가사가 없으면 바로 끝난다.
+    func follow(_ query: LyricsQuery, details: MusicPlayer.Details, reread: @escaping () -> Void) {
+        guard isEnabled, showsInCompact, details.elapsed(at: .now, isPlaying: true) != nil else { return stopFollowing() }
+        compactTask?.cancel()
+        if compactQuery != query { setCompactLine(nil) }
+        compactQuery = query
+        compactTask = Task { [weak self] in
+            await self?.load(query)
+            var lastRead = details.readAt
+            while !Task.isCancelled, let self, let lyrics = lyrics(for: query), case .synced(let lines) = lyrics {
+                let now = Date.now
+                // 새로 읽으면 이 작업은 취소되고 새 위치로 다시 시작한다. 읽지 못했으면 하던 대로 따라간다.
+                if now.timeIntervalSince(lastRead) >= Self.rereadInterval {
+                    lastRead = now
+                    reread()
+                    if Task.isCancelled { return }
+                }
+                let elapsed = details.elapsed(at: now, isPlaying: true) ?? 0
+                let index = lyrics.activeIndex(at: elapsed)
+                setCompactLine(index.map { lines[$0].text })
+                let next = index.map { $0 + 1 } ?? 0
+                let wait = next < lines.count ? lines[next].time - TrackLyrics.lookahead - elapsed : Self.rereadInterval
+                try? await Task.sleep(for: .seconds(min(max(wait, 0.02), Self.rereadInterval)))
+            }
+        }
+    }
+
+    func stopFollowing() {
+        compactTask?.cancel()
+        compactTask = nil
+        compactQuery = nil
+        setCompactLine(nil)
+    }
+
+    /// 같은 값을 다시 넣어 접힌 노치를 헛되이 그리지 않는다.
+    private func setCompactLine(_ line: String?) {
+        if compactLine != line { compactLine = line }
+    }
+
     func clear() {
+        stopFollowing()
         entries = []
+        loading.values.forEach { $0.cancel() }
+        loading = [:]
+        failed = []
         loadingKey = nil
     }
 }
