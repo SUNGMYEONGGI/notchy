@@ -4,11 +4,40 @@ import UniformTypeIdentifiers
 
 struct ShelfView: View {
     let shelf: ShelfModule
+    @State private var shareAnchor = NSView()
 
     var body: some View {
         if shelf.isShowingTools, let tools = shelf.tools {
             tools.view(shelf)
-        } else if shelf.isUnreadable {
+        } else {
+            VStack(spacing: 10) {
+                header
+                switch shelf.part {
+                case .files: files
+                case .screenshots: ScreenshotsView(shelf: shelf, screenshots: shelf.screenshots)
+                }
+            }
+        }
+    }
+
+    /// 화면 선택과 지금 할 일을 한 줄에 두어 목록이 차지할 높이를 남긴다.
+    private var header: some View {
+        @Bindable var shelf = shelf
+        return HStack(spacing: 8) {
+            Segments(label: L10n.tr("파일 보관함"), options: ShelfModule.Part.allCases.map { ($0, $0.title) }, selection: $shelf.part)
+            switch shelf.part {
+            case .files:
+                if shelf.items.isEmpty || shelf.isUnreadable { Spacer(minLength: 0) } else { bar }
+            case .screenshots:
+                ShelfMessage(text: shelf.message).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .frame(height: 28)
+    }
+
+    @ViewBuilder
+    private var files: some View {
+        if shelf.isUnreadable {
             ModuleMessage(
                 symbol: "exclamationmark.triangle.fill", title: L10n.tr("저장된 목록을 읽지 못했습니다"),
                 detail: shelf.message ?? L10n.tr("목록 파일은 그대로 있습니다. 다시 읽을 때까지 새 파일을 추가하지 않습니다")
@@ -25,9 +54,9 @@ struct ShelfView: View {
                 }
                 .accessibilityElement(children: .combine)
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: 6) {
                 grid
-                bar
+                if let message = shelf.message, !message.isEmpty { ShelfMessage(text: message) }
             }
         }
     }
@@ -87,7 +116,6 @@ struct ShelfView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(IconButtonStyle())
-        .frame(height: 28)
     }
 
     @ViewBuilder
@@ -96,21 +124,27 @@ struct ShelfView: View {
         Button(L10n.tr("열기"), systemImage: "arrow.up.forward") { shelf.open(urls) }.help(L10n.tr("열기"))
         Button(L10n.tr("Finder에서 보기"), systemImage: "folder") { shelf.reveal(urls) }.help(L10n.tr("Finder에서 보기"))
         Button(L10n.tr("복사"), systemImage: "doc.on.doc") { shelf.copy(urls) }.help(L10n.tr("파일 복사"))
-        ShareLink(items: urls) { Label(L10n.tr("공유"), systemImage: "square.and.arrow.up") }.help(L10n.tr("공유 (AirDrop 등)"))
+        Button(L10n.tr("공유"), systemImage: "square.and.arrow.up") { SharePicker.shared.show(urls, from: shareAnchor) }
+            .background(ShareAnchor(view: shareAnchor))
+            .help(L10n.tr("공유 (AirDrop 등)"))
     }
 
     private func status(_ count: String) -> some View {
-        HStack(spacing: 8) {
-            Text(verbatim: count).font(.notchNumber).layoutPriority(1)
-            if let message = shelf.message {
-                Text(verbatim: message)
-                    .font(.notchLabel)
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(2)
-                    .help(message)
-            }
-            Spacer(minLength: 0)
-        }
+        Text(verbatim: count).font(.notchNumber).lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 4)
+    }
+}
+
+/// 방금 한 일의 결과 한 줄.
+struct ShelfMessage: View {
+    let text: String?
+
+    var body: some View {
+        Text(verbatim: text ?? "")
+            .font(.notchLabel)
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(text ?? "")
     }
 }
 
@@ -230,19 +264,9 @@ final class ShelfTileMouseView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let start = mouseDownEvent, let shelf,
-              hypot(event.locationInWindow.x - start.locationInWindow.x, event.locationInWindow.y - start.locationInWindow.y) > 4
-        else { return }
+        guard let start = mouseDownEvent, let shelf, event.isDrag(from: start) else { return }
         mouseDownEvent = nil
-        let items = shelf.dragURLs(from: id).map { url in
-            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
-            let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: url.pathExtension) ?? .data)
-            let point = convert(event.locationInWindow, from: nil)
-            item.setDraggingFrame(CGRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32), contents: icon)
-            return item
-        }
-        guard !items.isEmpty else { return }
-        beginDraggingSession(with: items, event: start, source: ShelfDragSource.shared)
+        dragFiles(shelf.dragURLs(from: id), from: start, to: event)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -253,6 +277,27 @@ final class ShelfTileMouseView: NSView {
         } else if selectsOnMouseUp {
             shelf.click(id)
         }
+    }
+}
+
+extension NSEvent {
+    func isDrag(from start: NSEvent) -> Bool {
+        hypot(locationInWindow.x - start.locationInWindow.x, locationInWindow.y - start.locationInWindow.y) > 4
+    }
+}
+
+extension NSView {
+    /// 파일을 복사로만 끌어낸다.
+    func dragFiles(_ urls: [URL], from start: NSEvent, to event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let items = urls.map { url in
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: url.pathExtension) ?? .data)
+            item.setDraggingFrame(CGRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32), contents: icon)
+            return item
+        }
+        guard !items.isEmpty else { return }
+        beginDraggingSession(with: items, event: start, source: ShelfDragSource.shared)
     }
 }
 

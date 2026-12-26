@@ -9,16 +9,19 @@ import UniformTypeIdentifiers
 struct FilesGallery {
     let folder: TemporaryFolder
     let data: TemporaryFolder
+    let shots: TemporaryFolder
     let tools: FileTools
     let shelf: ShelfModule
 
     init() throws {
         folder = try TemporaryFolder()
         data = try TemporaryFolder()
+        shots = try TemporaryFolder()
         let tools = FileTools(fallback: folder.url, copy: { _ in }, recognize: { _ in "" })
         self.tools = tools
         shelf = ShelfModule(
             directory: data.url, open: { _ in }, reveal: { _ in }, copy: { _ in true },
+            screenshots: Screenshots(folder: { [url = shots.url] in url }),
             tools: (view: { AnyView(ToolsView(shelf: $0, tools: tools)) }, stop: {}))
     }
 
@@ -125,6 +128,8 @@ struct FilesGallery {
         shelf.click(shelf.items[2].id, modifiers: .command)
         shelf.click(shelf.items[4].id, modifiers: .command)
         try await shoot("shelf-selected")
+        try await snapshot("shelf-selected-en", [shelf], size: .small, wait: .milliseconds(700), language: .en)
+        L10n.language = .system
     }
 
     @Test func fewWithMessage() async throws {
@@ -133,6 +138,38 @@ struct FilesGallery {
         shelf.receive([files[0], try pdf("새 문서.pdf"), folder.url.appending(path: "없음")])
         try await waitUntil { shelf.items.count == 4 }
         try await shoot("shelf-message")
+    }
+
+    // MARK: 스크린샷
+
+    @Test func screenshots() async throws {
+        shelf.start()
+        shelf.part = .screenshots
+        try await shoot("screenshots-empty", sizes: [.small])
+        let colors: [[NSColor]] = [[.systemTeal, .systemBlue], [.white, .lightGray], [.systemOrange, .systemPink], [.black, .darkGray]]
+        for index in 0..<9 {
+            let image = try photo("원본\(index).png", width: index % 3 == 1 ? 500 : 1400, height: 900, colors[index % 4])
+            let contents = try Data(contentsOf: image)
+            try shots.screenshot("스크린샷 2026-12-24 오후 11.0\(index).48.png", date: .now.addingTimeInterval(-Double(index * index) * 3_000 - 60), contents: contents)
+        }
+        try await shoot("screenshots")
+        shelf.refresh(adding: [shots.url.appending(path: try #require(shots.names.first))])
+        try await waitUntil { shelf.message != nil }
+        try await snapshot("screenshots-en", [shelf], size: .small, wait: .milliseconds(700), language: .en)
+        L10n.language = .system
+
+        let tile = ScreenshotTile(shelf: shelf, shot: .init(url: shots.url.appending(path: shots.names[0]), date: .now), isHovering: true)
+        try await snapshot("screenshots-hover", [HoverScreen(AnyView(tile.frame(width: 144, height: 112)))], wait: .milliseconds(700))
+    }
+
+    @Test func screenshotFolderProblems() async throws {
+        shelf.start()
+        shelf.part = .screenshots
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: shots.url.path)
+        try await shoot("screenshots-denied", sizes: [.small])
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shots.url.path)
+        try FileManager.default.removeItem(at: shots.url)
+        try await shoot("screenshots-missing", sizes: [.small])
     }
 
     // MARK: 도구
@@ -181,4 +218,13 @@ struct FilesGallery {
         shelf.isShowingTools = true
         try await shoot("tools-none")
     }
+}
+
+/// 마우스를 올린 모습처럼 화면만 따로 찍을 때 쓴다.
+private final class HoverScreen: NotchModule {
+    let id = "shelf", title = "파일 보관함", symbol = "tray"
+    let expandedView: AnyView
+    init(_ view: AnyView) { expandedView = view }
+    func start() {}
+    func stop() {}
 }

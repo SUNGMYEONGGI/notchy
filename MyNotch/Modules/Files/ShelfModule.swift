@@ -65,6 +65,17 @@ final class ShelfModule: FileDropModule {
     /// 선택한 파일로 하는 작업 화면. 보관함은 그 내용을 모른다.
     typealias Tools = (view: (ShelfModule) -> AnyView, stop: () -> Void)
 
+    enum Part: CaseIterable {
+        case files, screenshots
+
+        var title: String {
+            switch self {
+            case .files: L10n.tr("보관함", en: "Shelf")
+            case .screenshots: L10n.tr("스크린샷", en: "Screenshots")
+            }
+        }
+    }
+
     static let maxItems = 200
 
     let id = "shelf"
@@ -77,7 +88,9 @@ final class ShelfModule: FileDropModule {
     /// 저장된 목록이 있지만 권한이나 디스크 문제로 읽지 못한 상태. 덮어쓰지 않도록 읽을 때까지 목록을 바꾸지 않는다.
     private(set) var isUnreadable = false
     var isShowingTools = false
+    var part = Part.files { didSet { message = nil } }
 
+    @ObservationIgnored let screenshots: Screenshots
     @ObservationIgnored let tools: Tools?
     @ObservationIgnored private let store: JSONStore<[ShelfItem]>
     @ObservationIgnored private let openFile: (URL) async throws -> Void
@@ -99,6 +112,7 @@ final class ShelfModule: FileDropModule {
             return NSPasteboard.general.writeObjects($0 as [NSURL])
         },
         recheck: @escaping @Sendable (ShelfItem) -> ShelfItem = { $0.refreshed() },
+        screenshots: Screenshots = Screenshots(),
         tools: Tools? = nil
     ) {
         store = JSONStore("shelf", directory: directory)
@@ -106,6 +120,7 @@ final class ShelfModule: FileDropModule {
         revealFiles = reveal
         copyFiles = copy
         self.recheck = recheck
+        self.screenshots = screenshots
         self.tools = tools
     }
 
@@ -120,6 +135,7 @@ final class ShelfModule: FileDropModule {
 
     func stop() {
         tools?.stop()
+        screenshots.stop()
         isShowingTools = false
         selection = []
         message = nil
@@ -130,6 +146,7 @@ final class ShelfModule: FileDropModule {
 
     func receive(_ urls: [URL]) {
         isShowingTools = false
+        part = .files
         refresh(adding: urls, selectsNew: true)
     }
 
