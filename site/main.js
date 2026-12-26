@@ -217,7 +217,7 @@ const STEP_CAPTIONS = [
   "Clone the repo and add your Apple Development team ID to Config/Local.xcconfig.",
   "Run Scripts/install.sh to build Release, verify signatures, and install into /Applications.",
   "Turn on Launch at Login from the menu bar and grant permissions as you use each feature.",
-  "Hover over the notch or press your global shortcut to reveal all 16 modules.",
+  "Hover over the notch or press your global shortcut to reveal all 17 modules.",
 ];
 if (screen && stepsEl && instCap) {
   const btns = [...stepsEl.querySelectorAll("button[data-step]")];

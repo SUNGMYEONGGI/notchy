@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyNotch: MacBook Notch Utility</title>
-<meta name="description" content="A personal macOS app built with SwiftUI and AppKit. 16 local modules inside your MacBook notch: music, files, clipboard, timers, calendar, tasks, workspaces, developer and research tools, usage logs, life tracking, and automation.">
+<meta name="description" content="A personal macOS app built with SwiftUI and AppKit. 17 modules inside your MacBook notch: music, files, a camera mirror, clipboard, timers, calendar, tasks, workspaces, developer and research tools, usage logs, life tracking, and automation.">
 <meta property="og:title" content="MyNotch: MacBook Notch Utility">
-<meta property="og:description" content="16 local modules in SwiftUI and AppKit. $0 paid APIs, 0.06% idle CPU, English and Korean UI.">
+<meta property="og:description" content="17 modules in SwiftUI and AppKit. $0 paid APIs, 0.06% idle CPU, English and Korean UI.">
 <meta property="og:image" content="screens/home.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
@@ -40,9 +40,9 @@
 
 <main class="rail">
   <section class="hero">
-    <a class="pill" href="#architecture"><span class="pill-dot"></span>16 Local Modules · $0 Paid APIs · 0.06% Idle CPU</a>
-    <h1>16 daily tools,<br>inside the MacBook notch.</h1>
-    <p class="lede">Open Spotify controls, files, PDFs, clipboard history, timers, calendar, tasks, workspaces, dev and research tools, usage stats, habits, and automation from the top of your screen. Built in SwiftUI and AppKit for local use, in English and Korean.</p>
+    <a class="pill" href="#architecture"><span class="pill-dot"></span>17 Modules · $0 Paid APIs · 0.06% Idle CPU</a>
+    <h1>17 daily tools,<br>inside the MacBook notch.</h1>
+    <p class="lede">Open Spotify and Apple Music controls, files, PDFs, clipboard history, timers, calendar, tasks, workspaces, dev and research tools, usage stats, habits, and automation from the top of your screen. Built in SwiftUI and AppKit for local use, in English and Korean.</p>
     <div class="cta">
       <a class="btn primary" href="#install">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
@@ -80,7 +80,7 @@
             <img id="notch-screen" src="screens/home.webp" width="1392" height="664" alt="MyNotch Home module screenshot">
           </div>
         </div>
-        <div class="dock-hint">Click the collapsed notch to expand it, or pick any tab below to preview all 16 modules</div>
+        <div class="dock-hint">Click the collapsed notch to expand it, or pick any tab below to preview a module</div>
       </div>
       <div class="switcher-wrap">
         <div class="mod-tabs" id="mod-tabs" role="tablist" aria-label="Module selector"></div>
@@ -114,7 +114,7 @@
         <div class="node hub" data-id="core" data-from="engine runner">
           <span class="hub-dots" id="hub-dots" aria-hidden="true"></span>
           <b>MyNotch Core</b>
-          <small>16 modules · NoticeCenter</small>
+          <small>17 modules · NoticeCenter</small>
         </div>
       </div>
       <div class="col">
@@ -128,7 +128,7 @@
       <dl class="sdk-points">
         <div>
           <dt>0.06% idle CPU, 63–78 MB RSS</dt>
-          <dd>Measured over a 10-minute idle soak on the Release build with all 16 modules on. MyNotch uses system notifications, monotonic clocks, and timer <code>tolerance</code> rather than tight polling.</dd>
+          <dd>Measured over a 10-minute idle soak on the v1.0 Release build with all 16 modules on. MyNotch uses system notifications, monotonic clocks, and timer <code>tolerance</code> rather than tight polling.</dd>
         </div>
         <div>
           <dt>Bookmark storage and safe writes</dt>
@@ -147,13 +147,13 @@
   </section>
 
   <section class="features" id="features">
-    <div class="head"><h2>16 modules in one panel</h2></div>
+    <div class="head"><h2>17 modules in one panel</h2></div>
     <div class="bento">
       <article class="cell wide">
         <div class="mini">
           <div class="mini-pills">
             <span style="--hue:#9aa0b2"><i></i>Home summary</span>
-            <span style="--hue:#54e085"><i></i>Media (Spotify)</span>
+            <span style="--hue:#54e085"><i></i>Media (Spotify, Apple Music)</span>
             <span style="--hue:#fab35c"><i></i>Clipboard · Snippets</span>
             <span style="--hue:#ff805c"><i></i>Timer · Pomodoro</span>
             <span style="--hue:#ffe061"><i></i>Notes</span>
@@ -235,7 +235,7 @@
 
   <section class="local">
     <h2>Data stays on your Mac</h2>
-    <p>MyNotch stores files in <code>~/Library/Application Support/MyNotch</code> (<code>0700</code> folders, <code>0600</code> files). It has no account, sync service, or telemetry. Network access runs only when you enable Spotify album artwork.</p>
+    <p>MyNotch stores files in <code>~/Library/Application Support/MyNotch</code> (<code>0700</code> folders, <code>0600</code> files). It has no account, sync service, or telemetry. It connects to the internet only for Spotify album artwork and synced lyrics (both on by default, with a switch in Settings), and for arXiv lookups and currency rates when you use them.</p>
     <div class="metrics">
       <div class="metric"><strong>$0</strong><span>Required paid APIs</span></div>
       <div class="metric"><strong>0.06%</strong><span>16-module idle CPU (10m)</span></div>
@@ -312,7 +312,7 @@
             <li><button type="button" data-step="1"><span>Clone the repo and add your team ID to <b>Config/Local.xcconfig</b>.</span></button></li>
             <li><button type="button" data-step="2"><span>Run <b>Scripts/install.sh</b> to put the Release build in <code>/Applications</code>.</span></button></li>
             <li><button type="button" data-step="3"><span>Open the app and toggle <b>Launch at Login</b> from the menu bar.</span></button></li>
-            <li><button type="button" data-step="4"><span>Hover over the notch or press your shortcut to open all <b>16 modules</b>.</span></button></li>
+            <li><button type="button" data-step="4"><span>Hover over the notch or press your shortcut to open all <b>17 modules</b>.</span></button></li>
           </ol>
         </div>
         <div class="block">
@@ -331,12 +331,12 @@
   <section class="faq" id="faq">
     <div class="head"><h2>FAQ</h2></div>
     <div class="qs">
-      <details><summary>Does it cost anything or require an account?</summary><p>No. You need no paid API, subscription, account, or backend server. Network requests run only if you turn on Spotify album artwork (off by default).</p></details>
+      <details><summary>Does it cost anything or require an account?</summary><p>No. You need no paid API, subscription, account, or backend server. It connects to the internet only for Spotify album artwork and synced lyrics (both on by default, with a switch in Settings), and for arXiv lookups and currency rates when you use them.</p></details>
       <details><summary>Does it support English and Korean?</summary><p>Yes. Pick Match System, English, or Korean under Settings › General › Language. Switching updates the notch panel, settings window, and menu bar items without restarting.</p></details>
-      <details><summary>Which permissions does it ask for?</summary><p>Home asks for none. Media (Spotify Automation), Calendar, Reminders (optional in Tasks), Notifications (Timer and Calendar), Paste from Other Apps (Clipboard Start Recording), and Accessibility (optional Workspace window restore) prompt on first use. Declining one leaves the rest working.</p></details>
+      <details><summary>Which permissions does it ask for?</summary><p>Home asks for none. Media (Automation for Spotify or Apple Music), Mirror (Camera), System (optional Bluetooth connect), Calendar, Reminders (optional in Tasks), Notifications (Timer and Calendar), Paste from Other Apps (Clipboard Start Recording), and Accessibility (optional Workspace window restore) prompt on first use. Declining one leaves the rest working.</p></details>
       <details><summary>Does it record keystrokes or window titles?</summary><p>No. Global shortcuts use the Carbon API, so macOS delivers only the keys you register. Usage reads the frontmost app's Bundle ID and idle time since the last input.</p></details>
       <details><summary>How do backup and restore work?</summary><p>Under Settings › Data, export <code>~/Library/Application Support/MyNotch</code> and app preferences into one <code>0700</code> folder. Restoring runs before modules load on the next launch and keeps current data in a sibling folder labeled <code>"복원 전"</code>.</p></details>
-      <details><summary>Where can I see planned features and bugs?</summary><p>Open <a href="https://github.com/SUNGMYEONGGI/notchy/issues">GitHub Issues</a> to track external-monitor fallback, Apple Music adapters, ZIP/media tools, Downloads cleanup, screenshot sharing, and the v1.0 soak checklist.</p></details>
+      <details><summary>Where can I see planned features and bugs?</summary><p>Open <a href="https://github.com/SUNGMYEONGGI/notchy/issues">GitHub Issues</a> to track open work and the hands-on test checklist.</p></details>
     </div>
   </section>
 
