@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 @testable import MyNotch
 
@@ -31,11 +32,23 @@ struct DeveloperGallery {
         ("redis", "redis:7", "exited", ""), ("old-api", "node:18", "dead", ""),
     ].enumerated().map { DockerContainer(id: "\($0.offset)", name: $0.element.0, image: $0.element.1, state: $0.element.2, ports: $0.element.3) }
 
+    static let processes: [RunningProcess] = [("python3.12", 90.0), ("node", 4000), ("swift-frontend-with-a-very-long-executable-name", 9000), ("ollama", 90_000)]
+        .enumerated().map { index, item in
+            RunningProcess(identity: .init(pid: 81_234 + pid_t(index), uid: getuid(), startedAt: UInt64((Date().timeIntervalSince1970 - item.1) * 1_000_000)), name: item.0)
+        }
+
+    static let jobs: [JobReport] = [
+        ("make", JobReport.Status.failure, "exit 2", 125.0, 60.0), ("학습", .success, "", 15_780, 1500), ("Claude Code", .info, "리팩터링이 끝났습니다. 바뀐 파일 12개를 확인하세요", 0, 4000),
+        ("한국어 음성 합성 모델 3차 미세 조정과 평가", .success, "loss 0.0213", 200_000, 90_000), ("node 끝남", .info, "PID 4312", 620, 100_000),
+    ].compactMap { title, status, detail, seconds, ago in JobReport(title: title, status: status, detail: detail, seconds: seconds, date: Date(timeIntervalSinceNow: -ago)) }
+
     func module(_ part: DeveloperModule.Part, filled: Bool = true, _ edit: (inout DeveloperSystem) -> Void = { _ in }) async throws -> DeveloperModule {
         var system = DeveloperSystem.fake
         system.repository = { try Self.status($0) }
         system.ports = { Self.ports }
         system.docker = { .containers(context: "desktop-linux", Self.containers) }
+        system.processes = { Self.processes }
+        system.identity = { pid in Self.processes.first { $0.pid == pid }?.identity }
         edit(&system)
         let folder = directory.appending(path: UUID().uuidString)
         if filled {
@@ -43,6 +56,7 @@ struct DeveloperGallery {
                 repositories: Self.repositories, folders: ["/Users/me/Projects/notchy", "/Users/me/Documents/2026 하반기 연구 과제 실험 자료 모음", "/Users/me/Downloads"],
                 hosts: ["me@gpu-server-03.lab.example.ac.kr:2222", "pi", "root@10.0.0.4"].enumerated().compactMap { SSHHost(address: $0.element, name: ["연구실 GPU 서버", "", "NAS"][$0.offset]) }))
         }
+        if filled, part == .jobs { try JSONStore<[JobReport]>("developer-jobs", directory: folder).save(Self.jobs) }
         let module = DeveloperModule(directory: folder, defaults: MemoryDefaults(), system: system)
         module.start()
         module.part = part
@@ -65,6 +79,32 @@ struct DeveloperGallery {
         initial.selectedRepository = Self.repositories[5]
         try await snapshot("dev-repo-initial", [initial])
         try await snapshot("dev-large", [module(.repositories)], size: .large)
+    }
+
+    @Test func jobs() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let module = try await module(.jobs)
+        module.watch(Self.processes[1])
+        try await snapshot("dev-jobs-watching-small", [module], size: .small)
+        try await snapshot("dev-jobs-empty-small", [self.module(.jobs, filled: false)], size: .small)
+        let refused = try await self.module(.jobs)
+        Task { try? await Task.sleep(for: .milliseconds(120)); _ = refused.watch(pid: "99999") }
+        try await snapshot("dev-jobs-refused-small", [refused], size: .small, wait: .milliseconds(500))
+
+        // 설정 화면의 아래쪽
+        let view = NSHostingView(rootView: module.settingsView!.frame(width: 680, height: 760))
+        view.frame = CGRect(x: 0, y: 0, width: 680, height: 760)
+        let window = NSWindow(contentRect: view.frame.offsetBy(dx: -9000, dy: -9000), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderFrontRegardless()
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(250))
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: #require(galleryFolder).appending(path: "dev-settings.png"))
+        defer { L10n.language = .system }
+        try await snapshot("dev-jobs-watching-small-en", [module], size: .small, language: .en)
     }
 
     @Test func messages() async throws {

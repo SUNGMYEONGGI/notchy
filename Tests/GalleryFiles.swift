@@ -9,16 +9,21 @@ import UniformTypeIdentifiers
 struct FilesGallery {
     let folder: TemporaryFolder
     let data: TemporaryFolder
+    let shots: TemporaryFolder
     let tools: FileTools
     let shelf: ShelfModule
 
     init() throws {
         folder = try TemporaryFolder()
         data = try TemporaryFolder()
+        shots = try TemporaryFolder()
         let tools = FileTools(fallback: folder.url, copy: { _ in }, recognize: { _ in "" })
         self.tools = tools
         shelf = ShelfModule(
             directory: data.url, open: { _ in }, reveal: { _ in }, copy: { _ in true },
+            screenshots: Screenshots(folder: { [url = shots.url] in url }),
+            // 방금 만든 파일도 목록에 나오도록 한 시간 뒤로 본다.
+            tidy: FolderTidy(directory: data.url, downloads: folder.url, now: { Date().addingTimeInterval(3_600) }),
             tools: (view: { AnyView(ToolsView(shelf: $0, tools: tools)) }, stop: {}))
     }
 
@@ -89,13 +94,15 @@ struct FilesGallery {
         ]
     }
 
-    private func shoot(_ name: String, sizes: [PanelSize] = [.standard, .small]) async throws {
+    private func shoot(_ name: String, sizes: [PanelSize] = [.standard, .small], language: AppLanguage? = nil) async throws {
+        // 언어는 앱 전체에 적용되므로 다음 화면으로 번지지 않게 되돌린다.
+        defer { L10n.language = .system }
         for size in sizes {
             let name = size == .standard ? name : "\(name)-\(size.rawValue)"
             let file = try #require(galleryFolder).appending(path: "\(name).png")
             // 미리보기를 기다리는 동안 다른 앱이 키보드 포커스를 가져가면 패널이 접히므로 다시 찍는다.
             for _ in 0..<15 {
-                try await snapshot(name, [shelf], size: size, wait: .milliseconds(700))
+                try await snapshot(name, [shelf], size: size, wait: .milliseconds(700), language: language)
                 if let image = NSImage(contentsOf: file), image.size.width > 600 { break }
             }
         }
@@ -125,6 +132,8 @@ struct FilesGallery {
         shelf.click(shelf.items[2].id, modifiers: .command)
         shelf.click(shelf.items[4].id, modifiers: .command)
         try await shoot("shelf-selected")
+        try await snapshot("shelf-selected-en", [shelf], size: .small, wait: .milliseconds(700), language: .en)
+        L10n.language = .system
     }
 
     @Test func fewWithMessage() async throws {
@@ -133,6 +142,64 @@ struct FilesGallery {
         shelf.receive([files[0], try pdf("새 문서.pdf"), folder.url.appending(path: "없음")])
         try await waitUntil { shelf.items.count == 4 }
         try await shoot("shelf-message")
+    }
+
+    // MARK: 스크린샷
+
+    @Test func screenshots() async throws {
+        shelf.start()
+        shelf.part = .screenshots
+        try await shoot("screenshots-empty", sizes: [.small])
+        let colors: [[NSColor]] = [[.systemTeal, .systemBlue], [.white, .lightGray], [.systemOrange, .systemPink], [.black, .darkGray]]
+        for index in 0..<9 {
+            let image = try photo("원본\(index).png", width: index % 3 == 1 ? 500 : 1400, height: 900, colors[index % 4])
+            let contents = try Data(contentsOf: image)
+            try shots.screenshot("스크린샷 2026-12-24 오후 11.0\(index).48.png", date: .now.addingTimeInterval(-Double(index * index) * 3_000 - 60), contents: contents)
+        }
+        try await shoot("screenshots")
+        shelf.refresh(adding: [shots.url.appending(path: try #require(shots.names.first))])
+        try await waitUntil { shelf.message != nil }
+        try await snapshot("screenshots-en", [shelf], size: .small, wait: .milliseconds(700), language: .en)
+        L10n.language = .system
+
+        let tile = ScreenshotTile(shelf: shelf, shot: .init(url: shots.url.appending(path: shots.names[0]), date: .now), isHovering: true)
+        try await snapshot("screenshots-hover", [HoverScreen(AnyView(tile.frame(width: 144, height: 112)))], wait: .milliseconds(700))
+    }
+
+    @Test func screenshotFolderProblems() async throws {
+        shelf.start()
+        shelf.part = .screenshots
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: shots.url.path)
+        try await shoot("screenshots-denied", sizes: [.small])
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shots.url.path)
+        try FileManager.default.removeItem(at: shots.url)
+        try await shoot("screenshots-missing", sizes: [.small])
+    }
+
+    // MARK: 정리
+
+    @Test func folderTidy() async throws {
+        shelf.start()
+        shelf.part = .tidy
+        try await shoot("tidy-empty", sizes: [.small])
+        _ = try mixedFiles()
+        for name in ["설치.dmg", "MyNotch-1.1.pkg", "main.swift", "build.sh"] { _ = try file(name, size: 900) }
+        try await shoot("tidy")
+        shelf.tidy.toggle(.videos)
+        shelf.tidy.toggle(.code)
+        shelf.tidy.refresh()
+        try await waitUntil { shelf.tidy.plan != nil }
+        try FileManager.default.removeItem(at: folder.url.appending(path: "계약서.pdf"))
+        try FileManager.default.removeItem(at: folder.url.appending(path: "데이터.csv"))
+        await shelf.tidy.move()
+        // 화면을 다시 열면 결과 문구가 지워지므로 이미 연 화면에서 옮긴 모습은 한 번만 찍는다.
+        try await snapshot("tidy-undo", [shelf], size: .small, wait: .milliseconds(700))
+        await shelf.tidy.undo()
+        try await snapshot("tidy-en", [shelf], size: .small, wait: .milliseconds(700), language: .en)
+        L10n.language = .system
+        await shelf.tidy.setFolder(shots.url)
+        try FileManager.default.removeItem(at: shots.url)
+        try await shoot("tidy-missing", sizes: [.small])
     }
 
     // MARK: 도구
@@ -176,9 +243,42 @@ struct FilesGallery {
         try await shoot("tools-image-many", sizes: [.standard])
     }
 
+    @Test func mediaAndArchiveTools() async throws {
+        let files = [
+            try file("시연 영상 최종본 2026-12-24.mov", size: 1_240_000_000), try file("인터뷰 녹음 2차 참가자 07.wav", size: 18_300_000),
+            try file("발표 자료 원본.zip", size: 248_000_000),
+        ]
+        try await add(files, select: [0])
+        shelf.isShowingTools = true
+        try await shoot("tools-video")
+        try await shoot("tools-video-en", language: .en)
+        tools.phase = .failed("손상됐거나 macOS가 지원하지 않는 형식입니다: 시연 영상 최종본 2026-12-24.mov")
+        try await shoot("tools-video-error", sizes: [.small])
+        tools.phase = .failed("바꾸지 못했습니다: 시연 영상 최종본 2026-12-24.mov (작업을 완료할 수 없습니다. 예기치 않은 오류가 발생했습니다. 다시 시도해 주세요)")
+        try await shoot("tools-video-error-long", sizes: [.small])
+        tools.phase = .idle
+        shelf.click(shelf.items[1].id)
+        try await shoot("tools-audio")
+        shelf.click(shelf.items[2].id)
+        try await shoot("tools-zip")
+        tools.phase = .failed("폴더 바깥에 파일을 만들려는 ZIP이라 풀지 않았습니다: 발표 자료 원본.zip")
+        try await shoot("tools-zip-error", sizes: [.small])
+        tools.phase = .idle
+        try await shoot("tools-zip-en", sizes: [.small], language: .en)
+    }
+
     @Test func unsupported() async throws {
         try await add([try pdf("계약서.pdf"), try file("발표 자료 원본.zip", size: 248_000_000)], select: [0, 1])
         shelf.isShowingTools = true
         try await shoot("tools-none")
     }
+}
+
+/// 마우스를 올린 모습처럼 화면만 따로 찍을 때 쓴다.
+private final class HoverScreen: NotchModule {
+    let id = "shelf", title = "파일 보관함", symbol = "tray"
+    let expandedView: AnyView
+    init(_ view: AnyView) { expandedView = view }
+    func start() {}
+    func stop() {}
 }

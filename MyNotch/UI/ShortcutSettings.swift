@@ -39,13 +39,10 @@ struct ShortcutSettings: View {
 private struct HotKeyRecorder: View {
     let hotKeys: HotKeys
     let action: HotKeys.Action
-    @State private var monitor: Any?
 
     var body: some View {
         HStack(spacing: 6) {
-            Button { monitor == nil ? record() : finish() } label: {
-                Text(monitor != nil ? L10n.tr("키를 누르세요 (Esc 취소)") : hotKeys.combos[action]?.title ?? L10n.tr("단축키 정하기")).frame(minWidth: 130)
-            }
+            KeyRecorder(title: hotKeys.combos[action]?.title ?? L10n.tr("단축키 정하기")) { hotKeys.set($0, for: action) }
             .accessibilityLabel(L10n.tr("%@ 단축키", action.title))
             .accessibilityValue(hotKeys.combos[action]?.title ?? L10n.tr("없음"))
             if hotKeys.combos[action] != nil {
@@ -55,6 +52,19 @@ private struct HotKeyRecorder: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// 누른 키 조합 하나를 받는 버튼.
+struct KeyRecorder: View {
+    let title: String
+    let onRecord: (KeyCombo) -> Void
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button { monitor == nil ? record() : finish() } label: {
+            Text(monitor != nil ? L10n.tr("키를 누르세요 (Esc 취소)") : title).frame(minWidth: 130)
+        }
         .onDisappear(perform: finish)
     }
 
@@ -63,7 +73,7 @@ private struct HotKeyRecorder: View {
             if event.keyCode == 53, event.modifierFlags.isDisjoint(with: KeyCombo.allowed) {
                 finish()
             } else if let combo = KeyCombo(event: event) {
-                hotKeys.set(combo, for: action)
+                onRecord(combo)
                 finish()
             } else {
                 NSSound.beep()

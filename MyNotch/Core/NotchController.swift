@@ -218,7 +218,7 @@ final class NotchController: NSResponder {
 
     /// 끌어내기, 열린 메뉴, 확인 창처럼 포인터나 포커스가 패널을 떠나도 닫으면 안 되는 동안.
     private var isBusy: Bool {
-        isPressing || isMenuOpen || panel.attachedSheet != nil
+        isPressing || isMenuOpen || SharePicker.shared.isOpen || panel.attachedSheet != nil
             || panel.childWindows?.contains(where: { $0.isVisible && !$0.ignoresMouseEvents }) == true
     }
 

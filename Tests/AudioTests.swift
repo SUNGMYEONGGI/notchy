@@ -210,6 +210,51 @@ struct AudioTests {
         #expect(audio.volume == 0)
     }
 
+    @Test func shortcutsShowTheValueReadBackFromTheDevice() async throws {
+        let notices = NoticeCenter()
+        let module = AudioModule(notices: notices, system: fake.system)
+        // 아직 읽지 않았으면 아무 일도 하지 않는다.
+        module.handle(.volumeUp)
+        #expect(fake.commands.isEmpty)
+        module.start()
+        defer { module.stop() }
+        try await waitUntil { module.audio.state != nil }
+
+        module.handle(.volumeUp)
+        try await waitUntil { notices.current?.text == "36%" }
+        #expect(notices.current?.level.map { abs($0 - 0.3625) < 0.001 } == true)
+
+        module.handle(.mute)
+        try await waitUntil { notices.current?.text == "음소거됨" }
+        #expect(notices.current?.level == 0)
+        #expect(notices.current?.symbol == "speaker.slash.fill")
+
+        // 음소거한 채 올리면 소리도 다시 켠다.
+        module.handle(.volumeUp)
+        try await waitUntil { notices.current?.text == "43%" }
+        #expect(module.audio.state?.isMuted == false)
+
+        fake.state.withLock { $0.failure = -1 }
+        module.handle(.volumeDown)
+        try await waitUntil { notices.current?.text == "볼륨을 바꾸지 못했습니다" }
+        fake.state.withLock { $0.failure = nil }
+
+        // 화면에서 바꿀 때는 HUD를 띄우지 않는다.
+        notices.cancel(id: "volume")
+        module.audio.setVolume(0.5)
+        try await waitUntil { module.audio.state?.volume == 0.5 }
+        #expect(notices.current == nil)
+
+        fake.change(nil) { $0.current = 3 }
+        try await waitUntil { module.audio.state?.current == 3 }
+        let count = fake.commands.count
+        module.handle(.volumeUp)
+        #expect(notices.current?.text == "볼륨 조절 미지원")
+        module.handle(.mute)
+        #expect(notices.current?.text == "음소거 미지원")
+        #expect(fake.commands.count == count)
+    }
+
     @Test func deviceSymbolFollowsConnectionAndName() {
         func symbol(_ transport: UInt32?, _ name: String = "장치", source: UInt32? = nil) -> String {
             AudioDevice(id: 1, name: name, transport: transport, dataSource: source).symbol

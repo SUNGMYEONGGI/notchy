@@ -38,7 +38,7 @@ nonisolated enum AppLanguage: String, CaseIterable, Codable, Sendable {
 }
 
 nonisolated enum L10n {
-    private static let state = OSAllocatedUnfairLock<AppLanguage>(initialState: .system)
+    @TaskLocal private static var state = OSAllocatedUnfairLock<AppLanguage>(initialState: .system)
 
     private static let enBundle: Bundle? = {
         let host = Bundle(for: BundleLocator.self)
@@ -73,21 +73,8 @@ nonisolated enum L10n {
         String(format: isEnglish ? en : key, locale: nil, arguments: args)
     }
 
+    /// 이 작업 안에서만 언어를 바꾼다. 동시에 도는 다른 작업에는 영향이 없다.
     static func withLanguage<T>(_ next: AppLanguage, _ body: () throws -> T) rethrows -> T {
-        let previous = state.withLock { current in
-            defer { current = next }
-            return current
-        }
-        defer { state.withLock { $0 = previous } }
-        return try body()
-    }
-
-    static func withLanguage<T>(_ next: AppLanguage, _ body: () async throws -> T) async rethrows -> T {
-        let previous = state.withLock { current in
-            defer { current = next }
-            return current
-        }
-        defer { state.withLock { $0 = previous } }
-        return try await body()
+        try $state.withValue(OSAllocatedUnfairLock(initialState: next), operation: body)
     }
 }

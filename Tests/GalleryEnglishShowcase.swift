@@ -56,7 +56,7 @@ struct EnglishShowcaseGallery {
         let spotify = FakeSpotify()
         spotify.state.withLock {
             $0.texts = ["pnam": "Midnight Signal", "pArt": "Mina Park", "pAlb": "City Lights", "aUrl": "https://i.scdn.co/image/a"]
-            $0.numbers = ["pDur": 253_000, "pPos": 97]
+            $0.numbers = ["pDur": 253_000, "pPos": 97, "pVol": 60]
         }
         let sampleLyrics: TrackLyrics = .synced([
             LyricLine(id: 0, time: 88, text: "City lights fading into quiet blue"),
@@ -145,7 +145,7 @@ struct EnglishShowcaseGallery {
                 return ResourceSnapshot(
                     time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
                     traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-            }, assertions: FakeAssertions().assertions)
+            }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
     }
 
     private func makeFile(_ dir: URL, _ name: String, size: Int) throws -> URL {

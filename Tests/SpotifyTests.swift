@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 @testable import MyNotch
 
-/// 실제 Spotify 대신 응답하고, 받은 이벤트를 기록한다.
+/// 실제 음악 앱 대신 응답하고, 받은 이벤트를 기록한다. 기본은 Spotify다.
 nonisolated final class FakeSpotify: Sendable {
     struct State {
         var pid: pid_t? = 1
@@ -14,13 +14,35 @@ nonisolated final class FakeSpotify: Sendable {
         var thrownError: Int?
         /// 속성 코드별 값.
         var texts = ["pnam": "곡", "pArt": "가수", "pAlb": "앨범", "aUrl": "https://i.scdn.co/image/a"]
-        var numbers = ["pDur": 200_000.0, "pPos": 10]
+        var numbers = ["pDur": 200_000.0, "pPos": 10, "pVol": 60]
+        var artwork: Data?
+        /// 켜고 끄는 값과 열거형 값. Apple Music의 셔플은 `pShE`, 반복은 `pRpt`다.
+        var bools = ["pShu": false, "pRep": false]
+        var enums: [String: String] = [:]
+        var volumes: [Int] = []
         var asked: [Bool] = []
         var events: [String] = []
+        /// 앱 고유 명령의 suite.
+        var suites: Set<String> = []
         var ranOnMainThread = false
     }
 
-    let state = Mutex(State())
+    let app: MusicApp
+    let state: Mutex<State>
+
+    init(_ app: MusicApp = .spotify) {
+        self.app = app
+        var state = State()
+        if app == .appleMusic {
+            state.pid = 2
+            state.texts = ["pnam": "사과", "pArt": "밴드", "pAlb": "나무", "pPIS": "A1B2"]
+            state.numbers = ["pDur": 200, "pPos": 10, "pVol": 60]
+            state.bools = ["pShE": false]
+            state.enums = ["pRpt": "kRpO"]
+        }
+        self.state = Mutex(state)
+    }
+
     /// 값을 넣으면 권한 확인이 `signal()`까지 멈춘다. 권한 창이 떠 있는 상황에 해당한다.
     let gate = Mutex<DispatchSemaphore?>(nil)
 
@@ -28,24 +50,35 @@ nonisolated final class FakeSpotify: Sendable {
     var events: [String] { state.withLock { $0.events } }
     func count(_ event: String) -> Int { events.count { $0 == event } }
 
-    var transport: SpotifyTransport {
-        SpotifyTransport(
-            processID: { self.state.withLock { $0.pid } },
-            permission: { _, askUser in
-                self.state.withLock {
-                    $0.asked.append(askUser)
-                    if Thread.isMainThread { $0.ranOnMainThread = true }
-                }
-                self.gate.withLock { $0 }?.wait()
-                return self.state.withLock { $0.permission }
-            },
-            send: { try self.reply(to: $0) })
+    var transport: MusicTransport { Self.transport(self) }
+
+    /// 여러 앱이 함께 있는 상황. 이벤트는 받는 pid의 앱에만 간다.
+    static func transport(_ apps: FakeSpotify...) -> MusicTransport {
+        let find: @Sendable (pid_t) -> FakeSpotify? = { pid in apps.first { $0.app == (pid == 2 ? .appleMusic : .spotify) } }
+        return MusicTransport(
+            processID: { app in apps.first { $0.app == app }?.state.withLock { $0.pid } },
+            permission: { find($0)?.permission(askUser: $1) ?? OSStatus(procNotFound) },
+            send: { event in
+                let pid = event.attributeDescriptor(forKeyword: AEKeyword(keyAddressAttr))!.data.withUnsafeBytes { $0.loadUnaligned(as: pid_t.self) }
+                return try find(pid)!.reply(to: event)
+            })
+    }
+
+    private func permission(askUser: Bool) -> OSStatus {
+        state.withLock {
+            $0.asked.append(askUser)
+            if Thread.isMainThread { $0.ranOnMainThread = true }
+        }
+        gate.withLock { $0 }?.wait()
+        return state.withLock { $0.permission }
     }
 
     private func reply(to event: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
         let object = event.paramDescriptor(forKeyword: keyDirectObject)
+        func string(_ code: FourCharCode) -> String { String(decoding: withUnsafeBytes(of: code.bigEndian, Array.init), as: UTF8.self) }
         let code = object?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue ?? event.eventID
-        let name = String(decoding: withUnsafeBytes(of: code.bigEndian, Array.init), as: UTF8.self)
+        let name = string(code)
+        if object == nil { state.withLock { _ = $0.suites.insert(string(event.eventClass)) } }
         let (error, thrown, playerState, text, number) = state.withLock {
             $0.events.append(name)
             if Thread.isMainThread { $0.ranOnMainThread = true }
@@ -60,18 +93,35 @@ nonisolated final class FakeSpotify: Sendable {
             reply.setParam(.init(int32: error), forKeyword: keyErrorNumber)
             return reply
         }
-        // 곡 정보는 반드시 `current track`을 거쳐, 재생 위치는 앱에서 바로 읽어야 한다.
-        let container = object?.forKeyword(AEKeyword(keyAEContainer))?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue
-        if event.eventID == kAESetData, name == "pPos",
-           let value = event.paramDescriptor(forKeyword: keyAEData)?.doubleValue {
-            state.withLock { $0.numbers["pPos"] = value }
+        // 곡 정보는 반드시 `current track`을 거쳐, 재생 위치 같은 앱의 속성은 앱에서 바로 읽어야 한다.
+        let parent = object?.forKeyword(AEKeyword(keyAEContainer))
+        let container = parent?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue
+        if event.eventID == kAESetData, let value = event.paramDescriptor(forKeyword: keyAEData) {
+            state.withLock {
+                if $0.bools[name] != nil { $0.bools[name] = value.booleanValue }
+                if $0.enums[name] != nil { $0.enums[name] = string(value.enumCodeValue) }
+                if $0.numbers[name] != nil { $0.numbers[name] = value.doubleValue }
+                if name == "pVol" { $0.volumes.append(Int(value.int32Value)) }
+            }
             return reply
         }
         switch name {
         case "pPlS": reply.setParam(.init(enumCode: fourCharCode(playerState)), forKeyword: keyDirectObject)
-        case _ where (name == "pPos") == (container == fourCharCode("pTrk")): break
+        case "pRaw":
+            // `artwork 1 of current track`
+            guard parent?.forKeyword(AEKeyword(keyAEDesiredClass))?.typeCodeValue == fourCharCode("cArt"),
+                  parent?.forKeyword(AEKeyword(keyAEKeyData))?.int32Value == 1,
+                  parent?.forKeyword(AEKeyword(keyAEContainer))?.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue == fourCharCode("pTrk")
+            else { break }
+            if let data = state.withLock({ $0.artwork }) {
+                reply.setParam(NSAppleEventDescriptor(descriptorType: fourCharCode("tdta"), data: data)!, forKeyword: keyDirectObject)
+            }
+        case _ where ["pPos", "pStT", "pShu", "pRep", "pShE", "pRpt", "pVol"].contains(name) == (container == fourCharCode("pTrk")): break
         default:
             if let text { reply.setParam(.init(string: text), forKeyword: keyDirectObject) }
+            let (bool, code) = state.withLock { ($0.bools[name], $0.enums[name]) }
+            if let bool { reply.setParam(.init(boolean: bool), forKeyword: keyDirectObject) }
+            if let code { reply.setParam(.init(enumCode: fourCharCode(code)), forKeyword: keyDirectObject) }
             if let number { reply.setParam(.init(double: number), forKeyword: keyDirectObject) }
         }
         return reply
@@ -85,18 +135,18 @@ func waitUntil(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourc
 
 struct SpotifyTests {
     let spotify = FakeSpotify()
-    let player: SpotifyPlayer
-    let playing = SpotifyPlayer.Status.track(title: "곡", artist: "가수", isPlaying: true)
+    let player: MusicPlayer
+    let playing = MusicPlayer.Status.track(title: "곡", artist: "가수", isPlaying: true)
 
-    init() { player = SpotifyPlayer(transport: spotify.transport) }
+    init() { player = MusicPlayer(transport: spotify.transport, defaults: MemoryDefaults()) }
 
     @Test(arguments: [
-        ("kPSP", SpotifyPlayer.Status.track(title: "곡", artist: "가수", isPlaying: true)),
+        ("kPSP", MusicPlayer.Status.track(title: "곡", artist: "가수", isPlaying: true)),
         ("kPSp", .track(title: "곡", artist: "가수", isPlaying: false)),
         ("kPSS", .stopped),
         ("????", .failed(code: -1700)),
     ])
-    func playerStateMapping(code: String, expected: SpotifyPlayer.Status) async throws {
+    func playerStateMapping(code: String, expected: MusicPlayer.Status) async throws {
         spotify.state.withLock { $0.playerState = code }
         player.refresh(askUser: true)
         try await waitUntil { player.status == expected }
@@ -104,11 +154,11 @@ struct SpotifyTests {
     }
 
     @Test(arguments: [
-        (-1743, SpotifyPlayer.Status.permissionDenied),
+        (-1743, MusicPlayer.Status.permissionDenied),
         (-600, .notRunning),
         (-1712, .failed(code: -1712)),
     ])
-    func errorMapping(code: Int, expected: SpotifyPlayer.Status) async throws {
+    func errorMapping(code: Int, expected: MusicPlayer.Status) async throws {
         // 권한 확인, 응답 안의 오류 번호, 전송 실패가 모두 같은 상태로 이어져야 한다.
         for setUp: (inout FakeSpotify.State) -> Void in [
             { $0.permission = OSStatus(code) },
@@ -117,7 +167,7 @@ struct SpotifyTests {
         ] {
             let spotify = FakeSpotify()
             spotify.state.withLock { setUp(&$0) }
-            let player = SpotifyPlayer(transport: spotify.transport)
+            let player = MusicPlayer(transport: spotify.transport, defaults: MemoryDefaults())
             player.refresh(askUser: true)
             try await waitUntil { player.status == expected }
         }
@@ -179,12 +229,12 @@ struct SpotifyTests {
     }
 
     @Test func notificationsNeverAskForPermission() async throws {
-        player.spotifyChanged(Notification(name: .init("com.spotify.client.PlaybackStateChanged")))
+        player.playerChanged(Notification(name: .init("com.spotify.client.PlaybackStateChanged")))
         try await waitUntil { player.status == playing }
         #expect(spotify.asked == [false])
 
         // 다른 앱의 실행과 종료는 무시한다.
-        player.spotifyChanged(Notification(
+        player.playerChanged(Notification(
             name: NSWorkspace.didLaunchApplicationNotification,
             userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current]))
         try await Task.sleep(for: .milliseconds(50))
@@ -195,8 +245,8 @@ struct SpotifyTests {
         for (command, code) in [(player.playPause, "PlPs"), (player.next, "Next"), (player.previous, "Prev")] {
             spotify.state.withLock { $0.events = [] }
             command()
-            try await waitUntil { spotify.events.count == 8 }
-            #expect(spotify.events == [code, "pPlS", "pnam", "pArt", "pAlb", "aUrl", "pDur", "pPos"])
+            try await waitUntil { spotify.events.count == 11 }
+            #expect(spotify.events == [code, "pPlS", "pnam", "pArt", "pAlb", "aUrl", "pDur", "pPos", "pShu", "pRep", "pVol"])
         }
         try await waitUntil { player.status == playing }
         #expect(spotify.asked == [true, true, true])
@@ -209,7 +259,7 @@ struct SpotifyTests {
         module.start()
         try await waitUntil { module.player.status == playing }
         #expect(spotify.asked == [false], "시작할 때는 권한을 묻지 않음")
-        #expect(module.compact == CompactContent(symbol: "music.note", text: "곡"))
+        #expect(module.compact == CompactContent(symbol: "music.note", text: "곡", isPlaying: true))
 
         spotify.state.withLock { $0.playerState = "kPSp" }
         module.didOpen()
@@ -219,16 +269,19 @@ struct SpotifyTests {
         // stop() 뒤에는 관찰이 끊기고, 늦게 온 응답도 반영하지 않는다.
         let launch = Notification(name: NSWorkspace.didLaunchApplicationNotification)
         NSWorkspace.shared.notificationCenter.post(launch)
-        try await waitUntil { spotify.asked.count == 3 }
+        // 실행 중인 실제 음악 앱도 알림을 보내 더 읽을 수 있다.
+        try await waitUntil { spotify.asked.count >= 3 }
         let gate = DispatchSemaphore(value: 0)
         spotify.gate.withLock { $0 = gate }
+        var count = spotify.asked.count
         module.didOpen()
-        try await waitUntil { spotify.asked.count == 4 }
+        try await waitUntil { spotify.asked.count > count }
         module.stop()
+        count = spotify.asked.count
         gate.signal()
         NSWorkspace.shared.notificationCenter.post(launch)
         try await Task.sleep(for: .milliseconds(100))
-        #expect(spotify.asked.count == 4)
+        #expect(spotify.asked.count == count)
         #expect(module.player.status == .unknown)
         #expect(module.player.details == nil)
     }
@@ -284,7 +337,7 @@ struct SpotifyTests {
     @Test func playbackTimeIsExactAtSecondBoundaries() {
         for step in 0..<1000 {
             let position = Double(step) * 0.0137
-            let details = SpotifyPlayer.Details(
+            let details = MusicPlayer.Details(
                 position: position, duration: 200, readAt: Date(timeIntervalSinceReferenceDate: 820_000_000.123))
             let tick = (details.readAt - position).addingTimeInterval(65)
             #expect(details.elapsed(at: tick, isPlaying: true)?.playbackTime == "1:05", "\(position)")
@@ -356,7 +409,7 @@ nonisolated final class FakeImageServer: URLProtocol {
         return context.makeImage()!
     }
 
-    private static func png(side: Int) -> Data {
+    static func png(side: Int) -> Data {
         NSBitmapImageRep(cgImage: image(side: side)).representation(using: .png, properties: [:])!
     }
 }

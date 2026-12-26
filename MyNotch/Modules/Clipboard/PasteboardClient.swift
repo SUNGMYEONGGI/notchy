@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 nonisolated enum PasteboardContent: Equatable, Sendable {
     case text(String)
@@ -14,6 +15,15 @@ nonisolated struct PasteboardLimits: Sendable {
     /// `nil`이면 이미지를 읽지 않는다.
     var imageBytes: Int?
     var skipsSecrets: Bool
+}
+
+nonisolated enum StripResult: Equatable, Sendable {
+    case stripped, alreadyPlain, noText, file
+    /// 비밀 또는 임시 표식이 있어 그대로 둔 경우.
+    case marked
+    /// 읽는 사이에 다른 앱이 복사해서 그대로 둔 경우.
+    case changed
+    case failed
 }
 
 /// 클립보드와 주고받는 부분. 다른 앱이 내용을 늦게 주거나 macOS가 권한을 묻는 동안 읽기가 막히므로 전용 큐에서 실행한다.
@@ -65,6 +75,31 @@ actor PasteboardClient {
     func write(_ data: Data, as type: NSPasteboard.PasteboardType) -> Bool {
         ownCount = pasteboard.clearContents()
         return pasteboard.setData(data, forType: type)
+    }
+
+    /// 지금 내용을 글자만 남기고 바꾼다. 글자가 아니거나 표식이 있으면 건드리지 않는다. 부르기 전에 `accessBehavior`를 확인한다.
+    func stripFormatting() -> StripResult {
+        autoreleasepool {
+            let count = pasteboard.changeCount, types = pasteboard.types ?? []
+            guard Self.privateTypes.isDisjoint(with: types) else { return .marked }
+            guard Self.fileTypes.isDisjoint(with: types) else { return .file }
+            guard types.contains(.string) else { return .noText }
+            guard !types.allSatisfy(Self.isPlainText) else { return .alreadyPlain }
+            guard let text = pasteboard.string(forType: .string), !text.isEmpty else {
+                return pasteboard.changeCount == count ? .noText : .changed
+            }
+            // 읽는 동안 다른 앱이 복사했거나 표식을 나중에 붙였을 수 있다.
+            guard isCurrentAndPublic(count) else { return .changed }
+            return write(Data(text.utf8), as: .string) ? .stripped : .failed
+        }
+    }
+
+    private static let fileTypes: Set<NSPasteboard.PasteboardType> = [.fileURL, .init("com.apple.pasteboard.promised-file-url")]
+
+    /// 글자 하나를 넣어도 macOS가 예전 이름의 형식을 함께 보여 준다.
+    private static func isPlainText(_ type: NSPasteboard.PasteboardType) -> Bool {
+        ["NSStringPboardType", "CorePasteboardFlavorType 0x75743136"].contains(type.rawValue)
+            || UTType(type.rawValue)?.conforms(to: .plainText) == true
     }
 
     private func isCurrentAndPublic(_ count: Int) -> Bool {

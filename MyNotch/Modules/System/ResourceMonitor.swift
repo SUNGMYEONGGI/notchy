@@ -34,8 +34,10 @@ nonisolated struct ResourceRates: Equatable {
         if let old = old.traffic, let new = new.traffic {
             // 새로 생긴 인터페이스는 기준값이 없으므로 다음 측정부터 센다.
             let pairs = new.compactMap { name, now in old[name].map { ($0, now) } }
-            received = pairs.reduce(0) { $0 + Self.delta($1.0.received, $1.1.received) } / elapsed
-            sent = pairs.reduce(0) { $0 + Self.delta($1.0.sent, $1.1.sent) } / elapsed
+            // 초기화는 두 카운터를 함께 0으로 되돌린다. 넘침이 한 간격 안에 양쪽에서 동시에 일어나는 일은 사실상 없다.
+            let kept = pairs.filter { !($1.received < $0.received && $1.sent < $0.sent) }
+            received = kept.reduce(0) { $0 + Self.delta($1.0.received, $1.1.received) } / elapsed
+            sent = kept.reduce(0) { $0 + Self.delta($1.0.sent, $1.1.sent) } / elapsed
         }
     }
 

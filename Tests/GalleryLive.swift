@@ -7,11 +7,14 @@ import Testing
 struct LiveGallery {
     // MARK: 음악
 
-    private func media(_ name: String, size: PanelSize = .standard, cover: Bool = false, _ setUp: (inout FakeSpotify.State) -> Void) async throws {
-        let spotify = FakeSpotify()
+    private func media(
+        _ name: String, _ app: MusicApp = .spotify, size: PanelSize = .standard, cover: Bool = false, language: AppLanguage? = nil,
+        _ setUp: (inout FakeSpotify.State) -> Void
+    ) async throws {
+        let spotify = FakeSpotify(app)
         spotify.state.withLock {
-            $0.texts = ["pnam": "밤편지", "pArt": "아이유", "pAlb": "Palette", "aUrl": "https://i.scdn.co/image/a"]
-            $0.numbers = ["pDur": 253_000, "pPos": 97]
+            $0.texts.merge(["pnam": "밤편지", "pArt": "아이유", "pAlb": "Palette"]) { $1 }
+            $0.numbers.merge(["pDur": 253 * app.durationUnit, "pPos": 97, "pVol": 60]) { $1 }
             setUp(&$0)
         }
         let sampleLyrics: TrackLyrics = .synced([
@@ -27,7 +30,7 @@ struct LiveGallery {
         module.artwork.isEnabled = cover
         module.start()
         defer { module.stop() }
-        try await snapshot(name, [module], size: size)
+        try await snapshot(name, [module], size: size, language: language)
     }
 
     @Test func media() async throws {
@@ -35,12 +38,12 @@ struct LiveGallery {
             $0.texts["pnam"] = "Symphony No. 9 in D Minor, Op. 125 \"Choral\": IV. Finale. Presto – Allegro assai"
             $0.texts["pArt"] = "Ludwig van Beethoven, Herbert von Karajan, Berliner Philharmoniker"
             $0.texts["pAlb"] = "Beethoven: 9 Symphonies (1963 Recording, Remastered Deluxe Edition)"
-            $0.numbers = ["pDur": 4_453_000, "pPos": 3725]
+            $0.numbers = ["pDur": 4_453_000, "pPos": 3725, "pVol": 60]
         }
         try await media("media-playing") { _ in }
         try await media("media-large", size: .large) { _ in }
         try await media("media-paused-long-small", size: .small) { long(&$0); $0.playerState = "kPSp" }
-        try await media("media-long", long)
+        try await media("media-long") { long(&$0) }
         try await media("media-cover", cover: true) { _ in }
         try await media("media-no-progress") { $0.numbers = [:]; $0.texts["pAlb"] = nil }
         try await media("media-stopped") { $0.playerState = "kPSS" }
@@ -49,6 +52,17 @@ struct LiveGallery {
         try await media("media-denied-small", size: .small) { $0.permission = -1743 }
         try await media("media-checking") { $0.permission = -1744 }
         try await media("media-failed") { $0.thrownError = -1712 }
+        try await media("media-apple", .appleMusic) { _ in }
+        try await media("media-apple-options-small", .appleMusic, size: .small, cover: true) {
+            $0.bools["pShE"] = true; $0.enums["pRpt"] = "kRp1"; $0.numbers["pVol"] = 0
+        }
+        try await media("media-apple-radio-small", .appleMusic, size: .small) {
+            $0.texts = ["pnam": "새벽 라디오", "pArt": "", "pStT": "가수 - 신곡"]; $0.numbers["pDur"] = nil
+        }
+        try await media("media-apple-denied-small", .appleMusic, size: .small) { $0.permission = -1743 }
+        // 언어는 앱 전체에 적용되므로 마지막에 바꾸고 되돌린다.
+        defer { L10n.language = .system }
+        try await media("media-apple-small-en", .appleMusic, size: .small, language: .en) { _ in }
     }
 
     // MARK: 시스템
@@ -68,7 +82,7 @@ struct LiveGallery {
                 return ResourceSnapshot(
                     time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
                     traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-            }, assertions: assertions.assertions)
+            }, assertions: assertions.assertions, bluetooth: FakeBluetooth().system)
         module.keepAwake.keepsDisplayOn = name == "system-small"
         module.start()
         defer { module.stop() }
@@ -93,7 +107,7 @@ struct LiveGallery {
     private func audio(
         _ name: String, size: PanelSize = .standard, _ state: AudioState, status: OSStatus = noErr, act: ((AudioController) -> Void)? = nil
     ) async throws {
-        let module = AudioModule(system: AudioSystem(read: { state }, perform: { _ in status }, listen: { _, _, _ in {} }))
+        let module = AudioModule(notices: NoticeCenter(), system: AudioSystem(read: { state }, perform: { _ in status }, listen: { _, _, _ in {} }))
         module.start()
         defer { module.stop() }
         try await waitUntil { module.audio.state != nil }
@@ -167,7 +181,7 @@ struct LiveGallery {
         ]
         for (name, setUp) in setUps {
             let spotify = FakeSpotify()
-            spotify.state.withLock { $0.texts["pnam"] = "밤편지"; $0.texts["pArt"] = "아이유"; $0.numbers = ["pDur": 253_000, "pPos": 97]; setUp(&$0) }
+            spotify.state.withLock { $0.texts["pnam"] = "밤편지"; $0.texts["pArt"] = "아이유"; $0.numbers = ["pDur": 253_000, "pPos": 97, "pVol": 60]; setUp(&$0) }
             let module = MediaModule(
                 transport: spotify.transport, defaults: MemoryDefaults(),
                 fetchLyrics: { _ in .unavailable }, fetchArtwork: { _ in try await fakeCover() })
@@ -189,7 +203,7 @@ struct LiveGallery {
                     return ResourceSnapshot(
                         time: step, cpu: .init(busy: UInt32(step * 34), idle: UInt32(step * 66)), usedMemory: 12_670_000_000,
                         traffic: ["en0": .init(received: UInt64(step * 12_340_000), sent: UInt64(step * 482_000))])
-                }, assertions: FakeAssertions().assertions)
+                }, assertions: FakeAssertions().assertions, bluetooth: FakeBluetooth().system)
             module.start()
             try await home(name, id: "system", wait: .milliseconds(wait), module.homeCard)
             module.stop()
@@ -198,7 +212,7 @@ struct LiveGallery {
 
     @Test func settings() async throws {
         let module = MediaModule(transport: FakeSpotify().transport, defaults: MemoryDefaults())
-        try await render("media-settings", CGSize(width: 480, height: 200), module.settingsView)
+        try await render("media-settings", CGSize(width: 480, height: 520), module.settingsView)
     }
 }
 
@@ -225,7 +239,7 @@ private final class ProxyModule: NotchModule {
 }
 
 /// 커버 자리를 확인하기 위한 무늬.
-private nonisolated func fakeCover() async throws -> CGImage {
+nonisolated func fakeCover() async throws -> CGImage {
     let context = CGContext(
         data: nil, width: 640, height: 640, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
