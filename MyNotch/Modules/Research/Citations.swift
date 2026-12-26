@@ -23,8 +23,28 @@ nonisolated struct Citation: Equatable, Sendable {
         // 구분할 값이 없으면 제목과 저자로 알아본다.
         if ids.isEmpty { ids = ["text:\(title)|\(author)"] }
         // 가져온 파일의 주소는 사용자가 직접 적은 것이 아니므로 웹 주소만 받는다.
-        let web = url.flatMap { $0.lowercased().hasPrefix("http") ? OpenTarget.web($0)?.value : nil }
+        let web = Self.webURL(url)
         link = zotero?.link ?? doi.flatMap(Self.doiLink) ?? web
+    }
+
+    static func webURL(_ text: String?) -> String? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace),
+              let target = OpenTarget.web(trimmed),
+              let parsed = URL(string: target.value),
+              let scheme = parsed.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              !(parsed.host() ?? "").isEmpty else { return nil }
+        return target.value
+    }
+
+    static func isAllowedPaperLink(_ link: String) -> Bool {
+        if webURL(link) != nil { return true }
+        let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              url.scheme?.lowercased() == "zotero",
+              url.host()?.lowercased() == "select" else { return false }
+        return true
     }
 
     private static func doiLink(_ doi: String) -> String? {

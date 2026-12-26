@@ -277,6 +277,16 @@ fetch(`https://api.github.com/repos/${REPO}/tags?per_page=1`)
     const el = $("release");
     const tag = Array.isArray(tags) ? tags[0] : null;
     if (!el || !tag?.name) return;
-    el.innerHTML = `Latest tag <strong>${tag.name}</strong> · Apple Silicon MacBook (notch) · macOS 27+ · <a href="https://github.com/${REPO}/tree/${tag.name}">View release source</a>`;
+    const strong = document.createElement("strong");
+    strong.textContent = tag.name;
+    const link = document.createElement("a");
+    link.href = `https://github.com/${REPO}/tree/${encodeURIComponent(tag.name)}`;
+    link.textContent = "View release source";
+    el.replaceChildren(
+      document.createTextNode("Latest tag "),
+      strong,
+      document.createTextNode(" · Apple Silicon MacBook (notch) · macOS 27+ · "),
+      link
+    );
   })
   .catch(() => {});

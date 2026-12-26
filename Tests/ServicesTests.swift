@@ -53,6 +53,14 @@ struct ProcessRunnerTests {
         let result = try await runner.run("/bin/sh", ["-c", "sleep 5 & echo done"])
         #expect(result.text == "done\n" && ContinuousClock.now - start < .seconds(3))
     }
+
+    @Test func handlesRapidExitWithImmediateCancellation() async {
+        for _ in 0..<25 {
+            let task = Task { try await runner.run("/bin/echo", ["ok"], timeout: .seconds(5)) }
+            task.cancel()
+            _ = try? await task.value
+        }
+    }
 }
 
 struct RedactorTests {

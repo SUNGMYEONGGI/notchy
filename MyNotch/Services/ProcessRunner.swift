@@ -103,6 +103,7 @@ nonisolated struct ProcessRunner: Sendable {
 
         func started(_ pid: pid_t) {
             let isStopped = state.withLock {
+                guard !$0.isFinished else { return false }
                 $0.group = pid
                 return $0.failure != nil
             }
