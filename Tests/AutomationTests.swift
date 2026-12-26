@@ -603,4 +603,68 @@ struct AutomationTests {
         #expect(f.fakeSources.appObserverCount == appObsBefore + 1)
         module.stop()
     }
+
+    @Test func scheduleRescheduleReplacesPreviousTimerWithoutRetainingOldOnes() async throws {
+        let f = try Fixture()
+        defer { f.cleanup() }
+        var now = f.now
+        let module = makeModule(f, clock: { now }, uptime: { f.uptime })
+        module.start()
+
+        let rule = AutomationRule(
+            name: "매일 일정",
+            trigger: .schedule(hour: 10, minute: 0, weekdays: []),
+            action: .notice(text: "Check"),
+            cooldownSeconds: 0
+        )
+        #expect(module.saveRule(rule))
+        #expect(f.fakeSources.scheduledTimers.count == 1)
+
+        // 세 번 연속 발동 시 이전 타이머는 취소·교체되고 마지막 하나만 활성 상태다.
+        for step in 1...3 {
+            let index = f.fakeSources.scheduledTimers.count - 1
+            let current = f.fakeSources.scheduledTimers[index]
+            now = current.fireDate
+            current.handler()
+            try await waitUntil { module.logs.count { $0.ruleID == rule.id && $0.status == .success } == step }
+            #expect(f.fakeSources.scheduledTimers[index].cancelled)
+            let active = f.fakeSources.scheduledTimers.filter { !$0.cancelled }
+            #expect(active.count == 1)
+        }
+
+        let cancelsBeforeStop = f.fakeSources.timerCancelCount
+        module.stop()
+        #expect(f.fakeSources.timerCancelCount == cancelsBeforeStop + 1)
+        #expect(f.fakeSources.scheduledTimers.allSatisfy { $0.cancelled })
+    }
+
+    @Test func editingEnabledRuleActionClearsStalePendingConfirmation() throws {
+        let f = try Fixture()
+        defer { f.cleanup() }
+        let module = makeModule(f, clock: { f.now }, uptime: { f.uptime })
+        module.start()
+        defer { module.stop() }
+
+        var rule = AutomationRule(
+            name: "확인 규칙",
+            trigger: .device(.didWake),
+            action: .notice(text: "Original"),
+            cooldownSeconds: 0,
+            requiresConfirmation: true
+        )
+        #expect(module.saveRule(rule))
+        f.fakeSources.deviceHandler?(.didWake)
+        #expect(module.pending.count == 1)
+
+        rule.action = .notice(text: "Changed")
+        #expect(module.saveRule(rule))
+        #expect(module.pending.isEmpty)
+    }
+
+    @Test func liveFolderWatcherRejectsRegularFile() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "mynotch-not-dir-\(UUID().uuidString)")
+        try Data("hello".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(AutomationSources.live.watchFolder(file.path, { _ in }) == nil)
+    }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import IOKit.ps
+import Synchronization
 
 /// 시스템 감시 입력원. 테스트에서는 가짜 구현을 넣어 실제 알림/파일 감시/타이머를 건드리지 않는다.
 struct AutomationSources {
@@ -177,6 +178,11 @@ private nonisolated enum FolderWatcher {
     ) -> (@MainActor () -> Void)? {
         let fd = open(path, O_EVTONLY)
         guard fd >= 0 else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR else {
+            close(fd)
+            return nil
+        }
 
         let queue = DispatchQueue(label: "mynotch.automation.folder", qos: .utility)
         let state = FolderWatcherState()
@@ -217,12 +223,12 @@ private nonisolated enum FolderWatcher {
         source.resume()
 
         return {
+            state.cancelled.withLock { $0 = true }
+            source.cancel()
             queue.async {
-                state.isCancelled = true
                 state.pending?.cancel()
                 state.pending = nil
             }
-            source.cancel()
         }
     }
 }
@@ -236,7 +242,8 @@ private nonisolated struct FolderFileStamp: Equatable, Sendable {
 private nonisolated final class FolderWatcherState: @unchecked Sendable {
     var known: [String: FolderFileStamp] = [:]
     var pending: DispatchWorkItem?
-    var isCancelled = false
+    let cancelled = Mutex(false)
+    var isCancelled: Bool { cancelled.withLock { $0 } }
 }
 
 private nonisolated func folderSnapshot(at path: String) -> [String: FolderFileStamp] {

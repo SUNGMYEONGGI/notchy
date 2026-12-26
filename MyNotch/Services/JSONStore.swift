@@ -62,7 +62,7 @@ final class JSONStore<Value: Codable> {
             let backup = url.deletingPathExtension().appendingPathExtension("corrupt-\(time).json")
             do {
                 try FileManager.default.moveItem(at: url, to: backup)
-                NSLog("MyNotch: \(url.lastPathComponent)을 읽지 못해 \(backup.lastPathComponent)로 보관함")
+                NSLog("%@", "MyNotch: \(url.lastPathComponent)을 읽지 못해 \(backup.lastPathComponent)로 보관함")
                 return true
             } catch CocoaError.fileWriteFileExists {
                 // 같은 초에 보관한 파일이 있다.

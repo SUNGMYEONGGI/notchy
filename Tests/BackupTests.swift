@@ -50,4 +50,59 @@ final class BackupTests {
         #expect(throws: (any Error).self) { try backup.applyStaged() }
         #expect(read("notes.json") == "old")
     }
+
+    @Test func rejectsSymlinksInBackupAndStagedTree() throws {
+        let outside = root.appending(path: "outside.txt")
+        try Data("secret".utf8).write(to: outside)
+
+        let withDataLink = try backup.export(to: root, settings: [:], now: Date(timeIntervalSince1970: 1000))
+        try files.createSymbolicLink(at: withDataLink.appending(path: "Data/escape"), withDestinationURL: outside)
+        #expect(throws: Backup.Failure.notABackup) { try backup.stage(withDataLink) }
+        #expect(!backup.isStaged)
+
+        let withDirSymlink = try backup.export(to: root, settings: [:], now: Date(timeIntervalSince1970: 2000))
+        try files.removeItem(at: withDirSymlink.appending(path: "Data"))
+        try files.createSymbolicLink(at: withDirSymlink.appending(path: "Data"), withDestinationURL: root)
+        #expect(throws: Backup.Failure.notABackup) { try backup.stage(withDirSymlink) }
+
+        let withSettingsLink = try backup.export(to: root, settings: [:], now: Date(timeIntervalSince1970: 3000))
+        try files.removeItem(at: withSettingsLink.appending(path: "settings.plist"))
+        try files.createSymbolicLink(at: withSettingsLink.appending(path: "settings.plist"), withDestinationURL: outside)
+        #expect(throws: Backup.Failure.notABackup) { try backup.stage(withSettingsLink) }
+
+        let valid = try backup.export(to: root, settings: [:], now: Date(timeIntervalSince1970: 4000))
+        try backup.stage(valid)
+        try files.createSymbolicLink(
+            at: root.appending(path: "support/MyNotch.restore/Data/escape"), withDestinationURL: outside)
+        #expect(throws: Backup.Failure.notABackup) { try backup.applyStaged() }
+        #expect(read("notes.json") == "old")
+    }
+
+    @Test func filtersSystemDefaultsAndTightensRestoredPermissions() throws {
+        let folder = try backup.export(to: root, settings: ["accent": "blue"])
+        let plistURL = folder.appending(path: "settings.plist")
+        let tampered: [String: Any] = ["accent": "green", "NSWindow Frame": "0 0 1 1", "com.apple.test": true]
+        try PropertyListSerialization.data(fromPropertyList: tampered, format: .xml, options: 0).write(to: plistURL)
+
+        let sub = folder.appending(path: "Data/sub", directoryHint: .isDirectory)
+        try files.createDirectory(at: sub, withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.appending(path: "Data").path)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sub.path)
+        let subFile = sub.appending(path: "item.json")
+        try Data("{}".utf8).write(to: subFile)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: subFile.path)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: folder.appending(path: "Data/notes.json").path)
+
+        try backup.stage(folder)
+        let staged = root.appending(path: "support/MyNotch.restore")
+        #expect(try files.attributesOfItem(atPath: staged.path)[.posixPermissions] as? Int == 0o700)
+
+        let settings = try #require(try backup.applyStaged())
+        #expect(settings as? [String: String] == ["accent": "green"])
+        #expect(try files.attributesOfItem(atPath: data.path)[.posixPermissions] as? Int == 0o700)
+        #expect(try files.attributesOfItem(atPath: data.appending(path: "sub").path)[.posixPermissions] as? Int == 0o700)
+        #expect(try files.attributesOfItem(atPath: data.appending(path: "notes.json").path)[.posixPermissions] as? Int == 0o600)
+        #expect(try files.attributesOfItem(atPath: data.appending(path: "sub/item.json").path)[.posixPermissions] as? Int == 0o600)
+    }
 }

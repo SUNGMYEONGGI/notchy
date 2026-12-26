@@ -445,7 +445,7 @@ final class ResearchModule: NotchModule {
     }
 
     func openPaperLink(_ paper: Paper) {
-        guard let link = paper.link, let target = OpenTarget.web(link) else {
+        guard let link = paper.link, Citation.isAllowedPaperLink(link), let target = OpenTarget.web(link) else {
             problem = L10n.tr("열 수 있는 링크가 없습니다")
             return
         }

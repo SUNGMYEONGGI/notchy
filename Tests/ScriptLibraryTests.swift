@@ -168,4 +168,30 @@ struct ScriptLibraryTests {
         try blocked.register(other)
         #expect(blocked.scripts.map(\.name) == ["작업", "새것"])
     }
+
+    @Test func checksAncestorDirectoryPermissionsAndStickyBit() throws {
+        let openDir = folder.url.appending(path: "open-dir", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: openDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: openDir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: openDir.path) }
+
+        let scriptInOpen = openDir.appending(path: "run.sh")
+        try "#!/bin/sh\ntrue\n".write(to: scriptInOpen, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptInOpen.path)
+        #expect(throws: ScriptLibrary.FileProblem.writableByOthers) { try ScriptLibrary.check(scriptInOpen.path) }
+
+        let linkInOpen = openDir.appending(path: "link-echo").path
+        try FileManager.default.createSymbolicLink(atPath: linkInOpen, withDestinationPath: "/bin/echo")
+        #expect(throws: ScriptLibrary.FileProblem.writableByOthers) { try ScriptLibrary.check(linkInOpen) }
+
+        let stickyDir = folder.url.appending(path: "sticky-dir", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: stickyDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o1777], ofItemAtPath: stickyDir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stickyDir.path) }
+
+        let scriptInSticky = stickyDir.appending(path: "run.sh")
+        try "#!/bin/sh\ntrue\n".write(to: scriptInSticky, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptInSticky.path)
+        try ScriptLibrary.check(scriptInSticky.path)
+    }
 }

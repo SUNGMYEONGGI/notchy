@@ -52,6 +52,7 @@ final class AutomationModule: NotchModule {
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var watcherCancels: [() -> Void] = []
+    @ObservationIgnored private var scheduleCancels: [UUID: () -> Void] = [:]
     @ObservationIgnored private var runningTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var runningScriptsByRule: [UUID: UUID] = [:]
     @ObservationIgnored private var directScriptTasks: [UUID: Task<Void, Never>] = [:]
@@ -142,7 +143,6 @@ final class AutomationModule: NotchModule {
             task.cancel()
             scripts.cancel(scriptID)
         }
-        scripts.cancelAll(source: Self.directScriptSource)
     }
 
     func dismissProblem() {
@@ -170,8 +170,9 @@ final class AutomationModule: NotchModule {
     func saveRule(_ rule: AutomationRule) -> Bool {
         var rule = normalized(rule)
         var changed = rules
-        if let index = changed.firstIndex(where: { $0.id == rule.id }) {
-            let previous = changed[index]
+        let index = changed.firstIndex(where: { $0.id == rule.id })
+        let previous = index.map { changed[$0] }
+        if let index, let previous {
             if !previous.isEnabled && rule.isEnabled { rule.consecutiveFailures = 0 }
             changed[index] = rule
             lastTriggered[rule.id] = nil
@@ -182,6 +183,8 @@ final class AutomationModule: NotchModule {
         guard commitRules(changed) else { return false }
         if !rule.isEnabled {
             cancel(rule.id)
+            removePending(for: rule.id)
+        } else if let previous, previous.action != rule.action {
             removePending(for: rule.id)
         }
         rearmIfRunning()
@@ -486,19 +489,24 @@ final class AutomationModule: NotchModule {
             return
         }
         let ruleID = rule.id
+        scheduleCancels.removeValue(forKey: ruleID)?()
         let cancelTimer = sources.scheduleTimer(fireDate) { [weak self] in
             guard let self, isStarted, isAutomationEnabled,
                   let current = rules.first(where: { $0.id == ruleID && $0.isEnabled }) else { return }
+            scheduleCancels.removeValue(forKey: ruleID)?()
             trigger(current, reason: current.trigger.shortSummary)
             scheduleNext(for: current, after: max(now(), fireDate))
         }
-        watcherCancels.append(cancelTimer)
+        scheduleCancels[ruleID] = cancelTimer
     }
 
     private func stopWatchers() {
         let cancels = watcherCancels
+        let timers = Array(scheduleCancels.values)
         watcherCancels.removeAll()
+        scheduleCancels.removeAll()
         for cancel in cancels { cancel() }
+        for cancel in timers { cancel() }
     }
 
     private func handleAppActivated(_ bundleID: String) {
