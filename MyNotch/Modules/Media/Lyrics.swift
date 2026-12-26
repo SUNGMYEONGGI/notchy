@@ -135,7 +135,7 @@ nonisolated enum LyricsDownload {
         configuration.urlCredentialStorage = nil
         configuration.timeoutIntervalForRequest = 8
         configuration.timeoutIntervalForResource = 15
-        configuration.httpAdditionalHeaders = ["User-Agent": "MyNotch/1.0 (https://github.com/SUNGMYEONGGI/notchy)"]
+        configuration.httpAdditionalHeaders = ["User-Agent": "MyNotch"]
         if let protocolClasses { configuration.protocolClasses = protocolClasses }
         return URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
     }
