@@ -41,7 +41,7 @@ xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build 
 open build/Build/Products/Debug/MyNotch.app
 ```
 
-Requirements: macOS 27 or later, Xcode 27, and a MacBook with a notch.
+Requirements: macOS 27 or later and Xcode 27. A MacBook with a notch is recommended; other displays show a pill instead.
 
 ### Install
 
@@ -68,6 +68,10 @@ Hover over the notch to open the panel, or click an empty area to pin it.
 | Global shortcuts | Opens the notch or launcher, changes volume, mutes sound or the microphone, and strips clipboard formatting. Assign keys under Settings > Shortcuts |
 | Esc or click outside | Closes a pinned panel |
 | Menu bar icon | Opens or hides the notch, pauses per-app switching, toggles Launch at Login, opens Settings, or quits |
+
+### Displays
+
+Choose where MyNotch appears under Settings > General > Show on: the notched screen (default), the main screen, or the screen with the pointer. On a screen without a notch, MyNotch becomes a pill below the menu bar. It does not track the pointer; it picks the screen again when you switch apps or Spaces, change displays, or open it with a shortcut.
 
 ### App Tabs, Shortcuts, and Backup
 
@@ -162,6 +166,7 @@ Install MyNotch in `/Applications`, then turn on **Launch at Login** from the me
 
 ## Known Limitations
 
+- With "Screen with the pointer", clicking another window of the same app on a different display does not move the pill.
 - Music control supports the Spotify and Apple Music apps. Browser players are not supported.
 - Animated GIF conversion writes the first frame only.
 - The volume display appears for MyNotch shortcuts only. macOS keeps its own overlay for the keyboard keys, and brightness has no public API.
