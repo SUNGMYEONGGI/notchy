@@ -41,7 +41,6 @@ html { scroll-behavior: smooth; }
 body {
   margin: 0; color: var(--ink); font: 16px/1.62 var(--text);
   -webkit-font-smoothing: antialiased; background: var(--paper); overflow-x: hidden;
-  word-break: keep-all;
 }
 a { color: var(--accent); }
 a:focus-visible, summary:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
@@ -89,7 +88,7 @@ main > .sdk, main > .install { background: var(--band); }
 }
 .pill:hover { box-shadow: 0 2px 6px -1px rgba(22, 22, 24, .12), 0 0 0 1px var(--accent); }
 .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: #28c840; box-shadow: 0 0 0 4px rgba(40, 200, 64, .16); }
-h1 { font: 700 clamp(38px, 5.8vw, 66px)/1.08 var(--display); letter-spacing: -.035em; margin: 26px 0 0; max-width: 17ch; text-wrap: balance; }
+h1 { font: 700 clamp(38px, 5.8vw, 66px)/1.08 var(--display); letter-spacing: -.035em; margin: 26px 0 0; max-width: 18ch; text-wrap: balance; }
 .lede { font-size: clamp(16.5px, 1.9vw, 19.5px); color: var(--muted); max-width: 58ch; margin: 22px 0 30px; }
 .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .btn {
