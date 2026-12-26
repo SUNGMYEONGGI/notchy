@@ -130,7 +130,7 @@ struct BatteryTests {
         #expect(BatteryMonitor(source: power.source, notices: notices, defaults: suite.defaults).threshold == 30)
     }
 
-    @Test func compactAppearsOnlyWhileLowAndStopRemovesObserver() {
+    @Test func lowBatteryDoesNotPinCompactWingAndStopRemovesObserver() {
         let power = FakePower(BatteryState(level: 15, power: .charging))
         let module = SystemModule(
             notices: notices, defaults: suite.defaults, power: power.source,
@@ -139,7 +139,8 @@ struct BatteryTests {
         module.start()
         #expect(module.compact == nil)
         power.change(15, .onBattery)
-        #expect(module.compact?.text == "15%")
+        #expect(module.compact == nil)
+        #expect(notices.current?.id == "battery.low")
         module.stop()
         #expect(module.compact == nil)
         #expect(notices.current == nil)
@@ -444,14 +445,15 @@ struct KeepAwakeTests {
         #expect(fake.active.count == 1)
     }
 
-    @Test func lowBatteryComesFirstInCompact() {
+    @Test func keepAwakeShowsInCompactEvenWhenBatteryIsLow() {
         let module = SystemModule(
             notices: NoticeCenter(), defaults: suite.defaults,
             power: FakePower(BatteryState(level: 5, power: .onBattery)).source,
             readResources: { ResourceSnapshot(time: 0) }, assertions: fake.assertions)
         module.start()
-        module.keepAwake.turnOn(for: 60 * 60)
-        #expect(module.compact?.text == "5%")
+        #expect(module.compact == nil)
+        module.keepAwake.turnOn(for: nil)
+        #expect(module.compact == CompactContent(symbol: "cup.and.saucer.fill", text: "켜짐"))
         module.stop()
     }
 
