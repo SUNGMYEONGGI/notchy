@@ -53,6 +53,73 @@ struct GeometryTests {
         #expect(!geometry.isFullScreen(windows: [menuBar, belowNotch, icons]))
         #expect(!geometry.isFullScreen(windows: [menuBar]))
     }
+
+    // MARK: 노치가 없는 화면
+
+    private static let external = CGRect(x: -1920, y: -200, width: 1920, height: 1080)
+    private let notched = ScreenInfo(
+        frame: screen, visibleFrame: CGRect(x: 0, y: 60, width: 1512, height: 890), safeAreaTop: 32, leftArea: sideArea, rightArea: sideArea)
+    private let plain = ScreenInfo(frame: external, visibleFrame: CGRect(x: -1920, y: -200, width: 1920, height: 1055))
+
+    @Test func pillSitsBelowTheMenuBarOfASecondaryScreen() {
+        let pill = NotchGeometry(pillOn: plain)
+        #expect(pill.isPill)
+        #expect(pill.idleFrame.maxY == 855 && pill.idleFrame.midX == -960)
+        let expanded = pill.expandedFrame(.large)
+        #expect(expanded.maxY == 855 && expanded.midX == -960)
+        #expect(Self.external.contains(expanded))
+
+        var hidden = plain
+        hidden.visibleFrame = plain.frame
+        #expect(NotchGeometry(pillOn: hidden).idleFrame.maxY == Self.external.maxY, "메뉴 막대를 자동으로 숨기면 화면 맨 위")
+    }
+
+    @Test func pillGrowsFromItsCenterOnlyWhenTheContentNeedsIt() {
+        let pill = NotchGeometry(pillOn: plain)
+        #expect(pill.collapsedFrame(left: 0, right: 0) == pill.idleFrame)
+        #expect(pill.collapsedFrame(left: 40, right: 0) == pill.idleFrame)
+        let wide = pill.collapsedFrame(left: 100, right: 60)
+        #expect(wide.width == 160 && wide.midX == pill.idleFrame.midX && wide.maxY == pill.idleFrame.maxY)
+    }
+
+    @Test func screenFollowsTheChoice() throws {
+        func frame(_ choice: ScreenChoice, _ screens: [ScreenInfo], _ point: CGPoint = .zero) -> CGRect? {
+            NotchGeometry.choose(choice, among: screens, near: point)?.screenFrame
+        }
+        #expect(frame(.notch, [plain, notched]) == screen)
+        #expect(frame(.notch, [plain]) == nil)
+        #expect(frame(.main, [plain, notched]) == Self.external)
+        #expect(frame(.main, []) == nil)
+        #expect(frame(.pointer, [notched, plain], CGPoint(x: -10, y: 0)) == Self.external)
+        #expect(frame(.pointer, [notched, plain], CGPoint(x: -10, y: Self.external.maxY)) == Self.external, "화면 맨 위 픽셀")
+        #expect(frame(.pointer, [notched, plain], CGPoint(x: 9999, y: 9999)) == screen, "어느 화면에도 없으면 주 화면")
+        #expect(NotchGeometry.choose(.main, among: [notched], near: .zero) == makeGeometry(), "노치가 있는 화면에서는 노치 모양")
+        #expect(NotchGeometry.choose(.main, among: [plain], near: .zero)?.isPill == true)
+    }
+
+    @Test(arguments: [false, true]) func fullScreenIsDetectedWithoutANotch(hidesMenuBar: Bool) {
+        var screen = plain
+        if hidesMenuBar { screen.visibleFrame = plain.frame }
+        let pill = NotchGeometry(pillOn: screen)
+        let icons = (layer: -2_147_483_603, bounds: Self.external)
+        let iconsElsewhere = (layer: -2_147_483_603, bounds: CGRect(x: 0, y: 0, width: 1512, height: 982))
+        let filled = (layer: 0, bounds: Self.external)
+        let belowMenuBar = (layer: 0, bounds: CGRect(x: -1920, y: -200, width: 1920, height: 1055))
+        #expect(pill.isFullScreen(windows: [filled, iconsElsewhere]))
+        #expect(pill.isFullScreen(windows: [belowMenuBar, iconsElsewhere]), "전체화면에서도 메뉴 막대를 보이게 한 설정")
+        #expect(!pill.isFullScreen(windows: [belowMenuBar, icons]))
+        #expect(!pill.isFullScreen(windows: [(layer: 0, bounds: CGRect(x: -1920, y: -200, width: 1920, height: 900))]))
+    }
+
+    @Test func screenChoiceIsKept() {
+        let defaults = MemoryDefaults()
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.screenChoice == .notch)
+        settings.screenChoice = .pointer
+        #expect(AppSettings(defaults: defaults).screenChoice == .pointer)
+        defaults.set("없는 값", forKey: "screenChoice")
+        #expect(AppSettings(defaults: defaults).screenChoice == .notch)
+    }
 }
 
 struct StateTests {
@@ -318,6 +385,48 @@ final class PanelTests {
         panel.setFrame(CGRect(x: 10, y: 10, width: 50, height: 50), display: false)
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
         #expect(panel.frame == moved.idleFrame)
+    }
+
+    /// 화면 밖 좌표의 두 화면을 쓴다. 포인터만 움직였을 때는 옮기지 않고, 펼친 동안에도 옮기지 않는다.
+    @Test func pillFollowsThePointerOnlyWhenSomethingElseChanges() async throws {
+        let left = CGRect(x: -9000, y: -9000, width: 1600, height: 900), right = left.offsetBy(dx: 1600, dy: 0)
+        let screens = [left, right].map { ScreenInfo(frame: $0, visibleFrame: $0.insetBy(dx: 0, dy: 12).offsetBy(dx: 0, dy: -12)) }
+        let pills = screens.map { NotchGeometry(pillOn: $0) }
+        controller.findGeometry = { [unowned controller, settings] in .choose(settings.screenChoice, among: screens, near: controller.anchor) }
+        environment.pointer = CGPoint(x: left.midX, y: left.midY)
+        screenChanged()
+        #expect(!panel.isVisible, "노치가 있는 화면만 쓰는 기본값")
+
+        settings.screenChoice = .pointer
+        try await waitUntil { panel.frame == pills[0].idleFrame }
+        #expect(panel.isVisible)
+
+        environment.pointer = CGPoint(x: right.midX, y: right.midY)
+        notices.post(Notice(id: "n", symbol: "bolt", text: "충전 중인 배터리"))
+        try await waitUntil { panel.frame.width > pills[0].idleFrame.width }
+        #expect(abs(panel.frame.midX - pills[0].idleFrame.midX) < 1)
+        notices.cancel(id: "n")
+        try await waitUntil { panel.frame == pills[0].idleFrame }
+
+        appActivated()
+        #expect(panel.frame == pills[1].idleFrame)
+
+        // 단축키로 열면 포인터가 있는 화면에서 열리고, 앱이나 화면 구성이 바뀌어도 그 자리에 있다.
+        environment.pointer = CGPoint(x: left.midX, y: left.midY)
+        controller.open("files")
+        #expect(controller.state == .pinned && panel.frame == pills[0].expandedFrame(.standard))
+        environment.pointer = CGPoint(x: right.midX, y: right.midY)
+        appActivated()
+        spaceChanged()
+        screenChanged()
+        #expect(controller.state == .pinned && panel.frame == pills[0].expandedFrame(.standard))
+        controller.dismiss()
+        #expect(panel.frame == pills[0].idleFrame)
+        // 다른 화면의 앱을 눌러 닫힌 경우에는 잠시 뒤 따라간다.
+        try await waitUntil { panel.frame == pills[1].idleFrame }
+
+        settings.screenChoice = .main
+        try await waitUntil { panel.frame == pills[0].idleFrame }
     }
 
     @Test func manualHideStaysHiddenUntilShown() {
@@ -763,6 +872,10 @@ final class PanelTests {
 
     private func screenChanged() {
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    private func appActivated() {
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
     }
 
     private func spaceChanged() {
