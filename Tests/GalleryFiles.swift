@@ -94,13 +94,15 @@ struct FilesGallery {
         ]
     }
 
-    private func shoot(_ name: String, sizes: [PanelSize] = [.standard, .small]) async throws {
+    private func shoot(_ name: String, sizes: [PanelSize] = [.standard, .small], language: AppLanguage? = nil) async throws {
+        // 언어는 앱 전체에 적용되므로 다음 화면으로 번지지 않게 되돌린다.
+        defer { L10n.language = .system }
         for size in sizes {
             let name = size == .standard ? name : "\(name)-\(size.rawValue)"
             let file = try #require(galleryFolder).appending(path: "\(name).png")
             // 미리보기를 기다리는 동안 다른 앱이 키보드 포커스를 가져가면 패널이 접히므로 다시 찍는다.
             for _ in 0..<15 {
-                try await snapshot(name, [shelf], size: size, wait: .milliseconds(700))
+                try await snapshot(name, [shelf], size: size, wait: .milliseconds(700), language: language)
                 if let image = NSImage(contentsOf: file), image.size.width > 600 { break }
             }
         }
@@ -239,6 +241,30 @@ struct FilesGallery {
         try await shoot("tools-finished-skipped")
         tools.phase = .idle
         try await shoot("tools-image-many", sizes: [.standard])
+    }
+
+    @Test func mediaAndArchiveTools() async throws {
+        let files = [
+            try file("시연 영상 최종본 2026-12-24.mov", size: 1_240_000_000), try file("인터뷰 녹음 2차 참가자 07.wav", size: 18_300_000),
+            try file("발표 자료 원본.zip", size: 248_000_000),
+        ]
+        try await add(files, select: [0])
+        shelf.isShowingTools = true
+        try await shoot("tools-video")
+        try await shoot("tools-video-en", language: .en)
+        tools.phase = .failed("손상됐거나 macOS가 지원하지 않는 형식입니다: 시연 영상 최종본 2026-12-24.mov")
+        try await shoot("tools-video-error", sizes: [.small])
+        tools.phase = .failed("바꾸지 못했습니다: 시연 영상 최종본 2026-12-24.mov (작업을 완료할 수 없습니다. 예기치 않은 오류가 발생했습니다. 다시 시도해 주세요)")
+        try await shoot("tools-video-error-long", sizes: [.small])
+        tools.phase = .idle
+        shelf.click(shelf.items[1].id)
+        try await shoot("tools-audio")
+        shelf.click(shelf.items[2].id)
+        try await shoot("tools-zip")
+        tools.phase = .failed("폴더 바깥에 파일을 만들려는 ZIP이라 풀지 않았습니다: 발표 자료 원본.zip")
+        try await shoot("tools-zip-error", sizes: [.small])
+        tools.phase = .idle
+        try await shoot("tools-zip-en", sizes: [.small], language: .en)
     }
 
     @Test func unsupported() async throws {
