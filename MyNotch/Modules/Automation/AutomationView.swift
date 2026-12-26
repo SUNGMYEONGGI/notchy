@@ -22,19 +22,19 @@ struct AutomationView: View {
                 confirmationBanner(
                     title: pending.ruleName,
                     detail: module.pending.count > 1
-                        ? "외 \(module.pending.count - 1)건 · \(pending.detail)"
+                        ? L10n.tr("외 %lld건 · %@", module.pending.count - 1, pending.detail)
                         : "\(pending.triggerSummary) · \(pending.detail)",
-                    confirmTitle: "실행",
-                    dismissTitle: "무시",
+                    confirmTitle: L10n.tr("실행", en: "Run"),
+                    dismissTitle: L10n.tr("무시"),
                     onConfirm: { module.approvePending(pending.id) },
                     onDismiss: { module.dismissPending(pending.id) }
                 )
             } else if tab == .scripts, let script = module.pendingScript {
                 confirmationBanner(
-                    title: "\(script.name) 실행 확인",
-                    detail: "위험 작업으로 표시된 스크립트입니다",
-                    confirmTitle: "실행",
-                    dismissTitle: "취소",
+                    title: L10n.tr("%@ 실행 확인", script.name),
+                    detail: L10n.tr("위험 작업으로 표시된 스크립트입니다"),
+                    confirmTitle: L10n.tr("실행", en: "Run"),
+                    dismissTitle: L10n.tr("취소"),
                     onConfirm: { module.confirmPendingScript() },
                     onDismiss: { module.cancelPendingScript() }
                 )
@@ -59,21 +59,21 @@ struct AutomationView: View {
     private var topBar: some View {
         HStack(spacing: 8) {
             Segments(
-                label: "자동화 보기",
-                options: [(.rules, "규칙"), (.scripts, "스크립트"), (.logs, "기록")],
+                label: L10n.tr("자동화 보기"),
+                options: [(.rules, L10n.tr("규칙")), (.scripts, L10n.tr("스크립트", en: "Scripts")), (.logs, L10n.tr("기록", en: "Logs"))],
                 selection: $tab
             )
             Spacer(minLength: 0)
             if !module.runningRules.isEmpty {
                 HStack(spacing: 4) {
                     Circle().fill(.tint).frame(width: 6, height: 6)
-                    Text(verbatim: "실행 \(module.runningRules.count)")
+                    Text(verbatim: L10n.tr("실행 %lld", module.runningRules.count))
                         .font(.notchNumber)
                         .foregroundStyle(Theme.secondary)
                 }
                 .padding(.trailing, 4)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("실행 중인 규칙 \(module.runningRules.count)개")
+                .accessibilityLabel(L10n.tr("실행 중인 규칙 %lld개", module.runningRules.count))
             }
             killSwitchButton
         }
@@ -89,7 +89,7 @@ struct AutomationView: View {
                 Image(systemName: enabled ? "bolt.fill" : "bolt.slash.fill")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(enabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.orange))
-                Text(verbatim: enabled ? "켜짐" : "중지됨")
+                Text(verbatim: enabled ? L10n.tr("켜짐") : L10n.tr("중지됨"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(enabled ? .white : Theme.secondary)
             }
@@ -104,9 +104,9 @@ struct AutomationView: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .help(enabled ? "전체 자동화를 즉시 중지합니다" : "전체 자동화를 다시 켭니다")
-        .accessibilityLabel("자동화 전체 전환")
-        .accessibilityValue(enabled ? "켜짐" : "중지됨")
+        .help(enabled ? L10n.tr("전체 자동화를 즉시 중지합니다") : L10n.tr("전체 자동화를 다시 켭니다"))
+        .accessibilityLabel(L10n.tr("자동화 전체 전환"))
+        .accessibilityValue(enabled ? L10n.tr("켜짐") : L10n.tr("중지됨"))
     }
 
     // MARK: 배너
@@ -159,7 +159,7 @@ struct AutomationView: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(IconButtonStyle(size: 20, quiet: true))
-            .accessibilityLabel("테스트 결과 닫기")
+            .accessibilityLabel(L10n.tr("테스트 결과 닫기"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -177,7 +177,7 @@ struct AutomationView: View {
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("확인", action: dismiss)
+            Button(L10n.tr("확인"), action: dismiss)
                 .buttonStyle(PillButtonStyle())
         }
         .padding(.horizontal, 10)
@@ -208,8 +208,8 @@ struct AutomationView: View {
         if module.rules.isEmpty {
             ModuleMessage(
                 symbol: "bolt.slash",
-                title: "등록된 규칙이 없습니다",
-                detail: "설정 > 자동화에서 규칙을 추가할 수 있습니다"
+                title: L10n.tr("등록된 규칙이 없습니다"),
+                detail: L10n.tr("설정 > 자동화에서 규칙을 추가할 수 있습니다")
             )
         } else {
             ScrollView {
@@ -225,7 +225,7 @@ struct AutomationView: View {
 
     private func ruleRow(_ rule: AutomationRule) -> some View {
         let isRunning = module.runningRules.contains(rule.id)
-        let detail = "\(rule.trigger.shortSummary) · \(rule.action.summary(scripts: module.scripts.scripts)) · 쿨다운 \(rule.cooldownText)"
+        let detail = "\(rule.trigger.shortSummary) · \(rule.action.summary(scripts: module.scripts.scripts)) · \(L10n.tr("쿨다운 %@", rule.cooldownText))"
         return HStack(spacing: 10) {
             rowIcon(
                 symbol: rule.trigger.symbol,
@@ -240,11 +240,11 @@ struct AutomationView: View {
                         .foregroundStyle(rule.isEnabled ? .white : Theme.secondary)
                         .lineLimit(1)
                     if isRunning {
-                        statusChip("실행 중", symbol: "bolt.fill", style: AnyShapeStyle(.tint))
+                        statusChip(L10n.tr("실행 중"), symbol: "bolt.fill", style: AnyShapeStyle(.tint))
                     } else if rule.isAutoPaused {
-                        statusChip("자동 중지", symbol: "pause.circle.fill", style: AnyShapeStyle(.orange))
+                        statusChip(L10n.tr("자동 중지"), symbol: "pause.circle.fill", style: AnyShapeStyle(.orange))
                     } else if rule.requiresConfirmation || scriptRequiresConfirmation(rule.action) {
-                        statusChip("확인", symbol: "lock.shield", style: AnyShapeStyle(Theme.secondary))
+                        statusChip(L10n.tr("확인 필요"), symbol: "lock.shield", style: AnyShapeStyle(Theme.secondary))
                     }
                 }
                 Text(verbatim: detail)
@@ -255,23 +255,23 @@ struct AutomationView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
-                Button("테스트") {
+                Button(L10n.tr("테스트")) {
                     let result = module.dryRun(rule)
                     dryRunBanner = (rule.name, result)
                 }
                 .buttonStyle(CompactActionPillStyle())
-                .help("부작용 없이 조건과 대상을 점검합니다")
-                .accessibilityLabel("\(rule.name) 테스트")
+                .help(L10n.tr("부작용 없이 조건과 대상을 점검합니다"))
+                .accessibilityLabel(L10n.tr("%@ 테스트", rule.name))
 
                 if isRunning {
-                    Button("중지") { module.cancel(rule.id) }
+                    Button(L10n.tr("중지")) { module.cancel(rule.id) }
                         .buttonStyle(CompactActionPillStyle(warning: true))
-                        .accessibilityLabel("\(rule.name) 중지")
+                        .accessibilityLabel(L10n.tr("%@ 중지", rule.name))
                 } else {
-                    Button("실행") { module.runNow(rule.id) }
+                    Button(L10n.tr("실행", en: "Run")) { module.runNow(rule.id) }
                         .buttonStyle(CompactActionPillStyle())
                         .disabled(!module.isAutomationEnabled)
-                        .accessibilityLabel("\(rule.name) 즉시 실행")
+                        .accessibilityLabel(L10n.tr("%@ 즉시 실행", rule.name))
                 }
 
                 RulePillToggle(
@@ -279,7 +279,7 @@ struct AutomationView: View {
                         get: { rule.isEnabled },
                         set: { module.setRuleEnabled(rule.id, $0) }
                     ),
-                    label: "\(rule.name) 켜기/끄기",
+                    label: L10n.tr("%@ 켜기/끄기", rule.name),
                     dimmed: !module.isAutomationEnabled
                 )
             }
@@ -296,8 +296,8 @@ struct AutomationView: View {
         if module.scripts.scripts.isEmpty {
             ModuleMessage(
                 symbol: "terminal",
-                title: "등록된 스크립트가 없습니다",
-                detail: "설정 > 자동화에서 실행 파일을 등록하세요"
+                title: L10n.tr("등록된 스크립트가 없습니다"),
+                detail: L10n.tr("설정 > 자동화에서 실행 파일을 등록하세요")
             )
         } else {
             ScrollView {
@@ -323,12 +323,12 @@ struct AutomationView: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if isRunning {
-                        statusChip("실행 중", symbol: "bolt.fill", style: AnyShapeStyle(.tint))
+                        statusChip(L10n.tr("실행 중"), symbol: "bolt.fill", style: AnyShapeStyle(.tint))
                     } else if script.confirms {
-                        statusChip("확인 필요", symbol: "exclamationmark.triangle.fill", style: AnyShapeStyle(.orange))
+                        statusChip(L10n.tr("확인 필요"), symbol: "exclamationmark.triangle.fill", style: AnyShapeStyle(.orange))
                     }
                 }
-                Text(verbatim: "\(displayPath) · 제한 \(script.timeout)초")
+                Text(verbatim: "\(displayPath) · \(L10n.tr("제한 %lld초", script.timeout))")
                     .font(.notchLabel)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
@@ -337,14 +337,14 @@ struct AutomationView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if isRunning {
-                Button("중지") { module.cancelScript(script.id) }
+                Button(L10n.tr("중지")) { module.cancelScript(script.id) }
                     .buttonStyle(CompactActionPillStyle(warning: true))
-                    .accessibilityLabel("\(script.name) 중지")
+                    .accessibilityLabel(L10n.tr("%@ 중지", script.name))
             } else {
-                Button("실행") { module.requestRunScript(script) }
+                Button(L10n.tr("실행", en: "Run")) { module.requestRunScript(script) }
                     .buttonStyle(CompactActionPillStyle())
                     .disabled(!module.isAutomationEnabled)
-                    .accessibilityLabel("\(script.name) 실행")
+                    .accessibilityLabel(L10n.tr("%@ 실행", script.name))
             }
         }
         .padding(.horizontal, 8)
@@ -359,19 +359,19 @@ struct AutomationView: View {
         if module.logs.isEmpty {
             ModuleMessage(
                 symbol: "clock.arrow.circlepath",
-                title: "실행 기록이 없습니다",
-                detail: "규칙을 테스트하거나 실행하면 여기에 남습니다"
+                title: L10n.tr("실행 기록이 없습니다"),
+                detail: L10n.tr("규칙을 테스트하거나 실행하면 여기에 남습니다")
             )
         } else {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
-                    Text(verbatim: "최근 기록 \(module.logs.count)건")
+                    Text(verbatim: L10n.tr("최근 기록 %lld건", module.logs.count))
                         .font(.notchLabel)
                         .foregroundStyle(Theme.secondary)
                     Spacer(minLength: 0)
-                    Button("지우기") { module.clearLogs() }
+                    Button(L10n.tr("지우기", en: "Clear")) { module.clearLogs() }
                         .buttonStyle(CompactActionPillStyle())
-                        .accessibilityLabel("실행 기록 모두 지우기")
+                        .accessibilityLabel(L10n.tr("실행 기록 모두 지우기"))
                 }
                 .padding(.horizontal, 6)
 
@@ -516,7 +516,7 @@ private struct RulePillToggle: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityValue(isOn ? "켜짐" : "꺼짐")
+        .accessibilityValue(isOn ? L10n.tr("켜짐") : L10n.tr("꺼짐"))
         .accessibilityAddTraits(.isToggle)
     }
 }

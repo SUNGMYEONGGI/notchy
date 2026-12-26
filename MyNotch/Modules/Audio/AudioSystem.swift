@@ -8,7 +8,7 @@ nonisolated struct AudioDevice: Equatable, Identifiable {
     var name: String
     /// SF Symbol 이름과 연결 방식.
     var symbol = "hifispeaker.fill"
-    var connection = "외부 장치"
+    var connection = L10n.tr("외부 장치")
 
     init(id: AudioObjectID, name: String) {
         self.id = id
@@ -20,14 +20,14 @@ nonisolated struct AudioDevice: Equatable, Identifiable {
         self.init(id: id, name: name)
         (symbol, connection) = switch transport {
         case kAudioDeviceTransportTypeBuiltIn:
-            dataSource == fourCharCode("hdpn") ? ("headphones", "헤드폰 단자") : ("laptopcomputer", "내장")
+            dataSource == fourCharCode("hdpn") ? ("headphones", L10n.tr("헤드폰 단자")) : ("laptopcomputer", L10n.tr("내장"))
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: ("headphones", "Bluetooth")
         case kAudioDeviceTransportTypeHDMI: ("display", "HDMI")
         case kAudioDeviceTransportTypeDisplayPort: ("display", "DisplayPort")
         case kAudioDeviceTransportTypeAirPlay: ("airplay.audio", "AirPlay")
         case kAudioDeviceTransportTypeUSB: ("hifispeaker.fill", "USB")
-        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate: ("waveform", "가상 장치")
-        default: ("hifispeaker.fill", "외부 장치")
+        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate: ("waveform", L10n.tr("가상 장치"))
+        default: ("hifispeaker.fill", L10n.tr("외부 장치"))
         }
         for (word, airpods) in [("AirPods Max", "airpods.max"), ("AirPods Pro", "airpods.pro"), ("AirPods", "airpods")]
         where name.localizedCaseInsensitiveContains(word) {
@@ -76,7 +76,7 @@ nonisolated struct AudioSystem: Sendable {
             .filter { get($0, address(kAudioDevicePropertyDeviceCanBeDefaultDevice), UInt32(0)) == 1 }
             .map {
                 AudioDevice(
-                    id: $0, name: name(of: $0) ?? "이름 없는 장치",
+                    id: $0, name: name(of: $0) ?? L10n.tr("이름 없는 장치"),
                     transport: get($0, address(kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal), UInt32(0)),
                     dataSource: get($0, address(kAudioDevicePropertyDataSource), UInt32(0)))
             }
@@ -125,7 +125,7 @@ nonisolated struct AudioSystem: Sendable {
         for address in addresses {
             var address = address
             let status = AudioObjectAddPropertyListener(object, &address, listenerProc, UnsafeMutableRawPointer(bitPattern: key))
-            if status != noErr { NSLog("MyNotch: 오디오 상태 알림을 등록하지 못함 (\(status))") }
+            if status != noErr { NSLog("%@", L10n.tr("MyNotch: 오디오 상태 알림을 등록하지 못함 (%d)", status)) }
         }
         return {
             // 이미 사라진 장치면 오류가 나지만 할 일은 없다.

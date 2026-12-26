@@ -9,10 +9,12 @@ nonisolated struct Deadline: Codable, Identifiable, Equatable, Sendable {
 
     /// 학회 마감에 흔한 Anywhere on Earth(UTC-12). POSIX 이름이라 부호가 반대다.
     static let aoe = "Etc/GMT+12"
-    static let zones = [
-        (aoe, "AoE"), ("Asia/Seoul", "한국"), ("GMT", "UTC"), ("America/Los_Angeles", "미국 서부"),
-        ("America/New_York", "미국 동부"), ("Europe/London", "영국"), ("Europe/Paris", "중부 유럽"),
-    ]
+    static var zones: [(String, String)] {
+        [
+            (aoe, "AoE"), ("Asia/Seoul", L10n.tr("한국")), ("GMT", "UTC"), ("America/Los_Angeles", L10n.tr("미국 서부")),
+            ("America/New_York", L10n.tr("미국 동부")), ("Europe/London", L10n.tr("영국")), ("Europe/Paris", L10n.tr("중부 유럽")),
+        ]
+    }
 
     var timeZone: TimeZone { TimeZone(identifier: zone) ?? .gmt }
     static func zoneName(_ zone: String) -> String { zones.first { $0.0 == zone }?.1 ?? zone }
@@ -29,16 +31,21 @@ nonisolated struct Deadline: Codable, Identifiable, Equatable, Sendable {
 
     /// `timeZone`의 날짜로 센 D-day. 당일이어도 시각이 지났으면 "지남".
     func dDay(now: Date, in timeZone: TimeZone) -> String {
-        date < now ? "지남" : CalendarDay(date, in: timeZone).dDay(from: CalendarDay(now, in: timeZone))
+        date < now ? L10n.tr("지남") : CalendarDay(date, in: timeZone).dDay(from: CalendarDay(now, in: timeZone))
     }
 
     static func text(_ date: Date, in timeZone: TimeZone, now: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
         formatter.timeZone = timeZone
         let sameYear = CalendarDay(date, in: timeZone).year == CalendarDay(now, in: timeZone).year
-        // ko_KR의 FormatStyle은 amPM을 생략해도 12시간제로 그려 오후 4시가 04:14처럼 보이므로 24시간제를 직접 지정한다.
-        formatter.dateFormat = sameYear ? "M월 d일 (E) HH:mm" : "yyyy년 M월 d일 (E) HH:mm"
+        if L10n.isEnglish {
+            formatter.locale = Locale(identifier: "en_US")
+            formatter.dateFormat = sameYear ? "MMM d (EEE) HH:mm" : "yyyy MMM d (EEE) HH:mm"
+        } else {
+            formatter.locale = Locale(identifier: "ko_KR")
+            // ko_KR의 FormatStyle은 amPM을 생략해도 12시간제로 그려 오후 4시가 04:14처럼 보이므로 24시간제를 직접 지정한다.
+            formatter.dateFormat = sameYear ? "M월 d일 (E) HH:mm" : "yyyy년 M월 d일 (E) HH:mm"
+        }
         return formatter.string(from: date)
     }
 }
@@ -50,7 +57,7 @@ nonisolated struct ResearchProject: Codable, Identifiable, Equatable, Sendable {
     var links: [OpenTarget] = []
     var memo = ""
 
-    var displayName: String { name.allSatisfy(\.isWhitespace) ? "이름 없는 프로젝트" : name }
+    var displayName: String { name.allSatisfy(\.isWhitespace) ? L10n.tr("이름 없는 프로젝트") : name }
 
     /// 다가오는 것부터 가까운 순서로, 그다음 지난 것을 최근 순서로.
     func sortedDeadlines(now: Date) -> [Deadline] {
@@ -67,9 +74,9 @@ nonisolated struct Paper: Codable, Identifiable, Equatable, Sendable {
 
         var title: String {
             switch self {
-            case .reading: "읽는 중"
-            case .toRead: "읽을 것"
-            case .read: "읽음"
+            case .reading: L10n.tr("읽는 중")
+            case .toRead: L10n.tr("읽을 것")
+            case .read: L10n.tr("읽음")
             }
         }
     }

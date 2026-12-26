@@ -62,12 +62,12 @@ struct LoginItemMenu: View {
     @Bindable var loginItem: LoginItem
 
     var body: some View {
-        Toggle("로그인 시 실행", isOn: $loginItem.isOn)
+        Toggle(L10n.tr("로그인 시 실행"), isOn: $loginItem.isOn)
         if loginItem.needsApproval {
-            Button("시스템 설정에서 허용 필요…") { SMAppService.openSystemSettingsLoginItems() }
+            Button(L10n.tr("시스템 설정에서 허용 필요…")) { SMAppService.openSystemSettingsLoginItems() }
         }
         if let code = loginItem.errorCode {
-            Text(verbatim: "변경하지 못했습니다 (오류 코드 \(code))")
+            Text(verbatim: L10n.tr("변경하지 못했습니다 (오류 코드 %lld)", code))
         }
     }
 }

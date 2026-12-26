@@ -19,7 +19,9 @@ struct NotchView: View {
         .foregroundStyle(.white)
         .tint(controller.settings.accent.color(for: state.isExpanded ? controller.registry.selected?.id : nil))
         .environment(\.colorScheme, .dark)
+        .environment(\.locale, controller.settings.language.locale)
         .environment(controller)
+        .id(controller.settings.language)
         // 도형만 움직이고 내용은 제자리에 둔다.
         .animation(controller.animation) {
             let shape = NotchShape(
@@ -34,7 +36,7 @@ struct NotchView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("MyNotch")
-        .accessibilityAction(named: "펼치기") { controller.click() }
+        .accessibilityAction(named: L10n.tr("펼치기")) { controller.click() }
     }
 
     /// 위쪽은 노치와 이어지는 검은색이고 아래로 갈수록 밝아져 카드가 떠 보인다.
@@ -76,8 +78,8 @@ struct NotchView: View {
             module.expandedView.id(module.id)
         } else {
             ModuleMessage(
-                symbol: "square.grid.2x2", title: "켜진 모듈이 없습니다",
-                detail: "메뉴 막대의 MyNotch 메뉴 > 설정… > 모듈에서 켜 주세요")
+                symbol: "square.grid.2x2", title: L10n.tr("켜진 모듈이 없습니다"),
+                detail: L10n.tr("메뉴 막대의 MyNotch 메뉴 > 설정… > 모듈에서 켜 주세요"))
         }
     }
 
@@ -112,7 +114,7 @@ struct NotchView: View {
             .background(Theme.raised, in: .capsule)
             .accessibilityElement(children: .combine)
         } else {
-            Text(verbatim: state.isDropping ? "파일 놓기" : controller.registry.selected?.title ?? "MyNotch")
+            Text(verbatim: state.isDropping ? L10n.tr("파일 놓기") : controller.registry.selected?.title ?? "MyNotch")
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -125,8 +127,8 @@ struct NotchView: View {
             Image(systemName: isPinned ? "pin.fill" : "pin")
         }
         .buttonStyle(IconButtonStyle(size: 28))
-        .help(isPinned ? "닫기 (Esc)" : "펼친 채로 고정")
-        .accessibilityLabel(isPinned ? "고정 해제하고 닫기" : "펼친 채로 고정")
+        .help(isPinned ? L10n.tr("닫기 (Esc)") : L10n.tr("펼친 채로 고정"))
+        .accessibilityLabel(isPinned ? L10n.tr("고정 해제하고 닫기") : L10n.tr("펼친 채로 고정"))
     }
 
     // MARK: 탭
@@ -200,8 +202,8 @@ struct NotchView: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("다른 탭")
-        .accessibilityLabel("다른 탭")
+        .help(L10n.tr("다른 탭"))
+        .accessibilityLabel(L10n.tr("다른 탭"))
     }
 
     private func tab(_ module: any NotchModule, key: Int?, width: CGFloat, showsTitle: Bool) -> some View {
@@ -223,7 +225,7 @@ struct NotchView: View {
         .contextMenu {
             if let context = controller.context {
                 let isPinned = context.pinnedID == module.id
-                Button(isPinned ? "탭 고정 해제" : "항상 이 탭으로 열기") { context.pinnedID = isPinned ? nil : module.id }
+                Button(isPinned ? L10n.tr("탭 고정 해제") : L10n.tr("항상 이 탭으로 열기")) { context.pinnedID = isPinned ? nil : module.id }
             }
         }
         .help(key.map { "\(module.title) (⌘\($0))" } ?? module.title)
@@ -235,8 +237,8 @@ struct NotchView: View {
 
     private var dropTarget: some View {
         ModuleMessage(
-            symbol: "tray.and.arrow.down.fill", title: "여기에 놓기",
-            detail: "\(controller.registry.fileDropModule?.title ?? "")에 추가되고, 원본은 제자리에 그대로 있습니다")
+            symbol: "tray.and.arrow.down.fill", title: L10n.tr("여기에 놓기"),
+            detail: L10n.tr("%@에 추가되고, 원본은 제자리에 그대로 있습니다", controller.registry.fileDropModule?.title ?? ""))
             .background(.tint.opacity(0.10), in: .rect(cornerRadius: 20, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)

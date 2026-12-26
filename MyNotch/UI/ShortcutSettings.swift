@@ -13,19 +13,19 @@ struct ShortcutSettings: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             HotKeyRecorder(hotKeys: hotKeys, action: action)
                             if hotKeys.failed.contains(action) {
-                                Text("이미 쓰이는 조합이라 등록하지 못했습니다").font(.caption).foregroundStyle(.red)
+                                Text(L10n.tr("이미 쓰이는 조합이라 등록하지 못했습니다")).font(.caption).foregroundStyle(.red)
                             }
                         }
                     }
                 }
             } header: {
-                Text("어디서나 쓰는 단축키")
+                Text(L10n.tr("어디서나 쓰는 단축키"))
             } footer: {
-                Text("⌘, ⌥, ⌃ 중 하나를 포함해야 합니다. 정한 조합만 시스템에 등록하며 다른 키 입력은 읽지 않습니다.").foregroundStyle(.secondary)
+                Text(L10n.tr("⌘, ⌥, ⌃ 중 하나를 포함해야 합니다. 정한 조합만 시스템에 등록하며 다른 키 입력은 읽지 않습니다.")).foregroundStyle(.secondary)
             }
-            Section("노치를 고정했을 때") {
-                LabeledContent("탭 전환", value: "⌘1 ~ ⌘9, ⌘0")
-                LabeledContent("닫기", value: "Esc")
+            Section(L10n.tr("노치를 고정했을 때")) {
+                LabeledContent(L10n.tr("탭 전환"), value: "⌘1 ~ ⌘9, ⌘0")
+                LabeledContent(L10n.tr("닫기"), value: "Esc")
             }
         }
         .formStyle(.grouped)
@@ -44,12 +44,12 @@ private struct HotKeyRecorder: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { monitor == nil ? record() : finish() } label: {
-                Text(monitor != nil ? "키를 누르세요 (Esc 취소)" : hotKeys.combos[action]?.title ?? "단축키 정하기").frame(minWidth: 130)
+                Text(monitor != nil ? L10n.tr("키를 누르세요 (Esc 취소)") : hotKeys.combos[action]?.title ?? L10n.tr("단축키 정하기")).frame(minWidth: 130)
             }
-            .accessibilityLabel("\(action.title) 단축키")
-            .accessibilityValue(hotKeys.combos[action]?.title ?? "없음")
+            .accessibilityLabel(L10n.tr("%@ 단축키", action.title))
+            .accessibilityValue(hotKeys.combos[action]?.title ?? L10n.tr("없음"))
             if hotKeys.combos[action] != nil {
-                Button("지우기", systemImage: "xmark.circle.fill") { hotKeys.set(nil, for: action) }
+                Button(L10n.tr("지우기"), systemImage: "xmark.circle.fill") { hotKeys.set(nil, for: action) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
@@ -85,15 +85,15 @@ struct ContextSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("앱에 맞춰 탭 바꾸기", isOn: Binding { !context.isPaused } set: { context.isPaused = !$0 })
-                Picker("항상 이 탭으로 열기", selection: $context.pinnedID) {
-                    Text("고정 안 함").tag(String?.none)
+                Toggle(L10n.tr("앱에 맞춰 탭 바꾸기"), isOn: Binding { !context.isPaused } set: { context.isPaused = !$0 })
+                Picker(L10n.tr("항상 이 탭으로 열기"), selection: $context.pinnedID) {
+                    Text(L10n.tr("고정 안 함")).tag(String?.none)
                     ForEach(registry.enabled, id: \.id) { Text($0.title).tag(Optional($0.id)) }
                 }
             } footer: {
-                Text("탭을 고정하면 아래 규칙은 쓰지 않습니다. 직접 고른 탭은 다른 앱으로 옮길 때까지 유지됩니다.").foregroundStyle(.secondary)
+                Text(L10n.tr("탭을 고정하면 아래 규칙은 쓰지 않습니다. 직접 고른 탭은 다른 앱으로 옮길 때까지 유지됩니다.")).foregroundStyle(.secondary)
             }
-            Section("앱별 탭") {
+            Section(L10n.tr("앱별 탭")) {
                 ForEach(context.rules) { rule in
                     HStack {
                         Picker(selection: Binding { rule.moduleID } set: { context.set($0, for: rule.bundleID) }) {
@@ -101,15 +101,15 @@ struct ContextSettings: View {
                         } label: {
                             Text(verbatim: Self.name(rule.bundleID))
                         }
-                        Button("규칙 삭제", systemImage: "minus.circle") { context.remove(rule.bundleID) }
+                        Button(L10n.tr("규칙 삭제"), systemImage: "minus.circle") { context.remove(rule.bundleID) }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
                     }
                 }
-                Menu("앱 추가") {
+                Menu(L10n.tr("앱 추가")) {
                     ForEach(candidates, id: \.self) { id in Button(Self.name(id)) { add(id) } }
                     Divider()
-                    Button("다른 앱 선택…", action: choose)
+                    Button(L10n.tr("다른 앱 선택…"), action: choose)
                 }
                 .fixedSize()
             }

@@ -10,15 +10,15 @@ final class ResearchModule: NotchModule {
         var id: Self { self }
         var title: String {
             switch self {
-            case .projects: "프로젝트"
-            case .papers: "논문"
+            case .projects: L10n.tr("프로젝트")
+            case .papers: L10n.tr("논문")
             case .latex: "LaTeX"
             }
         }
     }
 
     let id = "research"
-    let title = "연구"
+    var title: String { L10n.tr("연구") }
     let symbol = "books.vertical.fill"
 
     private(set) var isRunning = false
@@ -204,7 +204,7 @@ final class ResearchModule: NotchModule {
     func addLink(_ target: OpenTarget, to projectID: UUID) -> Bool {
         guard var project = data.projects.first(where: { $0.id == projectID }) else { return false }
         guard !project.links.contains(where: { $0.kind == target.kind && $0.value == target.value }) else {
-            feedback = "이미 등록된 링크입니다"
+            feedback = L10n.tr("이미 등록된 링크입니다")
             return false
         }
         project.links.append(target)
@@ -215,7 +215,7 @@ final class ResearchModule: NotchModule {
     @discardableResult
     func addWebLink(_ text: String, to projectID: UUID) -> Bool {
         guard let target = OpenTarget.web(text) else {
-            problem = "열 수 없는 주소입니다"
+            problem = L10n.tr("열 수 없는 주소입니다")
             return false
         }
         return addLink(target, to: projectID)
@@ -224,7 +224,7 @@ final class ResearchModule: NotchModule {
     func chooseLinks(for projectID: UUID) {
         track { [weak self] in
             guard let self else { return }
-            let urls = await self.chooseFiles([], true, true, "프로젝트에 연결할 폴더나 파일을 선택하세요")
+            let urls = await self.chooseFiles([], true, true, L10n.tr("프로젝트에 연결할 폴더나 파일을 선택하세요"))
             guard !Task.isCancelled, !urls.isEmpty else { return }
             self.addFileLinks(urls, to: projectID)
         }
@@ -244,8 +244,8 @@ final class ResearchModule: NotchModule {
         }
         if added > 0 { _ = saveProject(project) }
         feedback = [
-            added > 0 ? "링크 \(added)개 추가" : nil,
-            duplicates > 0 ? "\(duplicates)개는 이미 있음" : nil,
+            added > 0 ? L10n.tr("링크 %lld개 추가", added) : nil,
+            duplicates > 0 ? L10n.tr("%lld개는 이미 있음", duplicates) : nil,
         ].compactMap(\.self).joined(separator: " · ")
     }
 
@@ -279,7 +279,7 @@ final class ResearchModule: NotchModule {
     func choosePDFs() {
         track { [weak self] in
             guard let self else { return }
-            let urls = await self.chooseFiles([.pdf], false, true, "등록할 논문 PDF를 선택하세요")
+            let urls = await self.chooseFiles([.pdf], false, true, L10n.tr("등록할 논문 PDF를 선택하세요"))
             guard !Task.isCancelled, !urls.isEmpty else { return }
             await self.addPDFs(from: urls)
         }
@@ -311,16 +311,16 @@ final class ResearchModule: NotchModule {
         if added > 0, !commit(next) { return }
         problem = nil
         feedback = [
-            added > 0 ? "PDF \(added)개 추가" : nil,
-            duplicates > 0 ? "\(duplicates)개는 이미 있음" : nil,
-            failed > 0 ? "\(failed)개는 읽을 수 없어 건너뜀" : nil,
+            added > 0 ? L10n.tr("PDF %lld개 추가", added) : nil,
+            duplicates > 0 ? L10n.tr("%lld개는 이미 있음", duplicates) : nil,
+            failed > 0 ? L10n.tr("%lld개는 읽을 수 없어 건너뜀", failed) : nil,
         ].compactMap(\.self).joined(separator: " · ")
     }
 
     func choosePDF(for paperID: UUID) {
         track { [weak self] in
             guard let self else { return }
-            let urls = await self.chooseFiles([.pdf], false, false, "연결할 PDF 파일을 선택하세요")
+            let urls = await self.chooseFiles([.pdf], false, false, L10n.tr("연결할 PDF 파일을 선택하세요"))
             guard !Task.isCancelled, let url = urls.first else { return }
             await self.attachPDF(url, to: paperID)
         }
@@ -331,7 +331,7 @@ final class ResearchModule: NotchModule {
         let item = await background { ShelfItem(url) }
         guard !Task.isCancelled, !isUnreadable else { return }
         guard let item else {
-            problem = "PDF 파일을 읽을 수 없습니다"
+            problem = L10n.tr("PDF 파일을 읽을 수 없습니다")
             return
         }
         var next = data
@@ -339,7 +339,7 @@ final class ResearchModule: NotchModule {
         next.papers[index].file = item
         if commit(next) {
             problem = nil
-            feedback = "PDF를 연결했습니다. 원본 파일은 그대로 있습니다"
+            feedback = L10n.tr("PDF를 연결했습니다. 원본 파일은 그대로 있습니다")
         }
     }
 
@@ -347,7 +347,7 @@ final class ResearchModule: NotchModule {
         track { [weak self] in
             guard let self else { return }
             let types = [.json, UTType(filenameExtension: "bib"), UTType(filenameExtension: "bibtex")].compactMap(\.self)
-            let urls = await self.chooseFiles(types, false, true, "가져올 BibTeX(.bib) 또는 Zotero CSL JSON(.json) 파일을 선택하세요")
+            let urls = await self.chooseFiles(types, false, true, L10n.tr("가져올 BibTeX(.bib) 또는 Zotero CSL JSON(.json) 파일을 선택하세요"))
             guard !Task.isCancelled, !urls.isEmpty else { return }
             await self.importCitations(from: urls)
         }
@@ -384,7 +384,7 @@ final class ResearchModule: NotchModule {
             problem = nil
         }
         if failures.count < results.count {
-            feedback = "추가 \(added)건, 갱신 \(updated)건, 건너뜀 \(skipped)건"
+            feedback = L10n.tr("추가 %lld건, 갱신 %lld건, 건너뜀 %lld건", added, updated, skipped)
         }
     }
 
@@ -423,12 +423,12 @@ final class ResearchModule: NotchModule {
         guard next.papers.contains(where: { $0.id == paperID }) else { return }
         next.papers.removeAll { $0.id == paperID }
         guard commit(next) else { return }
-        feedback = "목록에서만 뺐습니다. 원본 PDF는 그대로입니다"
+        feedback = L10n.tr("목록에서만 뺐습니다. 원본 PDF는 그대로입니다")
     }
 
     func openPDF(_ paper: Paper) {
         guard let file = paper.file, !file.isMissing else {
-            problem = "연결된 PDF 파일을 찾을 수 없습니다"
+            problem = L10n.tr("연결된 PDF 파일을 찾을 수 없습니다")
             return
         }
         problem = nil
@@ -438,7 +438,7 @@ final class ResearchModule: NotchModule {
                 try await self.openFileURL(file.url)
             } catch {
                 guard !Task.isCancelled else { return }
-                self.problem = "PDF를 열지 못했습니다: \(file.name)"
+                self.problem = L10n.tr("PDF를 열지 못했습니다: %@", file.name)
                 self.refreshBookmarks()
             }
         }
@@ -446,7 +446,7 @@ final class ResearchModule: NotchModule {
 
     func openPaperLink(_ paper: Paper) {
         guard let link = paper.link, let target = OpenTarget.web(link) else {
-            problem = "열 수 있는 링크가 없습니다"
+            problem = L10n.tr("열 수 있는 링크가 없습니다")
             return
         }
         openLink(OpenTarget(kind: .url, value: target.value, name: paper.title))
@@ -454,7 +454,7 @@ final class ResearchModule: NotchModule {
 
     func revealPDF(_ paper: Paper) {
         guard let file = paper.file, !file.isMissing else {
-            problem = "연결된 PDF 파일을 찾을 수 없습니다"
+            problem = L10n.tr("연결된 PDF 파일을 찾을 수 없습니다")
             return
         }
         problem = nil
@@ -467,7 +467,7 @@ final class ResearchModule: NotchModule {
         track { [weak self] in
             guard let self else { return }
             let types = [UTType(filenameExtension: "tex")].compactMap(\.self)
-            let urls = await self.chooseFiles(types, false, true, "빌드하거나 로그를 볼 .tex 파일을 선택하세요")
+            let urls = await self.chooseFiles(types, false, true, L10n.tr("빌드하거나 로그를 볼 .tex 파일을 선택하세요"))
             guard !Task.isCancelled, !urls.isEmpty else { return }
             await self.addTexFiles(from: urls)
         }
@@ -507,9 +507,9 @@ final class ResearchModule: NotchModule {
         }
         problem = nil
         feedback = [
-            addedItems.isEmpty ? nil : ".tex \(addedItems.count)개 추가",
-            duplicates > 0 ? "\(duplicates)개는 이미 있음" : nil,
-            failed > 0 ? "\(failed)개는 읽을 수 없어 건너뜀" : nil,
+            addedItems.isEmpty ? nil : L10n.tr(".tex %lld개 추가", addedItems.count),
+            duplicates > 0 ? L10n.tr("%lld개는 이미 있음", duplicates) : nil,
+            failed > 0 ? L10n.tr("%lld개는 읽을 수 없어 건너뜀", failed) : nil,
         ].compactMap(\.self).joined(separator: " · ")
     }
 
@@ -520,12 +520,12 @@ final class ResearchModule: NotchModule {
         guard commit(next) else { return }
         tex.forget(id)
         if selectedTexID == id { selectedTexID = data.texFiles.first?.id }
-        feedback = "목록과 캐시만 지웠습니다. 원본 .tex 파일은 그대로입니다"
+        feedback = L10n.tr("목록과 캐시만 지웠습니다. 원본 .tex 파일은 그대로입니다")
     }
 
     func build(_ file: ShelfItem) {
         guard !file.isMissing else {
-            problem = "원본 .tex 파일을 찾을 수 없습니다"
+            problem = L10n.tr("원본 .tex 파일을 찾을 수 없습니다")
             return
         }
         problem = nil
@@ -550,7 +550,7 @@ final class ResearchModule: NotchModule {
 
     func openTexPDF(_ file: ShelfItem) {
         guard let pdf = tex.reports[file.id]?.pdf else {
-            problem = "열 수 있는 PDF가 없습니다"
+            problem = L10n.tr("열 수 있는 PDF가 없습니다")
             return
         }
         problem = nil
@@ -560,14 +560,14 @@ final class ResearchModule: NotchModule {
                 try await self.openFileURL(pdf)
             } catch {
                 guard !Task.isCancelled else { return }
-                self.problem = "PDF를 열지 못했습니다: \(pdf.lastPathComponent)"
+                self.problem = L10n.tr("PDF를 열지 못했습니다: %@", pdf.lastPathComponent)
             }
         }
     }
 
     func revealTex(_ file: ShelfItem) {
         guard !file.isMissing else {
-            problem = "원본 .tex 파일을 찾을 수 없습니다"
+            problem = L10n.tr("원본 .tex 파일을 찾을 수 없습니다")
             return
         }
         problem = nil
@@ -624,11 +624,11 @@ final class ResearchModule: NotchModule {
             case .unreadable:
                 isUnreadable = true
                 isLoaded = false
-                loadProblem = "연구 데이터 파일을 열 수 없습니다. 원본 보호를 위해 저장을 멈췄습니다"
+                loadProblem = L10n.tr("연구 데이터 파일을 열 수 없습니다. 원본 보호를 위해 저장을 멈췄습니다")
             case .corrupt:
                 isUnreadable = false
                 isLoaded = true
-                loadProblem = "연구 데이터 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+                loadProblem = L10n.tr("연구 데이터 파일이 손상되어 따로 보관하고 새로 시작했습니다")
             case nil:
                 isUnreadable = false
                 isLoaded = true
@@ -658,7 +658,7 @@ final class ResearchModule: NotchModule {
             return true
         } catch {
             isUnsaved = true
-            problem = "저장하지 못했습니다. 앱을 다시 켜면 이전 내용이 보입니다"
+            problem = L10n.tr("저장하지 못했습니다. 앱을 다시 켜면 이전 내용이 보입니다")
             return false
         }
     }
@@ -666,7 +666,7 @@ final class ResearchModule: NotchModule {
     private func guardWritable() -> Bool {
         if !isLoaded { load() }
         guard !isUnreadable else {
-            problem = "저장된 파일을 읽을 수 없어 변경하지 않았습니다"
+            problem = L10n.tr("저장된 파일을 읽을 수 없어 변경하지 않았습니다")
             return false
         }
         return true

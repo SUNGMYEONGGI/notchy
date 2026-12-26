@@ -22,32 +22,32 @@ struct ResearchView: View {
     private var toolbar: some View {
         HStack(spacing: 8) {
             Segments(
-                label: "연구 보기",
+                label: L10n.tr("연구 보기"),
                 options: ResearchModule.Part.allCases.map { ($0, $0.title) },
                 selection: $module.part)
             switch module.part {
             case .projects:
                 Spacer(minLength: 0)
-                iconButton("새 프로젝트", "plus", prominent: !module.data.projects.isEmpty) {
+                iconButton(L10n.tr("새 프로젝트"), "plus", prominent: !module.data.projects.isEmpty) {
                     newProjectName = ""
                     isAddingProject = true
                 }
                 .disabled(module.isUnreadable)
             case .papers:
-                ResearchQueryField(prompt: "제목·저자 검색", text: $module.query)
-                iconButton("PDF 추가", "doc.badge.plus", prominent: !module.data.papers.isEmpty) {
+                ResearchQueryField(prompt: L10n.tr("제목·저자 검색"), text: $module.query)
+                iconButton(L10n.tr("PDF 추가"), "doc.badge.plus", prominent: !module.data.papers.isEmpty) {
                     module.choosePDFs()
                 }
                 .disabled(module.isUnreadable || module.isBusy)
-                iconButton("BibTeX/Zotero 가져오기", "square.and.arrow.down") {
+                iconButton(L10n.tr("BibTeX/Zotero 가져오기"), "square.and.arrow.down") {
                     module.chooseCitations()
                 }
                 .disabled(module.isUnreadable || module.isBusy)
             case .latex:
                 Spacer(minLength: 0)
-                iconButton(".tex 추가", "plus") { module.chooseTexFiles() }
+                iconButton(L10n.tr(".tex 추가"), "plus") { module.chooseTexFiles() }
                     .disabled(module.isUnreadable || module.isBusy)
-                iconButton("로그 새로고침", "arrow.clockwise", quiet: true) { module.reloadLogs() }
+                iconButton(L10n.tr("로그 새로고침"), "arrow.clockwise", quiet: true) { module.reloadLogs() }
                     .disabled(module.data.texFiles.isEmpty)
                 latexPrimaryButton
             }
@@ -60,17 +60,17 @@ struct ResearchView: View {
         if let file = module.selectedTexFile {
             let isBuilding = module.tex.building.contains(file.id)
             if isBuilding {
-                Button("취소") { module.cancelBuild(file.id) }
+                Button(L10n.tr("취소")) { module.cancelBuild(file.id) }
                     .buttonStyle(PillButtonStyle())
             } else {
                 let canBuild = !file.isMissing && module.tex.tool != nil
-                Button("빌드") { module.build(file) }
+                Button(L10n.tr("빌드")) { module.build(file) }
                     .buttonStyle(PillButtonStyle(prominent: canBuild))
                     .disabled(!canBuild)
-                    .help(module.tex.tool == nil ? "latexmk나 tectonic이 필요합니다" : "캐시 폴더에서 빌드합니다")
+                    .help(module.tex.tool == nil ? L10n.tr("latexmk나 tectonic이 필요합니다") : L10n.tr("캐시 폴더에서 빌드합니다"))
             }
         } else {
-            Button("추가") { module.chooseTexFiles() }
+            Button(L10n.tr("추가")) { module.chooseTexFiles() }
                 .buttonStyle(PillButtonStyle(prominent: true))
                 .disabled(module.isUnreadable || module.isBusy)
         }
@@ -103,25 +103,25 @@ struct ResearchView: View {
         if let loadProblem = module.loadProblem {
             return AnyView(StatusStrip(loadProblem, symbol: "exclamationmark.triangle.fill", isWarning: true) {
                 if module.isUnreadable {
-                    Button("다시 읽기") { module.retryLoad() }
+                    Button(L10n.tr("다시 읽기")) { module.retryLoad() }
                 } else {
-                    Button("닫기") { module.dismissLoadProblem() }
+                    Button(L10n.tr("닫기")) { module.dismissLoadProblem() }
                 }
             })
         }
         if module.isUnsaved {
-            return AnyView(StatusStrip("저장하지 못했습니다. 앱을 끄면 변경 내용이 사라집니다", symbol: "exclamationmark.triangle.fill", isWarning: true) {
-                Button("다시 저장") { module.retrySave() }
+            return AnyView(StatusStrip(L10n.tr("저장하지 못했습니다. 앱을 끄면 변경 내용이 사라집니다"), symbol: "exclamationmark.triangle.fill", isWarning: true) {
+                Button(L10n.tr("다시 저장")) { module.retrySave() }
             })
         }
         if let problem = module.problem {
             return AnyView(StatusStrip(problem, symbol: "exclamationmark.triangle.fill", isWarning: true) {
-                Button("닫기") { module.dismissProblem() }
+                Button(L10n.tr("닫기")) { module.dismissProblem() }
             })
         }
         if let feedback = module.feedback {
             return AnyView(StatusStrip(feedback, symbol: "checkmark.circle.fill", isWarning: false) {
-                Button("닫기") { module.dismissFeedback() }
+                Button(L10n.tr("닫기")) { module.dismissFeedback() }
             })
         }
         return nil
@@ -139,10 +139,10 @@ private struct ProjectsPart: View {
         if module.data.projects.isEmpty && !isAddingProject {
             ModuleMessage(
                 symbol: "books.vertical.fill",
-                title: "연구 프로젝트가 없습니다",
-                detail: "마감일, 폴더·문서 링크, 메모를 한곳에 모으세요"
+                title: L10n.tr("연구 프로젝트가 없습니다"),
+                detail: L10n.tr("마감일, 폴더·문서 링크, 메모를 한곳에 모으세요")
             ) {
-                Button("프로젝트 추가") {
+                Button(L10n.tr("프로젝트 추가")) {
                     newProjectName = ""
                     isAddingProject = true
                 }
@@ -164,7 +164,7 @@ private struct ProjectsPart: View {
         VStack(spacing: 6) {
             if isAddingProject {
                 HStack(spacing: 4) {
-                    TextField("프로젝트 이름", text: $newProjectName, prompt: Text("프로젝트 이름").foregroundStyle(Theme.tertiary))
+                    TextField(L10n.tr("프로젝트 이름"), text: $newProjectName, prompt: Text(L10n.tr("프로젝트 이름")).foregroundStyle(Theme.tertiary))
                         .notchField()
                         .onSubmit(submitNewProject)
                     Button {
@@ -172,10 +172,10 @@ private struct ProjectsPart: View {
                         submitNewProject()
                     } label: { Image(systemName: "checkmark") }
                         .buttonStyle(IconButtonStyle(size: 26, prominent: true))
-                        .accessibilityLabel("프로젝트 추가")
+                        .accessibilityLabel(L10n.tr("프로젝트 추가"))
                     Button { isAddingProject = false } label: { Image(systemName: "xmark") }
                         .buttonStyle(IconButtonStyle(size: 26, quiet: true))
-                        .accessibilityLabel("취소")
+                        .accessibilityLabel(L10n.tr("취소"))
                 }
             }
             ScrollView {
@@ -206,7 +206,7 @@ private struct ProjectsPart: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if let next {
-                        Text(verbatim: next.title.isEmpty ? "마감" : next.title)
+                        Text(verbatim: next.title.isEmpty ? L10n.tr("마감") : next.title)
                             .font(.notchLabel)
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
@@ -246,7 +246,7 @@ private struct ProjectsPart: View {
         if let project = module.selectedProject {
             ProjectDetailCard(module: module, project: project)
         } else {
-            ModuleMessage(title: "프로젝트를 선택하세요", detail: "왼쪽에서 새 프로젝트 이름을 입력하고 저장하세요")
+            ModuleMessage(title: L10n.tr("프로젝트를 선택하세요"), detail: L10n.tr("왼쪽에서 새 프로젝트 이름을 입력하고 저장하세요"))
                 .card()
         }
     }
@@ -322,15 +322,15 @@ private struct ProjectDetailCard: View {
                 isAddingDeadline.toggle()
             } label: { Image(systemName: "calendar.badge.plus") }
                 .buttonStyle(IconButtonStyle(size: 24, quiet: true))
-                .help("마감일 추가")
-                .accessibilityLabel("마감일 추가")
+                .help(L10n.tr("마감일 추가"))
+                .accessibilityLabel(L10n.tr("마감일 추가"))
                 .disabled(module.isUnreadable)
             Button {
                 module.chooseLinks(for: project.id)
             } label: { Image(systemName: "folder.badge.plus") }
                 .buttonStyle(IconButtonStyle(size: 24, quiet: true))
-                .help("폴더·파일 연결")
-                .accessibilityLabel("폴더·파일 연결")
+                .help(L10n.tr("폴더·파일 연결"))
+                .accessibilityLabel(L10n.tr("폴더·파일 연결"))
                 .disabled(module.isUnreadable)
             Button {
                 linkText = ""
@@ -338,8 +338,8 @@ private struct ProjectDetailCard: View {
                 isAddingLink.toggle()
             } label: { Image(systemName: "link.badge.plus") }
                 .buttonStyle(IconButtonStyle(size: 24, quiet: true))
-                .help("웹·Zotero 링크 추가")
-                .accessibilityLabel("웹·Zotero 링크 추가")
+                .help(L10n.tr("웹·Zotero 링크 추가"))
+                .accessibilityLabel(L10n.tr("웹·Zotero 링크 추가"))
                 .disabled(module.isUnreadable)
         }
         .frame(height: 22)
@@ -348,7 +348,7 @@ private struct ProjectDetailCard: View {
     private var inlineDeadlineForm: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                TextField("마감 이름", text: $deadlineTitle, prompt: Text("마감 이름 (예: 논문 제출)").foregroundStyle(Theme.tertiary))
+                TextField(L10n.tr("마감 이름"), text: $deadlineTitle, prompt: Text(L10n.tr("마감 이름 (예: 논문 제출)")).foregroundStyle(Theme.tertiary))
                     .notchField()
                     .onSubmit(submitDeadline)
                 Button {
@@ -356,18 +356,18 @@ private struct ProjectDetailCard: View {
                     submitDeadline()
                 } label: { Image(systemName: "checkmark") }
                     .buttonStyle(IconButtonStyle(size: 26, prominent: true))
-                    .accessibilityLabel("마감일 저장")
+                    .accessibilityLabel(L10n.tr("마감일 저장"))
                 Button { isAddingDeadline = false } label: { Image(systemName: "xmark") }
                     .buttonStyle(IconButtonStyle(size: 26, quiet: true))
-                    .accessibilityLabel("취소")
+                    .accessibilityLabel(L10n.tr("취소"))
             }
             HStack(spacing: 6) {
-                DatePicker("마감 시각", selection: $deadlineDate, displayedComponents: [.date, .hourAndMinute])
+                DatePicker(L10n.tr("마감 시각"), selection: $deadlineDate, displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.stepperField)
                     .labelsHidden()
                     .controlSize(.small)
                     .fixedSize()
-                Picker("시간대", selection: $deadlineZone) {
+                Picker(L10n.tr("시간대"), selection: $deadlineZone) {
                     ForEach(Deadline.zones, id: \.0) { code, name in
                         Text(verbatim: name).tag(code)
                     }
@@ -384,7 +384,7 @@ private struct ProjectDetailCard: View {
 
     private var inlineLinkForm: some View {
         HStack(spacing: 6) {
-            TextField("링크 주소", text: $linkText, prompt: Text("https:// 또는 zotero://").foregroundStyle(Theme.tertiary))
+            TextField(L10n.tr("링크 주소"), text: $linkText, prompt: Text(L10n.tr("https:// 또는 zotero://")).foregroundStyle(Theme.tertiary))
                 .notchField()
                 .onSubmit(submitLink)
             Button {
@@ -392,10 +392,10 @@ private struct ProjectDetailCard: View {
                 submitLink()
             } label: { Image(systemName: "checkmark") }
                 .buttonStyle(IconButtonStyle(size: 26, prominent: true))
-                .accessibilityLabel("링크 저장")
+                .accessibilityLabel(L10n.tr("링크 저장"))
             Button { isAddingLink = false } label: { Image(systemName: "xmark") }
                 .buttonStyle(IconButtonStyle(size: 26, quiet: true))
-                .accessibilityLabel("취소")
+                .accessibilityLabel(L10n.tr("취소"))
         }
     }
 
@@ -413,12 +413,12 @@ private struct ProjectDetailCard: View {
                     let isDifferentZone = deadline.timeZone.secondsFromGMT(for: deadline.date) != localZone.secondsFromGMT(for: deadline.date)
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: deadline.title.isEmpty ? "마감" : deadline.title)
+                            Text(verbatim: deadline.title.isEmpty ? L10n.tr("마감") : deadline.title)
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(isPast ? Theme.secondary : .white)
                                 .lineLimit(1)
                             Text(verbatim: isDifferentZone
-                                ? "\(originText) · 현지 \(Deadline.text(deadline.date, in: localZone, now: now))"
+                                ? L10n.tr("%@ · 현지 %@", originText, Deadline.text(deadline.date, in: localZone, now: now))
                                 : originText)
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(Theme.secondary)
@@ -464,8 +464,8 @@ private struct ProjectDetailCard: View {
                         .buttonStyle(.plain)
                         .help(link.value)
                         .contextMenu {
-                            Button("열기", systemImage: "arrow.up.right.square") { module.openLink(link) }
-                            Button("링크 제거", systemImage: "trash", role: .destructive) {
+                            Button(L10n.tr("열기"), systemImage: "arrow.up.right.square") { module.openLink(link) }
+                            Button(L10n.tr("링크 제거"), systemImage: "trash", role: .destructive) {
                                 module.removeLink(link.id, from: project.id)
                             }
                         }
@@ -480,9 +480,9 @@ private struct ProjectDetailCard: View {
         VStack(alignment: .leading, spacing: 3) {
             if memoDraft != project.memo {
                 HStack(spacing: 6) {
-                    sectionHeader("아이디어 메모", symbol: "note.text")
+                    sectionHeader(L10n.tr("아이디어 메모"), symbol: "note.text")
                     Spacer(minLength: 0)
-                    Button("저장") {
+                    Button(L10n.tr("저장")) {
                         finishComposing()
                         module.updateMemo(memoDraft, for: project.id)
                     }
@@ -492,7 +492,7 @@ private struct ProjectDetailCard: View {
                     .disabled(module.isUnreadable)
                 }
             }
-            TextField("아이디어 메모", text: $memoDraft, prompt: Text("아이디어 메모를 적어 두세요").foregroundStyle(Theme.tertiary), axis: .vertical)
+            TextField(L10n.tr("아이디어 메모"), text: $memoDraft, prompt: Text(L10n.tr("아이디어 메모를 적어 두세요")).foregroundStyle(Theme.tertiary), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 11.5))
                 .lineLimit(1...3)
@@ -555,12 +555,12 @@ private struct PapersPart: View {
             if module.data.papers.isEmpty {
                 ModuleMessage(
                     symbol: "doc.text.fill",
-                    title: "등록한 논문이 없습니다",
-                    detail: "PDF 원본은 옮기거나 복사하지 않고 북마크만 저장합니다"
+                    title: L10n.tr("등록한 논문이 없습니다"),
+                    detail: L10n.tr("PDF 원본은 옮기거나 복사하지 않고 북마크만 저장합니다")
                 ) {
-                    Button("PDF 추가") { module.choosePDFs() }
+                    Button(L10n.tr("PDF 추가")) { module.choosePDFs() }
                         .disabled(module.isUnreadable || module.isBusy)
-                    Button("BibTeX/Zotero 가져오기") { module.chooseCitations() }
+                    Button(L10n.tr("BibTeX/Zotero 가져오기")) { module.chooseCitations() }
                         .buttonStyle(PillButtonStyle())
                         .disabled(module.isUnreadable || module.isBusy)
                 }
@@ -581,7 +581,7 @@ private struct PapersPart: View {
         HStack(spacing: 6) {
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
-                    filterChip("전체", count: module.data.papers.count, isSelected: module.statusFilter == nil) {
+                    filterChip(L10n.tr("전체"), count: module.data.papers.count, isSelected: module.statusFilter == nil) {
                         module.statusFilter = nil
                     }
                     ForEach(Paper.Status.allCases, id: \.self) { status in
@@ -596,14 +596,14 @@ private struct PapersPart: View {
             Spacer(minLength: 4)
             if !module.data.projects.isEmpty {
                 Menu {
-                    Button("모든 프로젝트") { module.projectFilter = nil }
+                    Button(L10n.tr("모든 프로젝트")) { module.projectFilter = nil }
                     ForEach(module.data.projects) { project in
                         Button(project.displayName) { module.projectFilter = project.id }
                     }
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "folder").font(.system(size: 10)).accessibilityHidden(true)
-                        Text(verbatim: module.projectName(for: module.projectFilter) ?? "프로젝트")
+                        Text(verbatim: module.projectName(for: module.projectFilter) ?? L10n.tr("프로젝트", en: "Project"))
                             .lineLimit(1)
                     }
                     .font(.notchLabel)
@@ -616,7 +616,7 @@ private struct PapersPart: View {
                 .menuIndicator(.hidden)
                 .tint(module.projectFilter == nil ? .white : Theme.hue("research"))
                 .fixedSize()
-                .accessibilityLabel("프로젝트 필터")
+                .accessibilityLabel(L10n.tr("프로젝트 필터"))
             }
         }
         .frame(height: 24)
@@ -643,7 +643,7 @@ private struct PapersPart: View {
     private var paperList: some View {
         let papers = module.filteredPapers
         if papers.isEmpty {
-            ModuleMessage(symbol: "magnifyingglass", title: "조건에 맞는 논문이 없습니다", detail: "검색어나 필터를 바꿔 보세요")
+            ModuleMessage(symbol: "magnifyingglass", title: L10n.tr("조건에 맞는 논문이 없습니다"), detail: L10n.tr("검색어나 필터를 바꿔 보세요"))
         } else {
             ScrollView {
                 LazyVStack(spacing: 2) {
@@ -712,9 +712,9 @@ private struct PaperRow: View {
                     .fixedSize()
             }
             if hasMissingPDF {
-                Text(verbatim: "· PDF 없음").foregroundStyle(.orange).fixedSize()
+                Text(verbatim: "· " + L10n.tr("PDF 없음")).foregroundStyle(.orange).fixedSize()
             } else if paper.file == nil, paper.link == nil {
-                Text(verbatim: "· 참고문헌").fixedSize()
+                Text(verbatim: "· " + L10n.tr("참고문헌")).fixedSize()
             }
         }
         .font(.notchLabel)
@@ -744,23 +744,23 @@ private struct PaperRow: View {
             }
             .buttonStyle(.plain)
             .focused($isFocused)
-            .help("눌러서 읽기 상태 변경")
-            .accessibilityLabel("\(paper.title) 상태: \(paper.status.title)")
+            .help(L10n.tr("눌러서 읽기 상태 변경"))
+            .accessibilityLabel(L10n.tr("%@ 상태: %@", paper.title, paper.status.title))
             .disabled(module.isUnreadable)
 
             if hasValidPDF {
                 Button { module.openPDF(paper) } label: { Image(systemName: "doc") }
                     .buttonStyle(IconButtonStyle(size: 24, quiet: true))
                     .focused($isFocused)
-                    .help("PDF 열기")
-                    .accessibilityLabel("PDF 열기")
+                    .help(L10n.tr("PDF 열기"))
+                    .accessibilityLabel(L10n.tr("PDF 열기"))
             }
             if paper.link != nil {
                 Button { module.openPaperLink(paper) } label: { Image(systemName: isZoteroLink ? "book.closed" : "arrow.up.right.square") }
                     .buttonStyle(IconButtonStyle(size: 24, quiet: true))
                     .focused($isFocused)
-                    .help(isZoteroLink ? "Zotero에서 열기" : "링크 열기")
-                    .accessibilityLabel(isZoteroLink ? "Zotero에서 열기" : "링크 열기")
+                    .help(isZoteroLink ? L10n.tr("Zotero에서 열기") : L10n.tr("링크 열기"))
+                    .accessibilityLabel(isZoteroLink ? L10n.tr("Zotero에서 열기") : L10n.tr("링크 열기"))
             }
             if hasValidPDF {
                 Button { module.revealPDF(paper) } label: { Image(systemName: "folder") }
@@ -769,8 +769,8 @@ private struct PaperRow: View {
                     .opacity(isHovering || isFocused ? 1 : 0.01)
                     .frame(width: isHovering || isFocused ? 24 : 0)
                     .clipped()
-                    .help("Finder에서 보기")
-                    .accessibilityLabel("Finder에서 보기")
+                    .help(L10n.tr("Finder에서 보기"))
+                    .accessibilityLabel(L10n.tr("Finder에서 보기"))
             }
         }
     }
@@ -778,28 +778,28 @@ private struct PaperRow: View {
     @ViewBuilder
     private var menuItems: some View {
         if hasValidPDF {
-            Button("PDF 열기", systemImage: "doc") { module.openPDF(paper) }
-            Button("Finder에서 보기", systemImage: "folder") { module.revealPDF(paper) }
+            Button(L10n.tr("PDF 열기"), systemImage: "doc") { module.openPDF(paper) }
+            Button(L10n.tr("Finder에서 보기"), systemImage: "folder") { module.revealPDF(paper) }
         }
         if paper.link != nil {
-            Button(isZoteroLink ? "Zotero에서 열기" : "링크 열기", systemImage: "arrow.up.right.square") {
+            Button(isZoteroLink ? L10n.tr("Zotero에서 열기") : L10n.tr("링크 열기"), systemImage: "arrow.up.right.square") {
                 module.openPaperLink(paper)
             }
         }
-        Menu("읽기 상태") {
+        Menu(L10n.tr("읽기 상태")) {
             ForEach(Paper.Status.allCases, id: \.self) { status in
                 Button(status.title) { module.setStatus(status, for: paper.id) }
             }
         }
         if !module.data.projects.isEmpty {
-            Menu("프로젝트 지정") {
-                Button("지정 안 함") { module.setProject(nil, for: paper.id) }
+            Menu(L10n.tr("프로젝트 지정")) {
+                Button(L10n.tr("지정 안 함")) { module.setProject(nil, for: paper.id) }
                 ForEach(module.data.projects) { project in
                     Button(project.displayName) { module.setProject(project.id, for: paper.id) }
                 }
             }
         }
-        Button("목록에서 제거", systemImage: "trash", role: .destructive) { module.deletePaper(paper.id) }
+        Button(L10n.tr("목록에서 제거"), systemImage: "trash", role: .destructive) { module.deletePaper(paper.id) }
     }
 }
 
@@ -812,15 +812,15 @@ private struct LatexPart: View {
     var body: some View {
         VStack(spacing: 8) {
             if module.tex.tool == nil {
-                StatusStrip("latexmk나 tectonic이 설치되어 있지 않습니다 · 기존 .log 파일만 읽을 수 있습니다", symbol: "wrench.and.screwdriver", isWarning: true)
+                StatusStrip(L10n.tr("latexmk나 tectonic이 설치되어 있지 않습니다 · 기존 .log 파일만 읽을 수 있습니다"), symbol: "wrench.and.screwdriver", isWarning: true)
             }
             Group {
                 if module.data.texFiles.isEmpty {
                     compactMessage(
                         symbol: "doc.plaintext.fill",
-                        title: "등록한 .tex 파일이 없습니다",
-                        detail: "원본 폴더는 바꾸지 않고 캐시에서만 빌드합니다",
-                        actionTitle: ".tex 파일 추가"
+                        title: L10n.tr("등록한 .tex 파일이 없습니다"),
+                        detail: L10n.tr("원본 폴더는 바꾸지 않고 캐시에서만 빌드합니다"),
+                        actionTitle: L10n.tr(".tex 파일 추가")
                     ) { module.chooseTexFiles() }
                 } else if let file = module.selectedTexFile {
                     texDetail(file)
@@ -920,19 +920,19 @@ private struct LatexPart: View {
             .scrollIndicators(.never)
             Spacer(minLength: 4)
             if let report, report.pdf != nil {
-                Button(report.isPDFOld ? "이전 PDF 열기" : "PDF 열기") {
+                Button(report.isPDFOld ? L10n.tr("이전 PDF 열기") : L10n.tr("PDF 열기")) {
                     module.openTexPDF(selected)
                 }
                 .buttonStyle(PillButtonStyle())
                 .controlSize(.small)
-                .help(report.isPDFOld ? "이번 빌드가 PDF를 새로 만들지 못해 이전 PDF가 남아 있습니다" : "컴파일된 PDF 열기")
+                .help(report.isPDFOld ? L10n.tr("이번 빌드가 PDF를 새로 만들지 못해 이전 PDF가 남아 있습니다") : L10n.tr("컴파일된 PDF 열기"))
             }
             Button {
                 confirmsRemove = confirmsRemove == selected.id ? nil : selected.id
             } label: { Image(systemName: "trash") }
                 .buttonStyle(IconButtonStyle(size: 24, quiet: true))
-                .help("목록에서 제거")
-                .accessibilityLabel("\(selected.name) 목록에서 제거")
+                .help(L10n.tr("목록에서 제거"))
+                .accessibilityLabel(L10n.tr("%@ 목록에서 제거", selected.name))
                 .disabled(module.isUnreadable)
         }
         .frame(height: 26)
@@ -940,10 +940,10 @@ private struct LatexPart: View {
 
     private func confirmRemoveStrip(_ file: ShelfItem) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: "\(file.name)을(를) 목록에서 뺄까요? 원본은 남습니다").font(.notchLabel).lineLimit(1)
+            Text(verbatim: L10n.tr("%@을(를) 목록에서 뺄까요? 원본은 남습니다", file.name)).font(.notchLabel).lineLimit(1)
             Spacer(minLength: 0)
-            Button("취소") { confirmsRemove = nil }.buttonStyle(PillButtonStyle())
-            Button("제거", role: .destructive) {
+            Button(L10n.tr("취소")) { confirmsRemove = nil }.buttonStyle(PillButtonStyle())
+            Button(L10n.tr("제거"), role: .destructive) {
                 confirmsRemove = nil
                 module.removeTexFile(file.id)
             }
@@ -959,14 +959,14 @@ private struct LatexPart: View {
             let errors = report?.count(.error) ?? 0
             let warnings = report?.count(.warning) ?? 0
             let boxes = report?.count(.box) ?? 0
-            countBadge("오류", errors, symbol: "xmark.octagon.fill", tone: errors > 0 ? .red : nil)
-            countBadge("경고", warnings, symbol: "exclamationmark.triangle.fill", tone: warnings > 0 ? .orange : nil)
+            countBadge(L10n.tr("오류"), errors, symbol: "xmark.octagon.fill", tone: errors > 0 ? .red : nil)
+            countBadge(L10n.tr("경고"), warnings, symbol: "exclamationmark.triangle.fill", tone: warnings > 0 ? .orange : nil)
             Button {
                 module.showsBoxIssues.toggle()
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "text.alignleft").font(.system(size: 9.5)).accessibilityHidden(true)
-                    Text(verbatim: "조판 \(boxes)").monospacedDigit()
+                    Text(verbatim: L10n.tr("조판 %lld", boxes)).monospacedDigit()
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(module.showsBoxIssues ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
@@ -975,19 +975,19 @@ private struct LatexPart: View {
                 .background(module.showsBoxIssues ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(Theme.surface), in: .capsule)
             }
             .buttonStyle(.plain)
-            .help("Overfull/Underfull 조판 알림 표시 전환")
-            .accessibilityLabel("조판 알림 \(boxes)개 \(module.showsBoxIssues ? "숨기기" : "보기")")
+            .help(L10n.tr("Overfull/Underfull 조판 알림 표시 전환"))
+            .accessibilityLabel(module.showsBoxIssues ? L10n.tr("조판 알림 %lld개 숨기기", boxes) : L10n.tr("조판 알림 %lld개 보기", boxes))
             Spacer(minLength: 4)
             if isBuilding {
                 HStack(spacing: 5) {
                     ProgressView().controlSize(.mini)
-                    Text(verbatim: "빌드 중").font(.notchLabel).foregroundStyle(.tint)
+                    Text(verbatim: L10n.tr("빌드 중")).font(.notchLabel).foregroundStyle(.tint)
                 }
             } else if file.isMissing {
-                Text(verbatim: "원본 파일 없음").font(.notchLabel).foregroundStyle(.orange)
+                Text(verbatim: L10n.tr("원본 파일 없음")).font(.notchLabel).foregroundStyle(.orange)
             } else if let report {
-                Text(verbatim: [report.isBuilt ? (module.tex.toolName ?? "빌드") : "기존 로그",
-                                report.isPDFOld ? "이전 PDF" : nil,
+                Text(verbatim: [report.isBuilt ? (module.tex.toolName ?? L10n.tr("빌드")) : L10n.tr("기존 로그"),
+                                report.isPDFOld ? L10n.tr("이전 PDF") : nil,
                                 report.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute())].compactMap(\.self).joined(separator: " · "))
                     .font(.notchLabel)
                     .foregroundStyle(Theme.secondary)
@@ -1018,20 +1018,20 @@ private struct LatexPart: View {
         if isBuilding && issues.isEmpty {
             VStack(spacing: 6) {
                 ProgressView()
-                Text(verbatim: "\(file.name) 빌드하는 중").font(.notchBody).foregroundStyle(Theme.secondary)
+                Text(verbatim: L10n.tr("%@ 빌드하는 중", file.name)).font(.notchBody).foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         } else if report == nil {
             compactMessage(
                 symbol: "doc.text.magnifyingglass",
-                title: "빌드 로그가 없습니다",
-                detail: module.tex.tool == nil ? "도구가 없어 기존 .log 파일만 읽을 수 있습니다" : "빌드하면 오류와 경고를 여기에 표시합니다",
+                title: L10n.tr("빌드 로그가 없습니다"),
+                detail: module.tex.tool == nil ? L10n.tr("도구가 없어 기존 .log 파일만 읽을 수 있습니다") : L10n.tr("빌드하면 오류와 경고를 여기에 표시합니다"),
                 tint: false)
         } else if issues.isEmpty, let report {
             compactMessage(
                 symbol: report.count(.error) == 0 ? "checkmark.circle.fill" : "info.circle",
-                title: report.count(.error) == 0 ? (report.count(.warning) == 0 ? "문제가 없습니다" : "오류와 경고가 없습니다") : "표시할 항목이 없습니다",
-                detail: report.count(.box) > 0 && !module.showsBoxIssues ? "조판 알림 \(report.count(.box))개가 숨겨져 있습니다" : nil)
+                title: report.count(.error) == 0 ? (report.count(.warning) == 0 ? L10n.tr("문제가 없습니다") : L10n.tr("오류와 경고가 없습니다")) : L10n.tr("표시할 항목이 없습니다"),
+                detail: report.count(.box) > 0 && !module.showsBoxIssues ? L10n.tr("조판 알림 %lld개가 숨겨져 있습니다", report.count(.box)) : nil)
         } else {
             ScrollView {
                 LazyVStack(spacing: 3) {
@@ -1127,7 +1127,7 @@ private struct ResearchQueryField: View {
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("검색어 지우기")
+                    .accessibilityLabel(L10n.tr("검색어 지우기"))
             }
         }
         .notchField()

@@ -7,8 +7,8 @@ struct AudioView: View {
         if let state = audio.state {
             if state.devices.isEmpty {
                 ModuleMessage(
-                    symbol: "speaker.slash.fill", title: "소리를 낼 장치가 없습니다",
-                    detail: "스피커나 헤드폰을 연결하면 여기에 나타납니다")
+                    symbol: "speaker.slash.fill", title: L10n.tr("소리를 낼 장치가 없습니다"),
+                    detail: L10n.tr("스피커나 헤드폰을 연결하면 여기에 나타납니다"))
             } else {
                 VStack(spacing: 10) {
                     // 장치가 적으면 남는 높이를 볼륨에 쓴다.
@@ -17,7 +17,7 @@ struct AudioView: View {
                 }
             }
         } else {
-            ModuleMessage(symbol: "speaker.wave.2.fill", title: "소리 장치 확인 중")
+            ModuleMessage(symbol: "speaker.wave.2.fill", title: L10n.tr("소리 장치 확인 중"))
         }
     }
 
@@ -26,7 +26,7 @@ struct AudioView: View {
     private func volume(_ state: AudioState) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 6) {
-                Text(verbatim: state.devices.first { $0.id == state.current }?.name ?? "선택된 출력 장치 없음")
+                Text(verbatim: state.devices.first { $0.id == state.current }?.name ?? L10n.tr("선택된 출력 장치 없음"))
                     .font(.system(size: 12.5, weight: .semibold))
                     .truncationMode(.middle)
                 Spacer(minLength: 12)
@@ -47,8 +47,8 @@ struct AudioView: View {
                     .accessibilityHidden(true)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("이 장치의 볼륨은 여기서 조절할 수 없습니다").font(.notchTitle)
-                        Text(state.current == nil ? "아래에서 출력 장치를 골라 주세요" : "장치에 있는 버튼으로 조절해 주세요")
+                        Text(L10n.tr("이 장치의 볼륨은 여기서 조절할 수 없습니다")).font(.notchTitle)
+                        Text(state.current == nil ? L10n.tr("아래에서 출력 장치를 골라 주세요") : L10n.tr("장치에 있는 버튼으로 조절해 주세요"))
                             .font(.notchBody)
                             .foregroundStyle(Theme.secondary)
                     }
@@ -69,15 +69,15 @@ struct AudioView: View {
             Label { Text(verbatim: error) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                 .foregroundStyle(.orange)
         } else if state.isMuted == true {
-            Text("음소거됨").foregroundStyle(.tint)
+            Text(L10n.tr("음소거됨")).foregroundStyle(.tint)
         } else if state.isMuted == nil {
-            Text("음소거 미지원").foregroundStyle(Theme.secondary)
+            Text(L10n.tr("음소거 미지원")).foregroundStyle(Theme.secondary)
         }
     }
 
     private func muteButton(_ state: AudioState) -> some View {
         let isMuted = state.isMuted == true
-        let label = state.isMuted == nil ? "음소거를 지원하지 않는 장치" : isMuted ? "음소거 해제" : "음소거"
+        let label = state.isMuted == nil ? L10n.tr("음소거를 지원하지 않는 장치") : isMuted ? L10n.tr("음소거 해제") : L10n.tr("음소거")
         return Button { audio.setMuted(!isMuted) } label: {
             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
         }
@@ -108,7 +108,7 @@ struct AudioView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("출력 장치")
+        .accessibilityLabel(L10n.tr("출력 장치"))
     }
 
     private func device(_ device: AudioDevice, isCurrent: Bool, isTall: Bool) -> some View {
@@ -130,7 +130,7 @@ struct AudioView: View {
                 if isTall { Spacer(minLength: 4) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: device.name).font(.system(size: 13, weight: .semibold)).truncationMode(.middle)
-                    Text(verbatim: isCurrent ? "사용 중 · \(device.connection)" : device.connection).font(.notchLabel).foregroundStyle(Theme.secondary)
+                    Text(verbatim: isCurrent ? L10n.tr("사용 중 · %@", device.connection) : device.connection).font(.notchLabel).foregroundStyle(Theme.secondary)
                 }
                 .lineLimit(1)
                 if !isTall {
@@ -193,8 +193,8 @@ private struct VolumeSlider: View {
             return .handled
         }
         .accessibilityElement()
-        .accessibilityLabel("볼륨")
-        .accessibilityValue("\(Int((volume * 100).rounded()))%\(isMuted ? ", 음소거됨" : "")")
+        .accessibilityLabel(L10n.tr("볼륨"))
+        .accessibilityValue(isMuted ? L10n.tr("%lld%%, 음소거됨", Int((volume * 100).rounded())) : "\(Int((volume * 100).rounded()))%")
         .accessibilityAdjustableAction {
             switch $0 {
             case .increment: audio.adjustVolume(by: 0.05)

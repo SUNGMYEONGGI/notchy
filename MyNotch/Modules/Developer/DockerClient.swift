@@ -53,7 +53,7 @@ nonisolated struct DockerClient: Sendable {
         let inspected = try await runner.run(docker, ["context", "inspect", "--format", "{{json .}}"], timeout: timeout)
         guard inspected.status == 0, let context = try? JSONDecoder().decode(Context.self, from: Data(inspected.text.utf8)),
               let host = context.Endpoints["docker"]?.Host
-        else { throw DeveloperProblem(output: inspected, fallback: "Docker 컨텍스트를 읽지 못했습니다") }
+        else { throw DeveloperProblem(output: inspected, fallback: L10n.tr("Docker 컨텍스트를 읽지 못했습니다")) }
         let name = Redactor.redact(context.Name)
         guard host.hasPrefix("unix://") else { return .remote(context: name, host: Redactor.redact(host)) }
 
@@ -61,9 +61,9 @@ nonisolated struct DockerClient: Sendable {
         let output = try await runner.run(docker, ["--host", host, "ps", "-a", "--format", "json"], timeout: timeout)
         guard output.status == 0 else {
             if output.errorText.localizedCaseInsensitiveContains("connect to the docker") { return .notRunning(context: name) }
-            throw DeveloperProblem(output: output, fallback: "Docker 상태를 읽지 못했습니다")
+            throw DeveloperProblem(output: output, fallback: L10n.tr("Docker 상태를 읽지 못했습니다"))
         }
-        guard !output.isTruncated else { throw DeveloperProblem("컨테이너가 너무 많아 읽지 못했습니다") }
+        guard !output.isTruncated else { throw DeveloperProblem(L10n.tr("컨테이너가 너무 많아 읽지 못했습니다")) }
         return .containers(context: name, try Self.parse(output.text))
     }
 
@@ -71,7 +71,7 @@ nonisolated struct DockerClient: Sendable {
     static func parse(_ text: String) throws -> [DockerContainer] {
         let items = try text.split(separator: "\n").map { line in
             guard var item = try? JSONDecoder().decode(DockerContainer.self, from: Data(line.utf8)) else {
-                throw DeveloperProblem("Docker의 응답을 이해하지 못했습니다")
+                throw DeveloperProblem(L10n.tr("Docker의 응답을 이해하지 못했습니다"))
             }
             (item.name, item.image) = (Redactor.redact(item.name), Redactor.redact(item.image))
             return item

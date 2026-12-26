@@ -54,7 +54,7 @@ struct TimerHomeCard: View {
         Text(verbatim: TimerModule.format(module.remaining))
             .font(.hero(size))
             .minimumScaleFactor(0.6)
-            .accessibilityLabel("남은 시간 \(TimerModule.format(module.remaining))")
+            .accessibilityLabel(L10n.tr("남은 시간 %@", TimerModule.format(module.remaining)))
     }
 
     private func status(_ session: TimerSession) -> some View {
@@ -63,7 +63,7 @@ struct TimerHomeCard: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(problem).accessibilityLabel(problem)
             }
             // "타이머"는 카드 제목에 이미 있다.
-            Text(verbatim: [session.phase == .countdown ? nil : session.phase.title, module.isRunning ? nil : "멈춤"].compactMap(\.self).joined(separator: " · "))
+            Text(verbatim: [session.phase == .countdown ? nil : session.phase.title, module.isRunning ? nil : L10n.tr("멈춤")].compactMap(\.self).joined(separator: " · "))
         }
         .font(.notchLabel)
         .foregroundStyle(Theme.secondary)
@@ -74,7 +74,7 @@ struct TimerHomeCard: View {
             Image(systemName: module.isRunning ? "pause.fill" : "play.fill")
         }
         .buttonStyle(IconButtonStyle(size: size))
-        .accessibilityLabel(module.isRunning ? "타이머 일시정지" : "타이머 계속")
+        .accessibilityLabel(module.isRunning ? L10n.tr("타이머 일시정지") : L10n.tr("타이머 계속"))
     }
 
     // MARK: 바로 시작
@@ -87,7 +87,7 @@ struct TimerHomeCard: View {
                 pomodoro(detail: true)
                 Spacer(minLength: 0)
                 if let finish = module.lastFinish {
-                    Label("\(finish.phase.title) 끝 · \(TimerModule.format(finish.at, now: Date()))", systemImage: "checkmark.circle.fill")
+                    Label(L10n.tr("%@ 끝 · %@", finish.phase.title, TimerModule.format(finish.at, now: Date())), systemImage: "checkmark.circle.fill")
                         .font(.notchLabel).foregroundStyle(Theme.secondary)
                 }
             }
@@ -106,20 +106,20 @@ struct TimerHomeCard: View {
                 Button { module.startCountdown(minutes: minutes) } label: {
                     VStack(spacing: -2) {
                         Text(verbatim: "\(minutes)").font(.hero(20))
-                        Text("분").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.secondary)
+                        Text(L10n.tr("분")).font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.secondary)
                     }
                 }
                 .buttonStyle(TimerDialStyle(diameter: diameter))
-                .accessibilityLabel("\(minutes)분 타이머 시작")
+                .accessibilityLabel(L10n.tr("%lld분 타이머 시작", minutes))
             }
         }
     }
 
     private func pomodoro(detail: Bool) -> some View {
         Button(action: module.startPomodoro) {
-            Label(detail ? "뽀모도로 \(module.pomodoro.focusMinutes)분 집중" : "뽀모도로", systemImage: "play.fill").frame(maxWidth: .infinity)
+            Label(detail ? L10n.tr("뽀모도로 %lld분 집중", module.pomodoro.focusMinutes) : L10n.tr("뽀모도로"), systemImage: "play.fill").frame(maxWidth: .infinity)
         }
         .buttonStyle(PillButtonStyle())
-        .accessibilityLabel("뽀모도로 시작")
+        .accessibilityLabel(L10n.tr("뽀모도로 시작"))
     }
 }

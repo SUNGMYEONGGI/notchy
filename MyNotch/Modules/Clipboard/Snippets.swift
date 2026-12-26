@@ -39,12 +39,12 @@ final class SnippetStore {
 
     func load() {
         if draft == nil { draft = draftStore.load() ?? nil }
-        if draftStore.problem != nil { report("쓰던 스니펫을 불러오지 못했습니다") }
+        if draftStore.problem != nil { report(L10n.tr("쓰던 스니펫을 불러오지 못했습니다")) }
         let wasUnreadable = store.problem == .unreadable
         snippets = store.load() ?? []
         switch store.problem {
-        case .unreadable: report("스니펫 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다")
-        case .corrupt: report("스니펫 파일을 읽지 못해 따로 보관했습니다")
+        case .unreadable: report(L10n.tr("스니펫 파일을 열 수 없습니다. 파일을 보호하려고 저장을 멈췄습니다"))
+        case .corrupt: report(L10n.tr("스니펫 파일을 읽지 못해 따로 보관했습니다"))
         case nil: if wasUnreadable { report(nil) }
         }
     }
@@ -63,7 +63,7 @@ final class SnippetStore {
         do {
             try draftStore.save(draft)
         } catch {
-            report(draft == nil ? "쓰던 스니펫을 파일에서 지우지 못했습니다" : "쓰던 스니펫을 저장하지 못했습니다. 앱을 끄면 사라집니다")
+            report(draft == nil ? L10n.tr("쓰던 스니펫을 파일에서 지우지 못했습니다") : L10n.tr("쓰던 스니펫을 저장하지 못했습니다. 앱을 끄면 사라집니다"))
         }
     }
 
@@ -89,7 +89,7 @@ final class SnippetStore {
             return true
         } catch {
             report(store.problem == .unreadable
-                ? "스니펫 파일을 열 수 없어 저장하지 못했습니다" : "스니펫을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
+                ? L10n.tr("스니펫 파일을 열 수 없어 저장하지 못했습니다") : L10n.tr("스니펫을 저장하지 못했습니다. 디스크 공간을 확인해 주세요"))
             return false
         }
     }
@@ -102,8 +102,8 @@ struct SnippetEditor: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                TextField("이름", text: $draft.name, prompt: prompt("이름 (비우면 내용 앞부분)")).notchField()
-                TextField("그룹", text: $draft.group, prompt: prompt("그룹 (선택)")).notchField().frame(width: 130)
+                TextField(L10n.tr("이름"), text: $draft.name, prompt: prompt(L10n.tr("이름 (비우면 내용 앞부분)"))).notchField()
+                TextField(L10n.tr("그룹"), text: $draft.group, prompt: prompt(L10n.tr("그룹 (선택)"))).notchField().frame(width: 130)
                 if store.groups.contains(where: { !$0.name.isEmpty }) {
                     Menu {
                         ForEach(store.groups.map(\.name).filter { !$0.isEmpty }, id: \.self) { group in
@@ -116,11 +116,11 @@ struct SnippetEditor: View {
                     .menuIndicator(.hidden)
                     .buttonStyle(IconButtonStyle())
                     .fixedSize()
-                    .help("있는 그룹에서 고르기")
-                    .accessibilityLabel("그룹 선택")
+                    .help(L10n.tr("있는 그룹에서 고르기"))
+                    .accessibilityLabel(L10n.tr("그룹 선택"))
                 }
-                Button("취소") { store.draft = nil }.buttonStyle(PillButtonStyle())
-                Button("저장") {
+                Button(L10n.tr("취소")) { store.draft = nil }.buttonStyle(PillButtonStyle())
+                Button(L10n.tr("저장")) {
                     // 버튼을 눌러도 입력 칸의 포커스는 남는다. 조합 중인 한글을 먼저 확정한다.
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     store.saveDraft()
@@ -128,7 +128,7 @@ struct SnippetEditor: View {
                     .buttonStyle(PillButtonStyle(prominent: true))
                     .disabled(!draft.text.contains { !$0.isWhitespace })
             }
-            NoteEditor(text: draft.text, label: "스니펫 내용", prompt: "자주 쓰는 문구를 입력하세요") { draft.text = $0 }
+            NoteEditor(text: draft.text, label: L10n.tr("스니펫 내용"), prompt: L10n.tr("자주 쓰는 문구를 입력하세요")) { draft.text = $0 }
                 .id(draft.id)
                 .padding(.vertical, 4)
                 .card()
@@ -147,10 +147,10 @@ struct SnippetRow: View {
     var body: some View {
         if confirmsDelete {
             HStack(spacing: 8) {
-                Text(verbatim: "'\(snippet.name)' 스니펫을 삭제할까요?").font(.notchBody).lineLimit(1)
+                Text(verbatim: L10n.tr("'%@' 스니펫을 삭제할까요?", snippet.name)).font(.notchBody).lineLimit(1)
                 Spacer(minLength: 0)
-                Button("취소") { confirmsDelete = false }.buttonStyle(PillButtonStyle())
-                Button("삭제", role: .destructive) { module.snippets.delete(snippet) }.buttonStyle(PillButtonStyle(prominent: true))
+                Button(L10n.tr("취소")) { confirmsDelete = false }.buttonStyle(PillButtonStyle())
+                Button(L10n.tr("삭제"), role: .destructive) { module.snippets.delete(snippet) }.buttonStyle(PillButtonStyle(prominent: true))
             }
             .padding(.leading, 12)
             .padding(.trailing, 6)
@@ -160,8 +160,8 @@ struct SnippetRow: View {
             ClipRow(
                 symbol: "quote.opening", title: snippet.name, subtitle: snippet.text.oneLine, isCopied: module.copiedID == snippet.id,
                 actions: [
-                    ClipRowAction(label: "편집", symbol: "pencil") { module.snippets.draft = snippet },
-                    ClipRowAction(label: "삭제", symbol: "trash") { confirmsDelete = true },
+                    ClipRowAction(label: L10n.tr("편집"), symbol: "pencil") { module.snippets.draft = snippet },
+                    ClipRowAction(label: L10n.tr("삭제"), symbol: "trash") { confirmsDelete = true },
                 ]
             ) {
                 Task { await module.copy(snippet) }

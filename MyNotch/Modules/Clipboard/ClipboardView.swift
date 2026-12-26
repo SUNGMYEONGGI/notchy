@@ -33,14 +33,14 @@ struct ClipboardView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            Segments(label: "보기", options: [(false, "기록"), (true, "스니펫")], selection: $showsSnippets)
-            QueryField(prompt: "기록과 스니펫 검색", text: $query)
+            Segments(label: L10n.tr("보기"), options: [(false, L10n.tr("기록", en: "History")), (true, L10n.tr("스니펫"))], selection: $showsSnippets)
+            QueryField(prompt: L10n.tr("기록과 스니펫 검색"), text: $query)
             if showsSnippets {
-                icon("새 스니펫", "plus", prominent: true) { module.snippets.draft = Snippet() }
+                icon(L10n.tr("새 스니펫"), "plus", prominent: true) { module.snippets.draft = Snippet() }
             } else {
-                icon(module.isPaused ? "기록 다시 시작" : "기록 일시 중지", module.isPaused ? "play.fill" : "pause.fill",
+                icon(module.isPaused ? L10n.tr("기록 다시 시작") : L10n.tr("기록 일시 중지"), module.isPaused ? "play.fill" : "pause.fill",
                      prominent: module.isPaused && !module.items.isEmpty) { module.isPaused.toggle() }
-                icon("기록 지우기", "trash") { confirmsClear = true }.disabled(!module.canClear)
+                icon(L10n.tr("기록 지우기"), "trash") { confirmsClear = true }.disabled(!module.canClear)
             }
         }
     }
@@ -54,14 +54,14 @@ struct ClipboardView: View {
 
     private var clearConfirmation: some View {
         HStack(spacing: 8) {
-            Text("기록을 지울까요?").font(.system(size: 12.5, weight: .semibold))
-            Text("되돌릴 수 없습니다").font(.notchBody).foregroundStyle(Theme.secondary)
+            Text(verbatim: L10n.tr("기록을 지울까요?")).font(.system(size: 12.5, weight: .semibold))
+            Text(verbatim: L10n.tr("되돌릴 수 없습니다")).font(.notchBody).foregroundStyle(Theme.secondary)
             Spacer(minLength: 0)
-            Button("취소") { confirmsClear = false }
+            Button(L10n.tr("취소")) { confirmsClear = false }
             if module.items.contains(where: \.pinned) {
-                Button("고정 항목 남기기") { clear(keepingPinned: true) }
+                Button(L10n.tr("고정 항목 남기기")) { clear(keepingPinned: true) }
             }
-            Button("모두 지우기", role: .destructive) { clear(keepingPinned: false) }
+            Button(L10n.tr("모두 지우기"), role: .destructive) { clear(keepingPinned: false) }
                 .buttonStyle(PillButtonStyle(prominent: true))
         }
         .lineLimit(1)
@@ -79,7 +79,7 @@ struct ClipboardView: View {
     @ViewBuilder
     private var recordingStatus: some View {
         if module.isPaused {
-            strip("일시 중지됨. 지금 복사하는 내용은 저장하지 않습니다", symbol: "pause.circle.fill")
+            strip(L10n.tr("일시 중지됨. 지금 복사하는 내용은 저장하지 않습니다"), symbol: "pause.circle.fill")
         } else if let title = module.access.problemTitle {
             strip(title, symbol: "lock.fill") { accessButton.buttonStyle(PillButtonStyle()) }
         }
@@ -103,9 +103,9 @@ struct ClipboardView: View {
     @ViewBuilder
     private var accessButton: some View {
         if module.access == .needsConsent {
-            Button("기록 시작") { Task { await module.consent() } }.disabled(module.isAskingAccess)
+            Button(L10n.tr("기록 시작")) { Task { await module.consent() } }.disabled(module.isAskingAccess)
         } else {
-            Button("시스템 설정 열기") {
+            Button(L10n.tr("시스템 설정 열기")) {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard")!)
             }
         }
@@ -124,15 +124,15 @@ struct ClipboardView: View {
                 ForEach(module.items) { ClipboardRow(item: $0, module: module) }
             }
         } else if module.isPaused {
-            ModuleMessage(symbol: "pause.fill", title: "기록을 멈췄습니다", detail: "지금 복사하는 내용은 저장하지 않습니다") {
-                Button("기록 다시 시작") { module.isPaused = false }
+            ModuleMessage(symbol: "pause.fill", title: L10n.tr("기록을 멈췄습니다"), detail: L10n.tr("지금 복사하는 내용은 저장하지 않습니다")) {
+                Button(L10n.tr("기록 다시 시작")) { module.isPaused = false }
             }
         } else if let title = module.access.problemTitle {
             ModuleMessage(
                 symbol: module.access == .needsConsent ? module.symbol : "lock.fill",
                 title: title, detail: module.access.problemDetail) { accessButton }
         } else {
-            ModuleMessage(symbol: module.symbol, title: "아직 기록이 없습니다", detail: "텍스트를 복사하면 여기에 쌓입니다")
+            ModuleMessage(symbol: module.symbol, title: L10n.tr("아직 기록이 없습니다"), detail: L10n.tr("텍스트를 복사하면 여기에 쌓입니다"))
         }
     }
 
@@ -141,15 +141,15 @@ struct ClipboardView: View {
         let snippets = module.snippets.snippets.filter { $0.matches(query) }
         let items = module.items.filter { $0.text.localizedStandardContains(query) }
         if snippets.isEmpty, items.isEmpty {
-            ModuleMessage(symbol: "magnifyingglass", title: "검색 결과가 없습니다", detail: "기록과 스니펫을 모두 찾아봤습니다")
+            ModuleMessage(symbol: "magnifyingglass", title: L10n.tr("검색 결과가 없습니다"), detail: L10n.tr("기록과 스니펫을 모두 찾아봤습니다"))
         } else {
             list {
                 if !snippets.isEmpty {
-                    header("스니펫")
+                    header(L10n.tr("스니펫"))
                     ForEach(snippets) { SnippetRow(snippet: $0, module: module) }
                 }
                 if !items.isEmpty {
-                    header("기록")
+                    header(L10n.tr("기록", en: "History"))
                     ForEach(items) { ClipboardRow(item: $0, module: module) }
                 }
             }
@@ -159,8 +159,8 @@ struct ClipboardView: View {
     @ViewBuilder
     private var snippetList: some View {
         if module.snippets.snippets.isEmpty {
-            ModuleMessage(symbol: "quote.opening", title: "스니펫이 없습니다", detail: "자주 쓰는 문구를 저장해 두면 한 번에 복사할 수 있습니다") {
-                Button("새 스니펫") { module.snippets.draft = Snippet() }
+            ModuleMessage(symbol: "quote.opening", title: L10n.tr("스니펫이 없습니다"), detail: L10n.tr("자주 쓰는 문구를 저장해 두면 한 번에 복사할 수 있습니다")) {
+                Button(L10n.tr("새 스니펫")) { module.snippets.draft = Snippet() }
             }
         } else {
             list {
@@ -234,14 +234,14 @@ private struct ClipboardRow: View {
 
     private var actions: [ClipRowAction] {
         [
-            item.image == nil ? ClipRowAction(label: "스니펫으로 저장", symbol: "quote.opening") { module.snippets.draft = Snippet(text: item.text) } : nil,
-            ClipRowAction(label: item.pinned ? "고정 해제" : "고정", symbol: item.pinned ? "pin.slash" : "pin") { module.togglePin(item) },
-            ClipRowAction(label: "삭제", symbol: "trash") { module.delete(item) },
+            item.image == nil ? ClipRowAction(label: L10n.tr("스니펫으로 저장"), symbol: "quote.opening") { module.snippets.draft = Snippet(text: item.text) } : nil,
+            ClipRowAction(label: item.pinned ? L10n.tr("고정 해제") : L10n.tr("고정"), symbol: item.pinned ? "pin.slash" : "pin") { module.togglePin(item) },
+            ClipRowAction(label: L10n.tr("삭제"), symbol: "trash") { module.delete(item) },
         ].compactMap(\.self)
     }
 
     private var detail: String {
-        let time = item.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(Locale(identifier: "ko_KR")))
+        let time = item.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
         guard let app = item.sourceApp else { return time }
         return "\(AppName.of(app)) · \(time)"
     }
@@ -321,18 +321,18 @@ struct ClipRow<Thumbnail: View>: View {
         .focused($focus, equals: 0)
         .accessibilityLabel(title)
         .accessibilityValue(spokenState)
-        .accessibilityHint("누르면 복사합니다")
+        .accessibilityHint(L10n.tr("누르면 복사합니다"))
         .accessibilityActions { buttons }
     }
 
     private var spokenState: String {
-        let state: [String?] = [isCopied ? "복사됨" : nil, isPinned ? "고정됨" : nil, detail.isEmpty ? nil : detail]
+        let state: [String?] = [isCopied ? L10n.tr("복사됨") : nil, isPinned ? L10n.tr("고정됨") : nil, detail.isEmpty ? nil : detail]
         return state.compactMap(\.self).joined(separator: ", ")
     }
 
     private var trailingDetail: some View {
         HStack(spacing: 6) {
-            Text(verbatim: isCopied ? "복사됨" : detail)
+            Text(verbatim: isCopied ? L10n.tr("복사됨") : detail)
                 .foregroundStyle(isCopied ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
             if isPinned { Image(systemName: "pin.fill").foregroundStyle(.tint) }
         }
@@ -380,17 +380,17 @@ extension ClipboardModule.Access {
     var problemTitle: String? {
         switch self {
         case .unknown, .allowed: nil
-        case .needsConsent: "아직 기록하지 않습니다"
-        case .asksEveryTime: "접근 권한이 '묻기'라서 기록하지 않습니다"
-        case .denied: "클립보드 접근이 거부되어 기록하지 않습니다"
+        case .needsConsent: L10n.tr("아직 기록하지 않습니다")
+        case .asksEveryTime: L10n.tr("접근 권한이 '묻기'라서 기록하지 않습니다")
+        case .denied: L10n.tr("클립보드 접근이 거부되어 기록하지 않습니다")
         }
     }
 
     var problemDetail: String? {
         switch self {
         case .unknown, .allowed: nil
-        case .needsConsent: "복사한 텍스트를 이 Mac에만 저장합니다.\n시작하면 macOS가 접근을 허용할지 한 번 물을 수 있습니다"
-        case .asksEveryTime, .denied: "시스템 설정에서 MyNotch의 클립보드 접근을 항상 허용으로 바꿔 주세요"
+        case .needsConsent: L10n.tr("복사한 텍스트를 이 Mac에만 저장합니다.\n시작하면 macOS가 접근을 허용할지 한 번 물을 수 있습니다")
+        case .asksEveryTime, .denied: L10n.tr("시스템 설정에서 MyNotch의 클립보드 접근을 항상 허용으로 바꿔 주세요")
         }
     }
 }
@@ -400,10 +400,15 @@ enum AppName {
 
     /// 설치된 앱의 이름. 찾지 못하면 Bundle ID.
     static func of(_ bundleID: String) -> String {
-        if let name = cache[bundleID] { return name }
-        let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-            .map { FileManager.default.displayName(atPath: $0.path).replacing(/\.app$/, with: "") } ?? bundleID
-        cache[bundleID] = name
+        let key = "\(L10n.isEnglish ? "en" : "ko"):\(bundleID)"
+        if let name = cache[key] { return name }
+        let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { url in
+            if L10n.isEnglish {
+                return url.deletingPathExtension().lastPathComponent
+            }
+            return FileManager.default.displayName(atPath: url.path).replacing(/\.app$/, with: "")
+        } ?? bundleID
+        cache[key] = name
         return name
     }
 }

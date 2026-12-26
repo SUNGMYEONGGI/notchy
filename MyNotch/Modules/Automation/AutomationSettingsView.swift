@@ -13,11 +13,11 @@ struct AutomationSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("자동화 실행 허용", isOn: $module.isAutomationEnabled)
+                Toggle(L10n.tr("자동화 실행 허용"), isOn: $module.isAutomationEnabled)
             } header: {
-                Text("전체 제어")
+                Text(L10n.tr("전체 제어"))
             } footer: {
-                Text("끄면 모든 감시와 일정 타이머를 멈추고, 실행 중인 규칙과 스크립트를 즉시 취소합니다.")
+                Text(L10n.tr("끄면 모든 감시와 일정 타이머를 멈추고, 실행 중인 규칙과 스크립트를 즉시 취소합니다."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -27,7 +27,7 @@ struct AutomationSettings: View {
                     HStack {
                         Text(verbatim: problem).foregroundStyle(.red)
                         Spacer()
-                        Button("확인") { module.dismissProblem() }
+                        Button(L10n.tr("확인")) { module.dismissProblem() }
                     }
                 }
             }
@@ -36,42 +36,42 @@ struct AutomationSettings: View {
                     HStack {
                         Text(verbatim: scriptProblem).foregroundStyle(.red)
                         Spacer()
-                        Button("확인") { module.scripts.dismissProblem() }
+                        Button(L10n.tr("확인")) { module.scripts.dismissProblem() }
                     }
                 }
             }
 
             Section {
                 if module.rules.isEmpty {
-                    Text("등록된 규칙이 없습니다").foregroundStyle(.secondary)
+                    Text(L10n.tr("등록된 규칙이 없습니다")).foregroundStyle(.secondary)
                 } else {
                     ForEach(module.rules) { rule in
                         ruleSettingsRow(rule)
                     }
                 }
-                Button("규칙 추가…") {
+                Button(L10n.tr("규칙 추가…")) {
                     editingRule = RuleDraft.blank(defaultScriptID: module.scripts.scripts.first?.id)
                 }
                 if let dryRunPreview {
                     dryRunLine(dryRunPreview.ruleName, dryRunPreview.result)
                 }
             } header: {
-                Text("규칙 관리")
+                Text(L10n.tr("규칙 관리"))
             } footer: {
-                Text("연속 3회 실패한 규칙은 자동으로 꺼집니다. 다시 켜면 실패 횟수가 초기화됩니다.")
+                Text(L10n.tr("연속 3회 실패한 규칙은 자동으로 꺼집니다. 다시 켜면 실패 횟수가 초기화됩니다."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Section {
                 if module.scripts.scripts.isEmpty {
-                    Text("등록된 스크립트가 없습니다").foregroundStyle(.secondary)
+                    Text(L10n.tr("등록된 스크립트가 없습니다")).foregroundStyle(.secondary)
                 } else {
                     ForEach(module.scripts.scripts) { script in
                         scriptSettingsRow(script)
                     }
                 }
-                Button("스크립트 추가…") {
+                Button(L10n.tr("스크립트 추가…")) {
                     scriptError = nil
                     editingScript = ScriptDraft()
                 }
@@ -79,22 +79,22 @@ struct AutomationSettings: View {
                     Text(verbatim: scriptError).font(.caption).foregroundStyle(.red)
                 }
             } header: {
-                Text("등록한 스크립트")
+                Text(L10n.tr("등록한 스크립트"))
             } footer: {
-                Text("절대 경로의 실행 파일만 셸 없이 실행합니다. 다른 사용자가 고칠 수 있는 파일은 거부됩니다.")
+                Text(L10n.tr("절대 경로의 실행 파일만 셸 없이 실행합니다. 다른 사용자가 고칠 수 있는 파일은 거부됩니다."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("실행 기록") {
+            Section(L10n.tr("실행 기록", en: "Logs")) {
                 HStack {
-                    Text(verbatim: "저장된 기록 \(module.logs.count)건").foregroundStyle(.secondary)
+                    Text(verbatim: L10n.tr("저장된 기록 %lld건", module.logs.count)).foregroundStyle(.secondary)
                     Spacer()
-                    Button("기록 지우기…", role: .destructive) { confirmsClearLogs = true }
+                    Button(L10n.tr("기록 지우기…"), role: .destructive) { confirmsClearLogs = true }
                         .disabled(module.logs.isEmpty)
-                        .confirmationDialog("자동화 실행 기록을 모두 지울까요?", isPresented: $confirmsClearLogs) {
-                            Button("모두 지우기", role: .destructive) { module.clearLogs() }
-                            Button("취소", role: .cancel) {}
+                        .confirmationDialog(L10n.tr("자동화 실행 기록을 모두 지울까요?"), isPresented: $confirmsClearLogs) {
+                            Button(L10n.tr("모두 지우기"), role: .destructive) { module.clearLogs() }
+                            Button(L10n.tr("취소"), role: .cancel) {}
                         }
                 }
             }
@@ -155,34 +155,34 @@ struct AutomationSettings: View {
                 HStack(spacing: 6) {
                     Text(verbatim: rule.name).fontWeight(.medium).lineLimit(1)
                     if rule.isAutoPaused {
-                        Text("자동 중지")
+                        Text(L10n.tr("자동 중지"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.orange)
                             .fixedSize()
                             .layoutPriority(1)
                     } else if rule.requiresConfirmation {
-                        Text("확인 필요")
+                        Text(L10n.tr("확인 필요"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize()
                             .layoutPriority(1)
                     }
                 }
-                Text(verbatim: "\(rule.trigger.shortSummary) → \(rule.action.summary(scripts: module.scripts.scripts)) · 쿨다운 \(rule.cooldownText)")
+                Text(verbatim: "\(rule.trigger.shortSummary) → \(rule.action.summary(scripts: module.scripts.scripts)) · \(L10n.tr("쿨다운 %@", rule.cooldownText))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            Button("테스트") {
+            Button(L10n.tr("테스트")) {
                 dryRunPreview = (rule.name, module.dryRun(rule))
             }
             .controlSize(.small)
-            Button("편집") {
+            Button(L10n.tr("편집")) {
                 editingRule = RuleDraft(rule: rule, defaultScriptID: module.scripts.scripts.first?.id)
             }
             .controlSize(.small)
-            Button("삭제", systemImage: "trash", role: .destructive) {
+            Button(L10n.tr("삭제"), systemImage: "trash", role: .destructive) {
                 module.deleteRule(rule.id)
             }
             .labelStyle(.iconOnly)
@@ -196,26 +196,26 @@ struct AutomationSettings: View {
                 HStack(spacing: 6) {
                     Text(verbatim: script.name).fontWeight(.medium).lineLimit(1)
                     if script.confirms {
-                        Text("확인 필요")
+                        Text(L10n.tr("확인 필요"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.orange)
                             .fixedSize()
                             .layoutPriority(1)
                     }
                 }
-                Text(verbatim: "\(Redactor.redact(script.path)) · 제한 \(script.timeout)초")
+                Text(verbatim: "\(Redactor.redact(script.path)) · \(L10n.tr("제한 %lld초", script.timeout))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            Button("편집") {
+            Button(L10n.tr("편집")) {
                 scriptError = nil
                 editingScript = ScriptDraft(script: script)
             }
             .controlSize(.small)
-            Button("삭제", systemImage: "trash", role: .destructive) {
+            Button(L10n.tr("삭제"), systemImage: "trash", role: .destructive) {
                 do {
                     try module.scripts.remove(script.id)
                     scriptError = nil
@@ -338,11 +338,11 @@ private struct RuleDraft: Identifiable {
             )
         case .app:
             let trimmed = triggerBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return .failure(DraftError("감시할 앱을 선택해 주세요")) }
+            guard !trimmed.isEmpty else { return .failure(DraftError(L10n.tr("감시할 앱을 선택해 주세요"))) }
             trigger = .appActivated(bundleID: trimmed)
         case .folder:
             let trimmed = folderPath.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return .failure(DraftError("감시할 폴더를 선택해 주세요")) }
+            guard !trimmed.isEmpty else { return .failure(DraftError(L10n.tr("감시할 폴더를 선택해 주세요"))) }
             trigger = .folderChanged(path: trimmed, extensions: AutomationTrigger.extensions(from: folderExtensions))
         case .device:
             trigger = .device(deviceEvent)
@@ -352,27 +352,27 @@ private struct RuleDraft: Identifiable {
         switch actionKind {
         case .notice:
             let trimmed = noticeText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return .failure(DraftError("알림 문구를 입력해 주세요")) }
+            guard !trimmed.isEmpty else { return .failure(DraftError(L10n.tr("알림 문구를 입력해 주세요"))) }
             action = .notice(text: trimmed)
         case .open:
             switch openKind {
             case .app:
                 let trimmed = openAppBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return .failure(DraftError("열 앱을 선택해 주세요")) }
+                guard !trimmed.isEmpty else { return .failure(DraftError(L10n.tr("열 앱을 선택해 주세요"))) }
                 action = .open(OpenTarget(kind: .app, value: trimmed, name: AutomationAppName.displayName(for: trimmed)))
             case .path:
                 let trimmed = openPath.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return .failure(DraftError("열 파일이나 폴더를 선택해 주세요")) }
+                guard !trimmed.isEmpty else { return .failure(DraftError(L10n.tr("열 파일이나 폴더를 선택해 주세요"))) }
                 action = .open(OpenTarget.file(URL(filePath: trimmed)))
             case .url:
                 guard let target = OpenTarget.web(openURLText) else {
-                    return .failure(DraftError("올바른 웹 주소를 입력해 주세요 (file/javascript 제외)"))
+                    return .failure(DraftError(L10n.tr("올바른 웹 주소를 입력해 주세요 (file/javascript 제외)")))
                 }
                 action = .open(target)
             }
         case .script:
             guard let scriptID = selectedScriptID else {
-                return .failure(DraftError("실행할 스크립트를 선택해 주세요"))
+                return .failure(DraftError(L10n.tr("실행할 스크립트를 선택해 주세요")))
             }
             action = .runScript(scriptID: scriptID)
         }
@@ -408,42 +408,42 @@ private struct RuleEditorSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("기본") {
-                    TextField("규칙 이름", text: $draft.name, prompt: Text("비워 두면 조건 이름으로 저장됩니다"))
-                    Toggle("활성화", isOn: $draft.isEnabled)
-                    Toggle("실행 전 확인", isOn: $draft.requiresConfirmation)
+                Section(L10n.tr("기본", en: "General")) {
+                    TextField(L10n.tr("규칙 이름"), text: $draft.name, prompt: Text(L10n.tr("비워 두면 조건 이름으로 저장됩니다")))
+                    Toggle(L10n.tr("활성화"), isOn: $draft.isEnabled)
+                    Toggle(L10n.tr("실행 전 확인"), isOn: $draft.requiresConfirmation)
                     HStack {
-                        Text("쿨다운 (초)")
+                        Text(L10n.tr("쿨다운 (초)"))
                         Spacer()
                         TextField("60", value: $draft.cooldownSeconds, format: .number)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
-                        Stepper("쿨다운", value: $draft.cooldownSeconds, in: AutomationRule.cooldownRange, step: 10)
+                        Stepper(L10n.tr("쿨다운"), value: $draft.cooldownSeconds, in: AutomationRule.cooldownRange, step: 10)
                             .labelsHidden()
                     }
                 }
 
-                Section("조건 (Trigger)") {
-                    Picker("종류", selection: $draft.triggerKind) {
-                        Text("일정").tag(RuleDraft.TriggerKind.schedule)
-                        Text("앱 실행").tag(RuleDraft.TriggerKind.app)
-                        Text("폴더 변경").tag(RuleDraft.TriggerKind.folder)
-                        Text("기기 이벤트").tag(RuleDraft.TriggerKind.device)
+                Section(L10n.tr("조건 (Trigger)")) {
+                    Picker(L10n.tr("종류"), selection: $draft.triggerKind) {
+                        Text(L10n.tr("일정", en: "Schedule")).tag(RuleDraft.TriggerKind.schedule)
+                        Text(L10n.tr("앱 실행")).tag(RuleDraft.TriggerKind.app)
+                        Text(L10n.tr("폴더 변경")).tag(RuleDraft.TriggerKind.folder)
+                        Text(L10n.tr("기기 이벤트")).tag(RuleDraft.TriggerKind.device)
                     }
                     triggerFields
                 }
 
-                Section("동작 (Action)") {
-                    Picker("종류", selection: $draft.actionKind) {
-                        Text("알림 표시").tag(RuleDraft.ActionKind.notice)
-                        Text("대상 열기").tag(RuleDraft.ActionKind.open)
-                        Text("스크립트 실행").tag(RuleDraft.ActionKind.script)
+                Section(L10n.tr("동작 (Action)")) {
+                    Picker(L10n.tr("종류"), selection: $draft.actionKind) {
+                        Text(L10n.tr("알림 표시")).tag(RuleDraft.ActionKind.notice)
+                        Text(L10n.tr("대상 열기")).tag(RuleDraft.ActionKind.open)
+                        Text(L10n.tr("스크립트 실행")).tag(RuleDraft.ActionKind.script)
                     }
                     actionFields
                 }
 
                 if let testResult {
-                    Section("테스트 결과") {
+                    Section(L10n.tr("테스트 결과")) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: testResult.summary)
                                 .font(.caption.weight(.semibold))
@@ -465,14 +465,14 @@ private struct RuleEditorSheet: View {
 
             HStack {
                 if let onDelete {
-                    Button("삭제", role: .destructive) { onDelete(draft.id) }
+                    Button(L10n.tr("삭제"), role: .destructive) { onDelete(draft.id) }
                 }
-                Button("테스트 (Dry-run)") { runDryTest() }
+                Button(L10n.tr("테스트 (Dry-run)")) { runDryTest() }
                 Spacer()
-                Button("취소") { dismiss() }
+                Button(L10n.tr("취소")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 // 한글 조합 중인 글자가 확정되도록 저장 시점에 포커스를 먼저 해제한다.
-                Button("저장") { commitAndSave() }
+                Button(L10n.tr("저장")) { commitAndSave() }
                     .keyboardShortcut(.defaultAction)
             }
             .padding()
@@ -484,7 +484,7 @@ private struct RuleEditorSheet: View {
     private var triggerFields: some View {
         switch draft.triggerKind {
         case .schedule:
-            DatePicker("시각", selection: $draft.scheduleDate, displayedComponents: .hourAndMinute)
+            DatePicker(L10n.tr("시각"), selection: $draft.scheduleDate, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.stepperField)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
@@ -495,44 +495,44 @@ private struct RuleEditorSheet: View {
                         } label: {
                             Text(verbatim: AutomationTrigger.weekdayTitle(day))
                                 .font(.caption.weight(.medium))
-                                .frame(width: 28, height: 24)
+                                .frame(width: L10n.isEnglish ? 36 : 28, height: 24)
                                 .background(selected ? Color.accentColor : Color.secondary.opacity(0.18), in: .capsule)
                                 .foregroundStyle(selected ? .white : .primary)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                Text(verbatim: draft.weekdays.isEmpty ? "요일을 선택하지 않으면 매일 실행합니다" : AutomationTrigger.weekdaySummary(Array(draft.weekdays)))
+                Text(verbatim: draft.weekdays.isEmpty ? L10n.tr("요일을 선택하지 않으면 매일 실행합니다") : AutomationTrigger.weekdaySummary(Array(draft.weekdays)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
         case .app:
-            LabeledContent("선택된 앱") {
-                Text(verbatim: draft.triggerBundleID.isEmpty ? "없음" : AutomationAppName.displayName(for: draft.triggerBundleID))
+            LabeledContent(L10n.tr("선택된 앱")) {
+                Text(verbatim: draft.triggerBundleID.isEmpty ? L10n.tr("없음") : AutomationAppName.displayName(for: draft.triggerBundleID))
                     .foregroundStyle(draft.triggerBundleID.isEmpty ? .secondary : .primary)
             }
             HStack {
-                Menu("실행 중인 앱") {
+                Menu(L10n.tr("실행 중인 앱")) {
                     ForEach(runningAppIDs, id: \.self) { bundleID in
                         Button(AutomationAppName.displayName(for: bundleID)) { draft.triggerBundleID = bundleID }
                     }
                 }
-                Button("다른 앱 선택…") { chooseApp { draft.triggerBundleID = $0 } }
+                Button(L10n.tr("다른 앱 선택…")) { chooseApp { draft.triggerBundleID = $0 } }
             }
 
         case .folder:
-            LabeledContent("경로") {
-                Text(verbatim: draft.folderPath.isEmpty ? "없음" : Redactor.redact(draft.folderPath))
+            LabeledContent(L10n.tr("경로")) {
+                Text(verbatim: draft.folderPath.isEmpty ? L10n.tr("없음") : Redactor.redact(draft.folderPath))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(draft.folderPath.isEmpty ? .secondary : .primary)
             }
-            Button("폴더 선택…") { chooseFolder { draft.folderPath = $0 } }
-            TextField("확장자 필터", text: $draft.folderExtensions, prompt: Text("예: pdf, png (비우면 전체)"))
+            Button(L10n.tr("폴더 선택…")) { chooseFolder { draft.folderPath = $0 } }
+            TextField(L10n.tr("확장자 필터"), text: $draft.folderExtensions, prompt: Text(L10n.tr("예: pdf, png (비우면 전체)")))
 
         case .device:
-            Picker("이벤트", selection: $draft.deviceEvent) {
+            Picker(L10n.tr("이벤트"), selection: $draft.deviceEvent) {
                 ForEach(DeviceEvent.allCases, id: \.self) { event in
                     Text(verbatim: event.title).tag(event)
                 }
@@ -544,47 +544,47 @@ private struct RuleEditorSheet: View {
     private var actionFields: some View {
         switch draft.actionKind {
         case .notice:
-            TextField("알림 문구", text: $draft.noticeText, prompt: Text("노치에 표시할 짧은 문구"))
+            TextField(L10n.tr("알림 문구"), text: $draft.noticeText, prompt: Text(L10n.tr("노치에 표시할 짧은 문구")))
 
         case .open:
-            Picker("대상 종류", selection: $draft.openKind) {
-                Text("앱").tag(OpenTarget.Kind.app)
-                Text("파일·폴더").tag(OpenTarget.Kind.path)
-                Text("웹 주소").tag(OpenTarget.Kind.url)
+            Picker(L10n.tr("대상 종류"), selection: $draft.openKind) {
+                Text(L10n.tr("앱")).tag(OpenTarget.Kind.app)
+                Text(L10n.tr("파일·폴더")).tag(OpenTarget.Kind.path)
+                Text(L10n.tr("웹 주소", en: "Web URL")).tag(OpenTarget.Kind.url)
             }
             switch draft.openKind {
             case .app:
-                LabeledContent("선택된 앱") {
-                    Text(verbatim: draft.openAppBundleID.isEmpty ? "없음" : AutomationAppName.displayName(for: draft.openAppBundleID))
+                LabeledContent(L10n.tr("선택된 앱")) {
+                    Text(verbatim: draft.openAppBundleID.isEmpty ? L10n.tr("없음") : AutomationAppName.displayName(for: draft.openAppBundleID))
                         .foregroundStyle(draft.openAppBundleID.isEmpty ? .secondary : .primary)
                 }
                 HStack {
-                    Menu("실행 중인 앱") {
+                    Menu(L10n.tr("실행 중인 앱")) {
                         ForEach(runningAppIDs, id: \.self) { bundleID in
                             Button(AutomationAppName.displayName(for: bundleID)) { draft.openAppBundleID = bundleID }
                         }
                     }
-                    Button("다른 앱 선택…") { chooseApp { draft.openAppBundleID = $0 } }
+                    Button(L10n.tr("다른 앱 선택…")) { chooseApp { draft.openAppBundleID = $0 } }
                 }
             case .path:
-                LabeledContent("경로") {
-                    Text(verbatim: draft.openPath.isEmpty ? "없음" : Redactor.redact(draft.openPath))
+                LabeledContent(L10n.tr("경로")) {
+                    Text(verbatim: draft.openPath.isEmpty ? L10n.tr("없음") : Redactor.redact(draft.openPath))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .foregroundStyle(draft.openPath.isEmpty ? .secondary : .primary)
                 }
-                Button("파일 또는 폴더 선택…") { chooseAnyPath { draft.openPath = $0 } }
+                Button(L10n.tr("파일 또는 폴더 선택…")) { chooseAnyPath { draft.openPath = $0 } }
             case .url:
-                TextField("주소", text: $draft.openURLText, prompt: Text("https://example.com"))
+                TextField(L10n.tr("주소"), text: $draft.openURLText, prompt: Text("https://example.com"))
             }
 
         case .script:
             if module.scripts.scripts.isEmpty {
-                Text("먼저 '등록한 스크립트'에서 스크립트를 추가해 주세요")
+                Text(L10n.tr("먼저 '등록한 스크립트'에서 스크립트를 추가해 주세요"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Picker("스크립트", selection: $draft.selectedScriptID) {
+                Picker(L10n.tr("스크립트 선택"), selection: $draft.selectedScriptID) {
                     ForEach(module.scripts.scripts) { script in
                         Text(verbatim: script.name).tag(Optional(script.id))
                     }
@@ -702,38 +702,38 @@ private struct ScriptEditorSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("실행 파일") {
-                    LabeledContent("경로") {
-                        Text(verbatim: draft.path.isEmpty ? "선택되지 않음" : Redactor.redact(draft.path))
+                Section(L10n.tr("실행 파일")) {
+                    LabeledContent(L10n.tr("경로")) {
+                        Text(verbatim: draft.path.isEmpty ? L10n.tr("선택되지 않음") : Redactor.redact(draft.path))
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .foregroundStyle(draft.path.isEmpty ? .secondary : .primary)
                     }
-                    Button("파일 선택…", action: chooseScript)
+                    Button(L10n.tr("파일 선택…"), action: chooseScript)
                     if let fileProblem {
                         Text(verbatim: fileProblem).font(.caption).foregroundStyle(.orange)
                     }
                 }
 
-                Section("옵션") {
-                    TextField("이름", text: $draft.name, prompt: Text("비워 두면 파일 이름으로 저장됩니다"))
+                Section(L10n.tr("옵션")) {
+                    TextField(L10n.tr("이름"), text: $draft.name, prompt: Text(L10n.tr("비워 두면 파일 이름으로 저장됩니다")))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("인자 (한 줄당 하나)").font(.caption).foregroundStyle(.secondary)
+                        Text(L10n.tr("인자 (한 줄당 하나)")).font(.caption).foregroundStyle(.secondary)
                         TextEditor(text: $draft.argumentsText)
                             .font(.system(.caption, design: .monospaced))
                             .frame(height: 82)
                             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.25)) }
                     }
                     HStack {
-                        Text("시간 제한 (초)")
+                        Text(L10n.tr("시간 제한 (초)"))
                         Spacer()
                         TextField("60", value: $draft.timeout, format: .number)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
-                        Stepper("시간 제한", value: $draft.timeout, in: RegisteredScript.timeoutRange, step: 10)
+                        Stepper(L10n.tr("시간 제한"), value: $draft.timeout, in: RegisteredScript.timeoutRange, step: 10)
                             .labelsHidden()
                     }
-                    Toggle("위험 작업 확인 (실행할 때마다 묻기)", isOn: $draft.confirms)
+                    Toggle(L10n.tr("위험 작업 확인 (실행할 때마다 묻기)"), isOn: $draft.confirms)
                 }
 
                 if let saveError {
@@ -746,12 +746,12 @@ private struct ScriptEditorSheet: View {
 
             HStack {
                 if let onDelete {
-                    Button("삭제", role: .destructive) { onDelete(draft.id) }
+                    Button(L10n.tr("삭제"), role: .destructive) { onDelete(draft.id) }
                 }
                 Spacer()
-                Button("취소") { dismiss() }
+                Button(L10n.tr("취소")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("저장") { commitAndSave() }
+                Button(L10n.tr("저장")) { commitAndSave() }
                     .keyboardShortcut(.defaultAction)
             }
             .padding()

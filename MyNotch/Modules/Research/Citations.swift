@@ -51,8 +51,8 @@ nonisolated enum CitationFile {
 
         var errorDescription: String? {
             switch self {
-            case .tooLarge: "50MB가 넘는 파일은 가져올 수 없습니다"
-            case .notCitations: "BibTeX나 CSL JSON 형식이 아닙니다"
+            case .tooLarge: L10n.tr("50MB가 넘는 파일은 가져올 수 없습니다")
+            case .notCitations: L10n.tr("BibTeX나 CSL JSON 형식이 아닙니다")
             }
         }
     }
@@ -291,7 +291,7 @@ nonisolated struct BibTeX {
             depth += word.count { $0 == "{" } - word.count { $0 == "}" }
         }
         return names.map { name in
-            if name.lowercased() == "others" { return "외" }
+            if name.lowercased() == "others" { return L10n.tr("외") }
             let isGroup = name.hasPrefix("{") && name.hasSuffix("}")
             let parts = isGroup ? [] : name.split(separator: ",").map { LaTeXText.plain(String($0)) }
             return parts.count > 1 ? Citation.fullName(given: parts.last!, family: parts[0]) : LaTeXText.plain(name)

@@ -9,9 +9,9 @@ nonisolated struct TexIssue: Identifiable, Equatable, Sendable {
 
         var title: String {
             switch self {
-            case .error: "오류"
-            case .warning: "경고"
-            case .box: "조판"
+            case .error: L10n.tr("오류")
+            case .warning: L10n.tr("경고")
+            case .box: L10n.tr("조판")
             }
         }
     }

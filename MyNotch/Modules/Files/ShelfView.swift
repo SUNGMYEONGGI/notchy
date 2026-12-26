@@ -10,15 +10,15 @@ struct ShelfView: View {
             tools.view(shelf)
         } else if shelf.isUnreadable {
             ModuleMessage(
-                symbol: "exclamationmark.triangle.fill", title: "저장된 목록을 읽지 못했습니다",
-                detail: shelf.message ?? "목록 파일은 그대로 있습니다. 다시 읽을 때까지 새 파일을 추가하지 않습니다"
+                symbol: "exclamationmark.triangle.fill", title: L10n.tr("저장된 목록을 읽지 못했습니다"),
+                detail: shelf.message ?? L10n.tr("목록 파일은 그대로 있습니다. 다시 읽을 때까지 새 파일을 추가하지 않습니다")
             ) {
-                Button("다시 읽기") { shelf.refresh() }
+                Button(L10n.tr("다시 읽기")) { shelf.refresh() }
             }
         } else if shelf.items.isEmpty {
             ModuleMessage(
-                symbol: "tray.and.arrow.down.fill", title: "파일이나 폴더를 여기에 놓으세요",
-                detail: shelf.message ?? "원본은 제자리에 그대로 있습니다")
+                symbol: "tray.and.arrow.down.fill", title: L10n.tr("파일이나 폴더를 여기에 놓으세요"),
+                detail: shelf.message ?? L10n.tr("원본은 제자리에 그대로 있습니다"))
                 .overlay {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .strokeBorder(.white.opacity(0.28), style: .init(lineWidth: 1.5, dash: [6, 5]))
@@ -63,23 +63,23 @@ struct ShelfView: View {
     private var bar: some View {
         HStack(spacing: 6) {
             if shelf.selection.isEmpty {
-                status("\(shelf.items.count)개")
-                Button("모두 선택") { shelf.selectAll() }.buttonStyle(PillButtonStyle())
-                Button("목록 비우기") { shelf.clear() }
+                status(shelf.items.count == 1 && L10n.isEnglish ? "1 item" : L10n.tr("%lld개", shelf.items.count))
+                Button(L10n.tr("모두 선택")) { shelf.selectAll() }.buttonStyle(PillButtonStyle())
+                Button(L10n.tr("목록 비우기")) { shelf.clear() }
                     .buttonStyle(PillButtonStyle())
-                    .help("파일은 삭제하지 않고 목록만 비웁니다")
+                    .help(L10n.tr("파일은 삭제하지 않고 목록만 비웁니다"))
             } else {
-                Button("선택 해제", systemImage: "xmark") { shelf.deselect() }
+                Button(L10n.tr("선택 해제"), systemImage: "xmark") { shelf.deselect() }
                     .buttonStyle(IconButtonStyle(quiet: true))
-                    .help("선택 해제")
-                status("\(shelf.selection.count)개 선택")
+                    .help(L10n.tr("선택 해제"))
+                status(L10n.tr("%lld개 선택", shelf.selection.count))
                 Group { fileActions }.disabled(shelf.selectedURLs.isEmpty)
-                Button("앞으로 이동", systemImage: "arrow.left") { shelf.moveSelectionUp() }
-                    .help("목록에서 앞으로 이동")
-                Button("목록에서 제거", systemImage: "minus") { shelf.removeSelection() }
-                    .help("목록에서 제거 (파일은 그대로 있습니다)")
+                Button(L10n.tr("앞으로 이동"), systemImage: "arrow.left") { shelf.moveSelectionUp() }
+                    .help(L10n.tr("목록에서 앞으로 이동"))
+                Button(L10n.tr("목록에서 제거"), systemImage: "minus") { shelf.removeSelection() }
+                    .help(L10n.tr("목록에서 제거 (파일은 그대로 있습니다)"))
                 if shelf.tools != nil {
-                    Button("도구") { shelf.isShowingTools = true }
+                    Button(L10n.tr("도구")) { shelf.isShowingTools = true }
                         .buttonStyle(PillButtonStyle(prominent: true))
                         .disabled(shelf.selectedURLs.isEmpty)
                 }
@@ -93,10 +93,10 @@ struct ShelfView: View {
     @ViewBuilder
     private var fileActions: some View {
         let urls = shelf.selectedURLs
-        Button("열기", systemImage: "arrow.up.forward") { shelf.open(urls) }.help("열기")
-        Button("Finder에서 보기", systemImage: "folder") { shelf.reveal(urls) }.help("Finder에서 보기")
-        Button("복사", systemImage: "doc.on.doc") { shelf.copy(urls) }.help("파일 복사")
-        ShareLink(items: urls) { Label("공유", systemImage: "square.and.arrow.up") }.help("공유 (AirDrop 등)")
+        Button(L10n.tr("열기"), systemImage: "arrow.up.forward") { shelf.open(urls) }.help(L10n.tr("열기"))
+        Button(L10n.tr("Finder에서 보기"), systemImage: "folder") { shelf.reveal(urls) }.help(L10n.tr("Finder에서 보기"))
+        Button(L10n.tr("복사"), systemImage: "doc.on.doc") { shelf.copy(urls) }.help(L10n.tr("파일 복사"))
+        ShareLink(items: urls) { Label(L10n.tr("공유"), systemImage: "square.and.arrow.up") }.help(L10n.tr("공유 (AirDrop 등)"))
     }
 
     private func status(_ count: String) -> some View {
@@ -134,7 +134,7 @@ private struct ShelfTile: View {
                 .frame(maxWidth: .infinity, minHeight: 27)
             HStack(spacing: 3) {
                 if item.isMissing { Image(systemName: "exclamationmark.triangle.fill") }
-                Text(verbatim: item.isMissing ? "찾을 수 없음" : item.detail)
+                Text(verbatim: item.isMissing ? L10n.tr("찾을 수 없음") : item.detail)
             }
             .font(.system(size: 9.5, weight: .medium))
             .foregroundStyle(item.isMissing ? AnyShapeStyle(.orange) : AnyShapeStyle(Theme.secondary))
@@ -154,7 +154,7 @@ private struct ShelfTile: View {
             }
         }
         .overlay { ShelfTileMouse(shelf: shelf, id: item.id) }
-        .help(item.isMissing ? "삭제됐거나 휴지통에 있거나 디스크가 연결되지 않았습니다" : item.path)
+        .help(item.isMissing ? L10n.tr("삭제됐거나 휴지통에 있거나 디스크가 연결되지 않았습니다") : item.path)
         // 키보드로 화면 전체를 조작하는 설정에서만 초점을 받는다.
         .focusable(interactions: .activate)
         .onKeyPress(.space) {
@@ -162,7 +162,7 @@ private struct ShelfTile: View {
             return .handled
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.isMissing ? "\(item.name), 찾을 수 없음" : "\(item.name), \(item.detail)")
+        .accessibilityLabel(item.isMissing ? L10n.tr("%@, 찾을 수 없음", item.name) : "\(item.name), \(item.detail)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { shelf.click(item.id, modifiers: .command) }
     }

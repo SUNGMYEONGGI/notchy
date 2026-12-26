@@ -53,7 +53,7 @@ nonisolated enum PortScanner {
             lsof, ["-nP", "-w", "+c", "0", "-a", "-u", "\(getuid())", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"])
         // 찾은 것이 없어도 1로 끝난다.
         guard output.status == 0 || (output.text.isEmpty && output.errorText.isEmpty) else {
-            throw DeveloperProblem(output: output, fallback: "포트를 읽지 못했습니다")
+            throw DeveloperProblem(output: output, fallback: L10n.tr("포트를 읽지 못했습니다"))
         }
         return parse(output.text).map { item in
             var item = item

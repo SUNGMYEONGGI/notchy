@@ -20,10 +20,10 @@ struct TimerSession: Codable, Equatable {
 
         var title: String {
             switch self {
-            case .countdown: "타이머"
-            case .focus: "집중"
-            case .shortBreak: "짧은 휴식"
-            case .longBreak: "긴 휴식"
+            case .countdown: L10n.tr("타이머")
+            case .focus: L10n.tr("집중")
+            case .shortBreak: L10n.tr("짧은 휴식")
+            case .longBreak: L10n.tr("긴 휴식")
             }
         }
     }
@@ -76,7 +76,7 @@ final class TimerModule: NotchModule {
     private static let lateAfter: TimeInterval = 60
 
     let id = "timer"
-    let title = "타이머"
+    var title: String { L10n.tr("타이머") }
     let symbol = "timer"
 
     /// 화면에 보이는 남은 시간(초). 실행 중에만 1초마다 바뀐다.
@@ -254,11 +254,14 @@ final class TimerModule: NotchModule {
         save()
 
         let time = Self.format(end, now: now())
-        let title = "\(session.phase.title) 끝"
+        let title = L10n.tr("%@ 끝", session.phase.title)
         notices.post(Notice(
             id: id, symbol: "bell.fill", text: isLate ? "\(title) · \(time)" : title, priority: .alert, duration: 10))
         alerts.playSound()
-        let body = "\(time)에 끝났습니다." + (next.map { " 다음: \($0.phase.title)" } ?? "")
+        let body = [
+            L10n.tr("%@에 끝났습니다.", time),
+            next.map { L10n.tr("다음: %@", $0.phase.title) },
+        ].compactMap(\.self).joined(separator: " ")
         Task {
             do { try await alerts.notify(title, body) } catch { notificationsUnavailable = true }
         }
@@ -323,8 +326,8 @@ final class TimerModule: NotchModule {
         let stored = store.load()
         isLoaded = store.problem != .unreadable
         storageProblem = switch store.problem {
-        case .unreadable: "타이머 파일을 열 수 없어 저장을 멈췄습니다. 앱을 끄면 지금 내용은 사라집니다"
-        case .corrupt: "저장된 타이머를 읽지 못해 따로 보관하고 새로 시작합니다"
+        case .unreadable: L10n.tr("타이머 파일을 열 수 없어 저장을 멈췄습니다. 앱을 끄면 지금 내용은 사라집니다")
+        case .corrupt: L10n.tr("저장된 타이머를 읽지 못해 따로 보관하고 새로 시작합니다")
         case nil: nil
         }
         guard let stored else { return }
@@ -353,7 +356,7 @@ final class TimerModule: NotchModule {
             // 방금 읽으면서 생긴 안내는 지우지 않는다.
             if wasLoaded { storageProblem = nil }
         } catch {
-            storageProblem = "타이머를 저장하지 못했습니다. 앱을 끄면 사라집니다"
+            storageProblem = L10n.tr("타이머를 저장하지 못했습니다. 앱을 끄면 사라집니다")
         }
     }
 
@@ -378,9 +381,10 @@ final class TimerModule: NotchModule {
 
     /// 오늘이 아니면 날짜도 붙인다. 타이머는 길어야 하루라 끝나는 때는 늘 오늘 아니면 내일이다.
     static func format(_ date: Date, now: Date) -> String {
-        let calendar = Calendar.current, time = date.formatted(date: .omitted, time: .shortened)
+        let calendar = Calendar.current
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale))
         if calendar.isDate(date, inSameDayAs: now) { return time }
         let isTomorrow = calendar.date(byAdding: .day, value: 1, to: now).map { calendar.isDate(date, inSameDayAs: $0) } ?? false
-        return isTomorrow ? "내일 \(time)" : date.formatted(date: .abbreviated, time: .shortened)
+        return isTomorrow ? L10n.tr("내일 %@", time) : date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))
     }
 }

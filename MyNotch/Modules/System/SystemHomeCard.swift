@@ -10,18 +10,18 @@ struct SystemHomeCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     ring("CPU", resources.rates.cpu, missing: resources.missing)
-                    ring("메모리", resources.memoryUsage, missing: "읽지 못함")
+                    ring(L10n.tr("메모리"), resources.memoryUsage, missing: L10n.tr("읽지 못함"))
                     // 배터리가 없는 Mac에서는 두 칸으로 채운다.
                     if let state = battery.state {
-                        ring(battery.isLow ? "부족" : "배터리", Double(state.level) / 100, missing: "", name: battery.isLow ? "배터리 부족" : "배터리")
+                        ring(battery.isLow ? L10n.tr("부족") : L10n.tr("배터리"), Double(state.level) / 100, missing: "", name: battery.isLow ? L10n.tr("배터리 부족") : L10n.tr("배터리"))
                             .tinted(BatteryView.lowTint, when: battery.isLow)
                     }
                 }
                 if geometry.size.height >= 170 {
                     Spacer(minLength: 10)
                     VStack(alignment: .leading, spacing: 12) {
-                        SpeedRow(title: "받는 속도", symbol: "arrow.down", bytes: resources.rates.received, missing: resources.missing)
-                        SpeedRow(title: "보내는 속도", symbol: "arrow.up", bytes: resources.rates.sent, missing: resources.missing)
+                        SpeedRow(title: L10n.tr("받는 속도"), symbol: "arrow.down", bytes: resources.rates.received, missing: resources.missing)
+                        SpeedRow(title: L10n.tr("보내는 속도"), symbol: "arrow.up", bytes: resources.rates.sent, missing: resources.missing)
                     }
                 }
             }

@@ -53,7 +53,7 @@ private extension URL {
 
     nonisolated var shelfDetail: String {
         let values = try? resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
-        let kind = !pathExtension.isEmpty ? pathExtension.uppercased() : values?.isDirectory == true ? "폴더" : "파일"
+        let kind = !pathExtension.isEmpty ? pathExtension.uppercased() : values?.isDirectory == true ? L10n.tr("폴더", en: "Folder") : L10n.tr("파일")
         guard let size = values?.fileSize else { return kind }
         return "\(kind) · \(size.formatted(.byteCount(style: .file, spellsOutZero: false)))"
     }
@@ -68,7 +68,7 @@ final class ShelfModule: FileDropModule {
     static let maxItems = 200
 
     let id = "shelf"
-    let title = "파일 보관함"
+    var title: String { L10n.tr("파일 보관함") }
     let symbol = "tray"
 
     private(set) var items: [ShelfItem] = []
@@ -137,7 +137,7 @@ final class ShelfModule: FileDropModule {
     func refresh(adding urls: [URL] = [], selectsNew: Bool = false) {
         load()
         guard !isUnreadable else {
-            if !urls.isEmpty { message = "저장된 목록을 읽을 수 없어 \(urls.count)개를 추가하지 않았습니다" }
+            if !urls.isEmpty { message = L10n.tr("저장된 목록을 읽을 수 없어 %lld개를 추가하지 않았습니다", urls.count) }
             return
         }
         let known = items
@@ -171,7 +171,7 @@ final class ShelfModule: FileDropModule {
             merged += 1
             return false
         }
-        if merged > 0 { message = "\(merged)개는 이미 있어 하나로 합침" }
+        if merged > 0 { message = L10n.tr("%lld개는 이미 있어 하나로 합침", merged) }
         setItems(next)
     }
 
@@ -191,10 +191,10 @@ final class ShelfModule: FileDropModule {
         }
         let failed = added.count { $0 == nil }
         message = [
-            new.isEmpty ? nil : "\(new.count)개 추가",
-            duplicates == 0 ? nil : "\(duplicates)개는 이미 있음",
-            overflow == 0 ? nil : "\(overflow)개는 최대 \(Self.maxItems)개를 넘어 추가하지 않음",
-            failed == 0 ? nil : "\(failed)개는 찾거나 읽을 수 없어 추가하지 못함",
+            new.isEmpty ? nil : L10n.tr("%lld개 추가", new.count),
+            duplicates == 0 ? nil : L10n.tr("%lld개는 이미 있음", duplicates),
+            overflow == 0 ? nil : L10n.tr("%lld개는 최대 %lld개를 넘어 추가하지 않음", overflow, Self.maxItems),
+            failed == 0 ? nil : L10n.tr("%lld개는 찾거나 읽을 수 없어 추가하지 못함", failed),
         ].compactMap(\.self).joined(separator: " · ")
         if selectsNew, !new.isEmpty { selection = Set(new.map(\.id)) }
         setItems(items + new)
@@ -232,12 +232,12 @@ final class ShelfModule: FileDropModule {
     }
 
     func removeSelection() {
-        message = "목록에서만 뺐습니다. 파일은 그대로 있습니다"
+        message = L10n.tr("목록에서만 뺐습니다. 파일은 그대로 있습니다")
         setItems(items.filter { !selection.contains($0.id) })
     }
 
     func clear() {
-        message = "목록만 비웠습니다. 파일은 그대로 있습니다"
+        message = L10n.tr("목록만 비웠습니다. 파일은 그대로 있습니다")
         setItems([])
     }
 
@@ -255,7 +255,7 @@ final class ShelfModule: FileDropModule {
                 do {
                     try await openFile(url)
                 } catch {
-                    message = "열지 못했습니다: \(url.lastPathComponent)"
+                    message = L10n.tr("열지 못했습니다: %@", url.lastPathComponent)
                     refresh()
                 }
             }
@@ -268,7 +268,7 @@ final class ShelfModule: FileDropModule {
     }
 
     func copy(_ urls: [URL]) {
-        message = copyFiles(urls) ? "\(urls.count)개를 복사했습니다" : "복사하지 못했습니다"
+        message = copyFiles(urls) ? L10n.tr("%lld개를 복사했습니다", urls.count) : L10n.tr("복사하지 못했습니다")
     }
 
     // MARK: 저장
@@ -288,7 +288,7 @@ final class ShelfModule: FileDropModule {
         if let saved {
             items = saved
         } else if hadFile {
-            message = "저장된 목록을 읽지 못했습니다. 이전 목록은 따로 보관했습니다"
+            message = L10n.tr("저장된 목록을 읽지 못했습니다. 이전 목록은 따로 보관했습니다")
         }
     }
 
@@ -305,7 +305,7 @@ final class ShelfModule: FileDropModule {
         do {
             try store.save(next)
         } catch {
-            message = "목록을 저장하지 못했습니다. 앱을 다시 켜면 이전 목록이 보입니다"
+            message = L10n.tr("목록을 저장하지 못했습니다. 앱을 다시 켜면 이전 목록이 보입니다")
         }
     }
 }

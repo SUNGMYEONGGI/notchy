@@ -56,7 +56,7 @@ nonisolated enum FileOperation: Equatable, Sendable {
                 return []
             }
         }
-        guard !outputs.isEmpty else { throw ToolError("이미지 \(skipped)개가 모두 이미 그 크기 이하입니다. 더 작은 값을 입력해 주세요") }
+        guard !outputs.isEmpty else { throw ToolError(L10n.tr("이미지 %lld개가 모두 이미 그 크기 이하입니다. 더 작은 값을 입력해 주세요", skipped)) }
         return (try ToolOutput.publish(outputs, fallback: fallback), skipped, firstFrameOnly)
     }
 }
@@ -112,7 +112,7 @@ final class FileTools {
     /// `completion`은 결과 파일이 생겼을 때만 불린다.
     func run(_ operation: FileOperation, on urls: [URL], completion: @escaping ([URL]) -> Void) {
         let folder = FileOperation.workFolder(in: temporary)
-        start(title: "파일 작업", on: urls, workFolder: folder) { [fallback] in
+        start(isOCR: false, on: urls, workFolder: folder) { [fallback] in
             let (results, skipped, firstFrameOnly) = try await operation.run(on: urls, fallback: fallback, in: folder) { value in
                 Task { @MainActor in self.advance(to: value) }
             }
@@ -122,11 +122,11 @@ final class FileTools {
     }
 
     func recognizeText(in url: URL) {
-        start(title: "글자 읽기", on: [url]) { [recognize] in
+        start(isOCR: true, on: [url]) { [recognize] in
             let text = try await recognize(url)
             let firstFrameOnly = await Self.usesFirstFrameOnly(url)
             guard text.isEmpty else { return .recognized(text, firstFrameOnly: firstFrameOnly) }
-            return .failed(firstFrameOnly ? "이미지의 첫 장면에서 글자를 찾지 못했습니다" : "이미지에서 글자를 찾지 못했습니다")
+            return .failed(firstFrameOnly ? L10n.tr("이미지의 첫 장면에서 글자를 찾지 못했습니다") : L10n.tr("이미지에서 글자를 찾지 못했습니다"))
         }
     }
 
@@ -158,7 +158,7 @@ final class FileTools {
 
     @concurrent private static func usesFirstFrameOnly(_ url: URL) async -> Bool { ImageTools.usesFirstFrameOnly(url) }
 
-    private func start(title: String, on urls: [URL], workFolder: URL? = nil, _ work: @escaping () async throws -> Phase) {
+    private func start(isOCR: Bool, on urls: [URL], workFolder: URL? = nil, _ work: @escaping () async throws -> Phase) {
         guard task == nil else { return }
         target = urls
         self.workFolder = workFolder
@@ -173,12 +173,14 @@ final class FileTools {
             task = nil
             self.workFolder = nil
             switch phase {
-            case .failed(let reason): notify("exclamationmark.triangle", "\(title) 실패: \(reason)", .alert)
+            case .failed(let reason):
+                let text = isOCR ? L10n.tr("글자 읽기 실패: %@", reason) : L10n.tr("파일 작업 실패: %@", reason)
+                notify("exclamationmark.triangle", text, .alert)
             case .finished(_, let skipped, let firstFrameOnly):
-                let notes = (skipped > 0 ? ", \(skipped)개 건너뜀" : "") + (firstFrameOnly > 0 ? ", \(firstFrameOnly)개는 첫 장면만 사용" : "")
-                notify("checkmark.circle", "\(title) 완료\(notes)", .status)
+                let notes = (skipped > 0 ? L10n.tr(", %lld개 건너뜀", skipped) : "") + (firstFrameOnly > 0 ? L10n.tr(", %lld개는 첫 장면만 사용", firstFrameOnly) : "")
+                notify("checkmark.circle", L10n.tr("파일 작업 완료%@", notes), .status)
             case .recognized(_, let firstFrameOnly):
-                notify("checkmark.circle", "\(title) 완료\(firstFrameOnly ? ", 첫 장면만 사용" : "")", .status)
+                notify("checkmark.circle", L10n.tr("글자 읽기 완료%@", firstFrameOnly ? L10n.tr(", 첫 장면만 사용") : ""), .status)
             default: break
             }
         }
@@ -196,9 +198,9 @@ final class FileTools {
     private static func describe(_ error: Error) -> String {
         if let error = error as? ToolError { return error.message }
         return switch (error as? POSIXError)?.code {
-        case .ENOSPC, .EDQUOT: "저장 공간이 부족합니다"
-        case .EACCES, .EPERM, .EROFS: "원본 폴더와 다운로드 폴더에 저장할 권한이 없습니다"
-        default: "작업을 마치지 못했습니다 (오류 코드 \((error as NSError).code))"
+        case .ENOSPC, .EDQUOT: L10n.tr("저장 공간이 부족합니다")
+        case .EACCES, .EPERM, .EROFS: L10n.tr("원본 폴더와 다운로드 폴더에 저장할 권한이 없습니다")
+        default: L10n.tr("작업을 마치지 못했습니다 (오류 코드 %lld)", (error as NSError).code)
         }
     }
 }

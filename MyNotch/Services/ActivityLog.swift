@@ -138,7 +138,7 @@ final class ActivityLog {
         do { try FileManager.default.removeItem(at: store.url) } catch CocoaError.fileNoSuchFile {} catch { failed = true }
         if !removeBackups(before: .distantFuture) { failed = true }
         isLoaded = !failed
-        problem = failed ? "사용 기록 파일을 지우지 못했습니다" : nil
+        problem = failed ? L10n.tr("사용 기록 파일을 지우지 못했습니다") : nil
     }
 
     /// 보존 기간이 지난 기록. 오늘을 포함해 `retentionDays`일을 남긴다.
@@ -152,7 +152,7 @@ final class ActivityLog {
             isDirty = true
         }
         let cutoff = now() - Double(retentionDays) * 86_400
-        if !removeBackups(before: cutoff) { problem = "손상되어 보관한 이전 사용 기록을 지우지 못했습니다" }
+        if !removeBackups(before: cutoff) { problem = L10n.tr("손상되어 보관한 이전 사용 기록을 지우지 못했습니다") }
     }
 
     /// 손상된 파일에도 기록이 남아 있다. 보관한 때는 파일 이름에 있다.
@@ -176,9 +176,9 @@ final class ActivityLog {
         let stored = store.load()
         switch store.problem {
         case .unreadable:
-            problem = "사용 기록 파일을 열 수 없어 저장을 멈췄습니다. 앱을 끄면 새 기록은 사라집니다"
+            problem = L10n.tr("사용 기록 파일을 열 수 없어 저장을 멈췄습니다. 앱을 끄면 새 기록은 사라집니다")
             return
-        case .corrupt: problem = "사용 기록 파일이 손상되어 따로 보관하고 새로 시작했습니다"
+        case .corrupt: problem = L10n.tr("사용 기록 파일이 손상되어 따로 보관하고 새로 시작했습니다")
         case nil: problem = nil
         }
         isLoaded = true
@@ -205,5 +205,5 @@ final class ActivityLog {
 
     func dismissProblem() { problem = nil }
 
-    private static let saveFailed = "사용 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요"
+    private static var saveFailed: String { L10n.tr("사용 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요") }
 }

@@ -8,7 +8,7 @@ struct TasksHomeCard: View {
     private static let rowHeight: CGFloat = 24
 
     private var problem: String? {
-        module.isUnsaved ? "저장하지 못했습니다" : module.loadProblem ?? module.actionProblem
+        module.isUnsaved ? L10n.tr("저장하지 못했습니다") : module.loadProblem ?? module.actionProblem
     }
 
     var body: some View {
@@ -30,14 +30,14 @@ struct TasksHomeCard: View {
                     head(deadline, due: due)
                 }
                 ForEach(entries.prefix(count)) { entry in
-                    row(entry.title, due: entry.due, label: "\(entry.title) 완료") { module.setCompleted(entry, true, in: .checklist) }
+                    row(entry.title, due: entry.due, label: L10n.tr("%@ 완료", entry.title)) { module.setCompleted(entry, true, in: .checklist) }
                 }
                 ForEach(module.reminders.prefix(max(0, count - entries.count))) { reminder in
-                    row(reminder.title, due: module.dueDay(reminder), label: "\(reminder.title) 미리 알림 완료") { module.complete(reminder) }
+                    row(reminder.title, due: module.dueDay(reminder), label: L10n.tr("%@ 미리 알림 완료", reminder.title)) { module.complete(reminder) }
                         .disabled(module.completing.contains(reminder.id))
                 }
                 if entries.isEmpty, module.reminders.isEmpty {
-                    Text(verbatim: deadline == nil ? "할 일이 없습니다" : "체크리스트가 비어 있습니다")
+                    Text(verbatim: deadline == nil ? L10n.tr("할 일이 없습니다") : L10n.tr("체크리스트가 비어 있습니다"))
                         .font(.notchBody).foregroundStyle(Theme.secondary).frame(height: Self.rowHeight)
                 }
             }
@@ -55,7 +55,8 @@ struct TasksHomeCard: View {
                 .fixedSize()
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: deadline.title).font(.system(size: 12, weight: .semibold))
-                Text(verbatim: "\(due.month)월 \(due.day)일" + (isOverdue ? " · \(due.dueText(from: module.today))" : ""))
+                let date = due.dateText(relativeTo: module.today)
+                Text(verbatim: isOverdue ? "\(date) · \(due.dueText(from: module.today))" : date)
                     .font(.notchLabel).foregroundStyle(Theme.secondary)
             }
         }

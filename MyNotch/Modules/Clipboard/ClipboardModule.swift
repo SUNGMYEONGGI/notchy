@@ -33,7 +33,7 @@ final class ClipboardModule: NSObject, NotchModule {
     static let totalTextBytes = 5_000_000
 
     let id = "clipboard"
-    let title = "클립보드"
+    var title: String { L10n.tr("클립보드") }
     let symbol = "doc.on.clipboard"
 
     /// 최근에 복사한 순서.
@@ -218,8 +218,8 @@ final class ClipboardModule: NSObject, NotchModule {
 
         switch content {
         case .ignored: break
-        case .tooLarge: problem = "크기 제한을 넘는 내용은 기록하지 않았습니다"
-        case .secret: problem = "민감 정보로 보이는 내용은 기록하지 않았습니다"
+        case .tooLarge: problem = L10n.tr("크기 제한을 넘는 내용은 기록하지 않았습니다")
+        case .secret: problem = L10n.tr("민감 정보로 보이는 내용은 기록하지 않았습니다")
         case .text(let text):
             problem = nil
             var item = items.first { $0.image == nil && $0.text == text } ?? ClipboardItem(text: text, date: now())
@@ -236,7 +236,7 @@ final class ClipboardModule: NSObject, NotchModule {
             do {
                 try await images.save(image.png, name: name)
             } catch {
-                fail("이미지를 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
+                fail(L10n.tr("이미지를 저장하지 못했습니다. 디스크 공간을 확인해 주세요"))
                 return
             }
             // 저장하는 사이에 기록을 멈췄으면 남기지 않는다.
@@ -247,7 +247,7 @@ final class ClipboardModule: NSObject, NotchModule {
         }
         problem = nil
         var item = items.first { $0.image == name }
-            ?? ClipboardItem(text: "이미지 \(image.width) × \(image.height)", image: name, date: now())
+            ?? ClipboardItem(text: L10n.tr("이미지 %lld × %lld", image.width, image.height), image: name, date: now())
         item.sourceApp = app
         moveToTop(item)
     }
@@ -289,7 +289,7 @@ final class ClipboardModule: NSObject, NotchModule {
     func copy(_ item: ClipboardItem) async {
         if let image = item.image {
             guard let data = await images.load(image) else {
-                fail("이미지 파일을 찾지 못했습니다")
+                fail(L10n.tr("이미지 파일을 찾지 못했습니다"))
                 return
             }
             guard await write(data, as: .png, id: item.id) else { return }
@@ -305,7 +305,7 @@ final class ClipboardModule: NSObject, NotchModule {
 
     private func write(_ data: Data, as type: NSPasteboard.PasteboardType, id: UUID) async -> Bool {
         guard await pasteboard.write(data, as: type) else {
-            fail("클립보드에 복사하지 못했습니다")
+            fail(L10n.tr("클립보드에 복사하지 못했습니다"))
             return false
         }
         problem = nil
@@ -342,7 +342,7 @@ final class ClipboardModule: NSObject, NotchModule {
         } catch CocoaError.fileNoSuchFile {
             isLoaded = true
         } catch {
-            fail("클립보드 기록 파일을 지우지 못했습니다")
+            fail(L10n.tr("클립보드 기록 파일을 지우지 못했습니다"))
         }
         removeBackups(before: .distantFuture)
         reportImageRemoval(images.removeAll(except: []))
@@ -357,11 +357,11 @@ final class ClipboardModule: NSObject, NotchModule {
         let saved = store.load()
         defer { updateUnreadableFiles() }
         if store.problem == .unreadable {
-            fail("이전 클립보드 기록을 읽지 못했습니다. 지금 복사하는 내용은 저장되지 않습니다")
+            fail(L10n.tr("이전 클립보드 기록을 읽지 못했습니다. 지금 복사하는 내용은 저장되지 않습니다"))
             return false
         }
         if hasUnreadableFiles { problem = nil }
-        if store.problem == .corrupt { fail("이전 클립보드 기록을 읽지 못해 따로 보관했습니다") }
+        if store.problem == .corrupt { fail(L10n.tr("이전 클립보드 기록을 읽지 못해 따로 보관했습니다")) }
         // 읽지 못하는 동안 다시 복사한 항목은 합치고 고정 상태를 이어받는다.
         for item in saved ?? [] {
             if let same = items.firstIndex(where: { $0.text == item.text && $0.image == item.image }) {
@@ -424,13 +424,13 @@ final class ClipboardModule: NSObject, NotchModule {
         do {
             try store.save(items)
         } catch {
-            fail("클립보드 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요")
+            fail(L10n.tr("클립보드 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요"))
         }
         reportImageRemoval(images.remove(oldImages.subtracting(items.compactMap(\.image))))
     }
 
     private func reportImageRemoval(_ succeeded: Bool) {
-        if !succeeded { fail("기록에서 지운 이미지 파일을 삭제하지 못했습니다") }
+        if !succeeded { fail(L10n.tr("기록에서 지운 이미지 파일을 삭제하지 못했습니다")) }
     }
 
     /// 읽지 못한 기록이 가리키는 이미지는 그 파일이 남아 있는 동안 지우지 않는다.
@@ -456,7 +456,7 @@ final class ClipboardModule: NSObject, NotchModule {
         }
         guard !old.isEmpty else { return }
         for url in old {
-            do { try FileManager.default.removeItem(at: url) } catch { fail("읽을 수 없는 이전 기록 파일을 지우지 못했습니다") }
+            do { try FileManager.default.removeItem(at: url) } catch { fail(L10n.tr("읽을 수 없는 이전 기록 파일을 지우지 못했습니다")) }
         }
         removeOrphanImages()
         updateUnreadableFiles()

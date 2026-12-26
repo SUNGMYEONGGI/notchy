@@ -22,25 +22,30 @@ struct SpendingView: View {
         let total = expenses.reduce(0) { $0 + $1.amount }
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(verbatim: Won.number(total)).font(.hero(26))
-                Text("원").font(.notchBody).foregroundStyle(Theme.secondary)
+                if L10n.isEnglish {
+                    Text("₩").font(.notchBody).foregroundStyle(Theme.secondary)
+                    Text(verbatim: Won.number(total)).font(.hero(26))
+                } else {
+                    Text(verbatim: Won.number(total)).font(.hero(26))
+                    Text(L10n.tr("원")).font(.notchBody).foregroundStyle(Theme.secondary)
+                }
             }
             .minimumScaleFactor(0.5)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(module.month.month)월 지출 \(Won.text(total))")
+            .accessibilityLabel(L10n.tr("%@ 지출 %@", LifeDates.monthName(module.month.month), Won.text(total)))
             if let budget = module.data.budget {
                 let left = budget - total
                 if left < 0 { Meter(progress: 1).tint(.orange) } else { Meter(progress: Double(total) / Double(budget)) }
                 HStack(spacing: 4) {
                     if left < 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true) }
-                    Text(verbatim: left < 0 ? "예산 \(Won.text(-left)) 초과" : "예산 \(Won.text(left)) 남음")
+                    Text(verbatim: left < 0 ? L10n.tr("예산 %@ 초과", Won.text(-left)) : L10n.tr("예산 %@ 남음", Won.text(left)))
                 }
                 .font(.notchLabel)
                 .foregroundStyle(left < 0 ? .white : Theme.secondary)
                 .minimumScaleFactor(0.8)
-                .help("한 달 예산 \(Won.text(budget))")
+                .help(L10n.tr("한 달 예산 %@", Won.text(budget)))
             } else {
-                Text("예산은 MyNotch 설정의 생활에서").font(.notchLabel).foregroundStyle(Theme.secondary).minimumScaleFactor(0.8)
+                Text(L10n.tr("예산은 MyNotch 설정의 생활에서")).font(.notchLabel).foregroundStyle(Theme.secondary).minimumScaleFactor(0.8)
             }
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -48,13 +53,13 @@ struct SpendingView: View {
                         HStack(spacing: 6) {
                             Image(systemName: Expense.symbol(item.category)).font(.system(size: 9.5)).foregroundStyle(Theme.secondary)
                                 .frame(width: 14).accessibilityHidden(true)
-                            Text(verbatim: item.category).font(.system(size: 11.5))
+                            Text(verbatim: Expense.displayName(item.category)).font(.system(size: 11.5))
                             Spacer(minLength: 4)
                             Text(verbatim: Won.number(item.amount)).font(.system(size: 11.5, weight: .medium, design: .rounded)).monospacedDigit()
                         }
                         .frame(height: 20)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(item.category) \(Won.text(item.amount))")
+                        .accessibilityLabel("\(Expense.displayName(item.category)) \(Won.text(item.amount))")
                     }
                 }
             }
@@ -71,7 +76,7 @@ struct SpendingView: View {
     private func list(_ expenses: [Expense]) -> some View {
         Group {
             if expenses.isEmpty {
-                ModuleMessage(title: "\(module.month.month)월 지출이 없습니다", detail: "위에 금액을 적고 return 키를 누르세요")
+                ModuleMessage(title: L10n.tr("%@ 지출이 없습니다", LifeDates.monthName(module.month.month)), detail: L10n.tr("위에 금액을 적고 return 키를 누르세요"))
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) { ForEach(expenses, content: row) }
@@ -85,10 +90,10 @@ struct SpendingView: View {
 
     @ViewBuilder
     private func row(_ expense: Expense) -> some View {
-        let title = expense.note.isEmpty ? expense.category : expense.note
+        let title = expense.note.isEmpty ? Expense.displayName(expense.category) : expense.note
         if deleting == expense.id {
             LifeDeleteConfirmation(
-                question: "\(Won.text(expense.amount))을 삭제할까요?",
+                question: L10n.tr("%@을 삭제할까요?", Won.text(expense.amount)),
                 delete: { module.deleteExpense(expense.id); deleting = nil }, cancel: { deleting = nil })
         } else {
             LifeRow(name: "\(title) \(Won.text(expense.amount))", edit: { module.editExpense(expense) }, delete: { deleting = expense.id }) {
@@ -99,7 +104,7 @@ struct SpendingView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: title).font(.notchBody).help(title)
-                    Text(verbatim: "\(LifeDates.text(expense.day))" + (expense.note.isEmpty ? "" : " · \(expense.category)"))
+                    Text(verbatim: "\(LifeDates.text(expense.day))" + (expense.note.isEmpty ? "" : " · \(Expense.displayName(expense.category))"))
                         .font(.notchLabel).foregroundStyle(Theme.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,15 +118,15 @@ struct SpendingView: View {
     // MARK: 구독
 
     private var subscriptions: some View {
-        TitledCard(title: "구독", symbol: "arrow.triangle.2.circlepath") {
+        TitledCard(title: L10n.tr("구독"), symbol: "arrow.triangle.2.circlepath") {
             if !module.data.subscriptions.isEmpty {
-                Text(verbatim: "월 \(Won.text(Subscription.monthlyTotal(module.data.subscriptions)))")
+                Text(verbatim: L10n.tr("월 %@", Won.text(Subscription.monthlyTotal(module.data.subscriptions))))
                     .font(.notchLabel).monospacedDigit().foregroundStyle(Theme.secondary)
-                    .help("매년 결제는 12로 나눠 더했습니다")
+                    .help(L10n.tr("매년 결제는 12로 나눠 더했습니다"))
             }
         } content: {
             if module.data.subscriptions.isEmpty {
-                ModuleMessage(title: "구독이 없습니다", detail: "MyNotch 설정의 생활에서\n추가할 수 있습니다")
+                ModuleMessage(title: L10n.tr("구독이 없습니다"), detail: L10n.tr("MyNotch 설정의 생활에서\n추가할 수 있습니다"))
             } else {
                 ScrollView {
                     LazyVStack(spacing: 6) { ForEach(module.upcoming, id: \.subscription.id) { subscription($0.subscription, due: $0.due) } }
@@ -140,9 +145,9 @@ struct SpendingView: View {
             }
             HStack(spacing: 4) {
                 if let pending {
-                    Text(verbatim: "\(pending == module.today ? "오늘" : LifeDates.text(pending)) 결제").foregroundStyle(Theme.secondary)
+                    Text(verbatim: L10n.tr("%@ 결제", pending == module.today ? L10n.tr("오늘") : LifeDates.text(pending))).foregroundStyle(Theme.secondary)
                     Spacer(minLength: 0)
-                    Button("지출로 기록") { module.recordPayment(subscription, due: pending) }
+                    Button(L10n.tr("지출로 기록")) { module.recordPayment(subscription, due: pending) }
                         .buttonStyle(.plain)
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.tint)
@@ -150,11 +155,11 @@ struct SpendingView: View {
                         .frame(height: 20)
                         .background(.tint.opacity(0.16), in: .capsule)
                         .contentShape(.capsule)
-                        .accessibilityLabel("\(subscription.name) \(LifeDates.text(pending)) 결제를 지출로 기록")
+                        .accessibilityLabel(L10n.tr("%@ %@ 결제를 지출로 기록", subscription.name, LifeDates.text(pending)))
                 } else {
                     Text(verbatim: due.dDay(from: module.today)).fontWeight(.semibold).monospacedDigit()
                         .foregroundStyle(due == module.today ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
-                    Text(verbatim: LifeDates.text(due) + (subscription.cycle == .yearly ? " · 매년" : "")).foregroundStyle(Theme.secondary)
+                    Text(verbatim: LifeDates.text(due) + (subscription.cycle == .yearly ? " · " + subscription.cycle.title : "")).foregroundStyle(Theme.secondary)
                 }
             }
             .font(.notchLabel)
@@ -182,21 +187,21 @@ private struct ExpenseForm: View {
     var body: some View {
         let timeZone = module.calendar().timeZone
         HStack(spacing: 6) {
-            TextField("금액", text: draft.amount, prompt: Text("금액").foregroundStyle(Theme.tertiary))
+            TextField(L10n.tr("금액"), text: draft.amount, prompt: Text(L10n.tr("금액")).foregroundStyle(Theme.tertiary))
                 .notchField()
                 .frame(width: 104)
                 .focused($isAmountFocused)
                 .onSubmit(submit)
-            LifeMenu(label: "분류", value: draft.wrappedValue.category) {
-                Picker("분류", selection: draft.category) {
-                    ForEach(Expense.categories, id: \.self) { Text(verbatim: $0).tag($0) }
+            LifeMenu(label: L10n.tr("분류"), value: Expense.displayName(draft.wrappedValue.category)) {
+                Picker(L10n.tr("분류"), selection: draft.category) {
+                    ForEach(Expense.categories, id: \.self) { Text(verbatim: Expense.displayName($0)).tag($0) }
                 }
             }
-            TextField("메모", text: draft.note, prompt: Text("메모 (선택)").foregroundStyle(Theme.tertiary))
+            TextField(L10n.tr("메모", en: "Note"), text: draft.note, prompt: Text(L10n.tr("메모 (선택)")).foregroundStyle(Theme.tertiary))
                 .notchField()
                 .onSubmit(submit)
             // 팝오버를 쓰는 모양은 패널의 키보드 포커스를 빼앗아 노치를 닫는다.
-            DatePicker("날짜", selection: Binding(
+            DatePicker(L10n.tr("날짜"), selection: Binding(
                 get: { (draft.wrappedValue.day ?? module.today).noon(in: timeZone) },
                 set: { draft.wrappedValue.day = CalendarDay($0, in: timeZone) }
             ), displayedComponents: .date)
@@ -206,13 +211,13 @@ private struct ExpenseForm: View {
             .fixedSize()
             Button { lifeFinishComposing(); submit() } label: { Image(systemName: isEditing ? "checkmark" : "plus") }
                 .buttonStyle(IconButtonStyle(prominent: isEditing))
-                .accessibilityLabel(isEditing ? "저장" : "지출 추가")
-                .help(isEditing ? "저장" : "지출 추가")
+                .accessibilityLabel(isEditing ? L10n.tr("저장") : L10n.tr("지출 추가"))
+                .help(isEditing ? L10n.tr("저장") : L10n.tr("지출 추가"))
             if isEditing {
                 Button { module.editingExpense = nil } label: { Image(systemName: "xmark") }
                     .buttonStyle(IconButtonStyle(quiet: true))
-                    .accessibilityLabel("수정 취소")
-                    .help("수정 취소")
+                    .accessibilityLabel(L10n.tr("수정 취소"))
+                    .help(L10n.tr("수정 취소"))
             }
         }
         // 고치기 시작하면 새 입력 칸으로 바꿔, 쓰던 글이 섞이지 않게 한다.
