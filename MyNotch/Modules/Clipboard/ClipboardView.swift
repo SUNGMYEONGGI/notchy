@@ -5,6 +5,8 @@ struct ClipboardView: View {
     @State var showsSnippets = false
     @State var query = ""
     @State var confirmsClear = false
+    /// QR 코드로 보고 있는 글자. 노치를 닫으면 함께 사라진다.
+    @State var qrText: String?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -15,12 +17,14 @@ struct ClipboardView: View {
                     // 저장하거나 취소한 뒤 사라지는 입력 칸이 값을 한 번 더 써도 끝난 편집을 되살리지 않는다.
                     if module.snippets.draft?.id == $0.id { module.snippets.draft = $0 }
                 })
+            } else if let qrText {
+                ClipQRView(text: qrText, module: module) { self.qrText = nil }
             } else {
                 if confirmsClear { clearConfirmation } else { toolbar }
                 if !showsSnippets, !module.items.isEmpty { recordingStatus }
             }
             if let problem = module.problem { strip(problem, symbol: "exclamationmark.triangle.fill") }
-            if module.snippets.draft == nil {
+            if module.snippets.draft == nil, qrText == nil {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -35,6 +39,7 @@ struct ClipboardView: View {
         HStack(spacing: 8) {
             Segments(label: L10n.tr("보기"), options: [(false, L10n.tr("기록", en: "History")), (true, L10n.tr("스니펫"))], selection: $showsSnippets)
             QueryField(prompt: L10n.tr("기록과 스니펫 검색"), text: $query)
+            icon(HotKeys.Action.plainText.title, "textformat") { Task { await module.stripFormatting() } }
             if showsSnippets {
                 icon(L10n.tr("새 스니펫"), "plus", prominent: true) { module.snippets.draft = Snippet() }
             } else {
@@ -121,7 +126,7 @@ struct ClipboardView: View {
             snippetList
         } else if !module.items.isEmpty {
             list {
-                ForEach(module.items) { ClipboardRow(item: $0, module: module) }
+                ForEach(module.items) { ClipboardRow(item: $0, module: module, qrText: $qrText) }
             }
         } else if module.isPaused {
             ModuleMessage(symbol: "pause.fill", title: L10n.tr("기록을 멈췄습니다"), detail: L10n.tr("지금 복사하는 내용은 저장하지 않습니다")) {
@@ -150,7 +155,7 @@ struct ClipboardView: View {
                 }
                 if !items.isEmpty {
                     header(L10n.tr("기록", en: "History"))
-                    ForEach(items) { ClipboardRow(item: $0, module: module) }
+                    ForEach(items) { ClipboardRow(item: $0, module: module, qrText: $qrText) }
                 }
             }
         }
@@ -188,43 +193,43 @@ struct ClipboardView: View {
     }
 }
 
-/// 복사한 텍스트의 종류. 아이콘을 고를 때만 쓴다.
+/// 복사한 텍스트의 종류. 아이콘과 쓸 수 있는 동작을 고를 때 쓴다.
 enum ClipKind: Equatable {
     case text, link, file
-    case color(red: Double, green: Double, blue: Double)
+    case color(ClipColor)
 
     init(_ text: String) {
         let line = text.oneLine
-        if let color = Self.color(line) {
-            self = color
-        } else if line.contains(" ") {
-            // 공백이 있는 경로도 있지만 문장을 파일로 보이게 하는 것보다 낫다.
-            self = .text
-        } else if line.hasPrefix("https://") || line.hasPrefix("http://") {
+        // `oneLine`은 앞부분만 남기므로 긴 글은 색으로 보지 않는다.
+        if text.utf8.count <= 200, let color = ClipColor(line) {
+            self = .color(color)
+        } else if line.prefix(4).lowercased() == "http", Self.isLink(text) {
             self = .link
         } else {
-            self = ["file://", "/Users/", "~/"].contains { line.hasPrefix($0) } ? .file : .text
+            // 공백이 있는 경로도 있지만 문장을 파일로 보이게 하는 것보다 낫다.
+            self = !line.contains(" ") && ["file://", "/Users/", "~/"].contains { line.hasPrefix($0) } ? .file : .text
         }
     }
 
-    /// `#RGB`와 `#RRGGBB`만 색으로 본다.
-    private static func color(_ line: String) -> Self? {
-        guard line.wholeMatch(of: /#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})/) != nil else { return nil }
-        let digits = line.dropFirst().compactMap(\.hexDigitValue)
-        let parts = digits.count == 3 ? digits.map { $0 * 17 } : stride(from: 0, to: 6, by: 2).map { digits[$0] * 16 + digits[$0 + 1] }
-        return .color(red: Double(parts[0]) / 255, green: Double(parts[1]) / 255, blue: Double(parts[2]) / 255)
+    /// 앞뒤 공백을 뺀 글자 전체가 웹 주소인지.
+    private static func isLink(_ text: String) -> Bool {
+        let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.contains(where: \.isWhitespace),
+              let url = URL(string: address), let scheme = url.scheme?.lowercased() else { return false }
+        return ["http", "https"].contains(scheme) && url.host()?.isEmpty == false
     }
 }
 
 private struct ClipboardRow: View {
     let item: ClipboardItem
     let module: ClipboardModule
+    @Binding var qrText: String?
 
     var body: some View {
         let kind = item.image == nil ? ClipKind(item.text) : nil
         ClipRow(
             symbol: kind?.symbol ?? "photo", swatch: kind?.swatch, title: item.text.oneLine, detail: detail,
-            isPinned: item.pinned, isCopied: module.copiedID == item.id, actions: actions
+            isPinned: item.pinned, isCopied: module.copiedID == item.id, actions: actions(for: kind)
         ) {
             Task { await module.copy(item) }
         } thumbnail: {
@@ -232,8 +237,23 @@ private struct ClipboardRow: View {
         }
     }
 
-    private var actions: [ClipRowAction] {
-        [
+    private func actions(for kind: ClipKind?) -> [ClipRowAction] {
+        var formats: [ClipRowAction] = []
+        if case .color(let color) = kind {
+            formats = color.formats.map { format in
+                ClipRowAction(label: L10n.tr("%@로 복사", en: "Copy as %@", format.name), symbol: "paintpalette") {
+                    Task { await module.copy(format.text, from: item) }
+                }
+            }
+        }
+        return [
+            formats.isEmpty ? nil : ClipRowAction(
+                label: L10n.tr("다른 색 형식으로 복사", en: "Copy in Another Format"), symbol: "paintpalette", children: formats) {},
+            kind.map { kind in
+                ClipRowAction(label: L10n.tr("QR 코드 보기", en: "Show QR Code"), symbol: "qrcode", isMenuOnly: kind != .link) {
+                    qrText = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            },
             item.image == nil ? ClipRowAction(label: L10n.tr("스니펫으로 저장"), symbol: "quote.opening") { module.snippets.draft = Snippet(text: item.text) } : nil,
             ClipRowAction(label: item.pinned ? L10n.tr("고정 해제") : L10n.tr("고정"), symbol: item.pinned ? "pin.slash" : "pin") { module.togglePin(item) },
             ClipRowAction(label: L10n.tr("삭제"), symbol: "trash") { module.delete(item) },
@@ -257,13 +277,17 @@ private extension ClipKind {
     }
 
     var swatch: Color? {
-        if case .color(let red, let green, let blue) = self { Color(red: red, green: green, blue: blue) } else { nil }
+        if case .color(let color) = self { color.color } else { nil }
     }
 }
 
 struct ClipRowAction {
     let label: String
     let symbol: String
+    /// 줄에 아이콘으로 두지 않고 우클릭 메뉴와 VoiceOver 동작에만 넣는다.
+    var isMenuOnly = false
+    /// 있으면 아이콘을 눌렀을 때 이 동작들을 메뉴로 펼친다.
+    var children: [ClipRowAction] = []
     let run: () -> Void
 }
 
@@ -282,7 +306,7 @@ struct ClipRow<Thumbnail: View>: View {
     @ViewBuilder var thumbnail: Thumbnail
 
     @State var isHovering = false
-    /// 0은 복사, 1부터는 `actions`의 순서.
+    /// 0은 복사, 1부터는 아이콘의 순서.
     @FocusState private var focus: Int?
 
     var body: some View {
@@ -344,17 +368,30 @@ struct ClipRow<Thumbnail: View>: View {
 
     private var actionIcons: some View {
         HStack(spacing: 2) {
-            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-                Button(action: action.run) { Image(systemName: action.symbol) }
-                    .buttonStyle(IconButtonStyle(size: 26, quiet: true))
-                    .focused($focus, equals: index + 1)
-                    .help(action.label)
-                    .accessibilityLabel(action.label)
+            ForEach(Array(actions.filter { !$0.isMenuOnly }.enumerated()), id: \.offset) { index, action in
+                Group {
+                    if action.children.isEmpty {
+                        Button(action: action.run) { Image(systemName: action.symbol) }
+                    } else {
+                        Menu { buttons(action.children) } label: { Image(systemName: action.symbol) }
+                            .menuStyle(.button)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            // 메뉴의 아이콘은 버튼 스타일의 글자색을 따르지 않아 옆 아이콘보다 밝다.
+                            .opacity(0.77)
+                    }
+                }
+                .buttonStyle(IconButtonStyle(size: 26, quiet: true))
+                .focused($focus, equals: index + 1)
+                .help(action.label)
+                .accessibilityLabel(action.label)
             }
         }
     }
 
-    private var buttons: some View {
+    private var buttons: some View { buttons(actions.flatMap { $0.children.isEmpty ? [$0] : $0.children }) }
+
+    private func buttons(_ actions: [ClipRowAction]) -> some View {
         ForEach(actions, id: \.label) { Button($0.label, systemImage: $0.symbol, action: $0.run) }
     }
 
