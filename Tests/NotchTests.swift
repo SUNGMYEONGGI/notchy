@@ -104,6 +104,8 @@ struct WingTests {
         let long = Wing(CompactContent(symbol: "music.note", text: String(repeating: "긴 제목 ", count: 20)), maxWidth: 110)
         #expect(short.width < long.width)
         #expect(long.width == 110)
+        let volume = Notice(id: "v", symbol: "speaker.fill", text: "60%", level: 0.6)
+        #expect(Wing.choose(notice: volume, modules: []).first.map { $0.content.level == 0.6 && $0.width > Wing(CompactContent(symbol: "speaker.fill", text: "60%"), maxWidth: 170).width } == true)
         // 숫자가 바뀔 때마다 창 크기가 흔들리지 않아야 한다.
         #expect(Wing(timer, maxWidth: 110).width == Wing(CompactContent(symbol: "timer", text: "11:11"), maxWidth: 110).width)
     }

@@ -105,6 +105,7 @@ struct NotchView: View {
         if let notice = controller.notices.current {
             HStack(spacing: 5) {
                 Image(systemName: notice.symbol).foregroundStyle(notice.priority == .alert ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                if let level = notice.level { Meter(progress: level).frame(width: Wing.meterWidth) }
                 Text(verbatim: notice.text)
             }
             .font(.system(size: 12, weight: .semibold))
@@ -253,6 +254,7 @@ struct NotchView: View {
             Image(systemName: wing.content.symbol)
                 .foregroundStyle(.tint)
                 .frame(width: Wing.symbolWidth)
+            if let level = wing.content.level { Meter(progress: level).frame(width: Wing.meterWidth) }
             if !wing.content.text.isEmpty {
                 Text(verbatim: wing.content.text).font(Font(Wing.font)).lineLimit(1)
             }

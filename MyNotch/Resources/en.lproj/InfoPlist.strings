@@ -1,3 +1,5 @@
-"NSAppleEventsUsageDescription" = "Used to display the current Spotify track and control playback.";
+"NSAppleEventsUsageDescription" = "Used to display the current Spotify or Apple Music track and control playback.";
 "NSCalendarsFullAccessUsageDescription" = "Used to show upcoming events and meeting links in the notch.";
 "NSRemindersFullAccessUsageDescription" = "Used to show and complete Apple Reminders inside Tasks.";
+"NSBluetoothAlwaysUsageDescription" = "Used to show battery levels of Bluetooth devices and to connect or disconnect them.";
+"NSCameraUsageDescription" = "Used to show your camera in the Mirror tab. Video is never saved or sent.";

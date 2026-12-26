@@ -132,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .launcher:
             (registry.modules.first { $0.id == "workspace" } as? WorkspaceModule)?.focusLauncher()
             notch?.open("workspace")
+        default: registry.enabled.forEach { $0.handle(action) }
         }
     }
 

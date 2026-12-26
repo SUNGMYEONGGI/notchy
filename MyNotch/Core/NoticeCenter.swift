@@ -17,6 +17,8 @@ struct Notice: Equatable {
     var text: String
     var priority = Priority.status
     var duration: TimeInterval = 4
+    /// 볼륨처럼 양을 보여 줄 때만 쓴다. 0에서 1 사이.
+    var level: Double?
 }
 
 /// 모듈이 보낸 알림 중 지금 표시할 하나를 고른다.
