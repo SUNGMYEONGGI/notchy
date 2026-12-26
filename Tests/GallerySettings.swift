@@ -5,7 +5,7 @@ import Testing
 /// 설정 창의 새 화면을 PNG로 저장한다.
 @Suite(.enabled(if: galleryFolder != nil), .serialized)
 struct SettingsGallery {
-    @Test(arguments: ["context", "shortcuts", "data", "timer"]) func pane(_ name: String) async throws {
+    @Test(arguments: ["context", "shortcuts", "data", "timer", "mirror"]) func pane(_ name: String) async throws {
         let folder = try #require(galleryFolder)
         let defaults = MemoryDefaults()
         let registry = ModuleRegistry(modules: [HomeModule(), FakeModule("workspace")], defaults: defaults)
@@ -22,6 +22,7 @@ struct SettingsGallery {
         case "timer": AnyView(TimerSettingsView(module: TimerModule(
             notices: NoticeCenter(), directory: .temporaryDirectory.appending(path: UUID().uuidString),
             player: AmbientPlayer(play: { _, _ in }, setGain: { _ in }, stop: { _ in }))))
+        case "mirror": MirrorModule(notices: NoticeCenter(), camera: FakeCamera().client, mic: FakeMic().system, defaults: defaults).settingsView!
         default: AnyView(DataSettings())
         }
         let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: 500, height: name == "timer" ? 700 : 420), styleMask: [.titled], backing: .buffered, defer: false)

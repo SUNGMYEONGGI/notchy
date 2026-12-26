@@ -105,7 +105,7 @@ struct StabilityTests {
         let finalNames = try files.contentsOfDirectory(atPath: data.path)
         #expect(!finalNames.contains { $0.contains("corrupt") })
         let allIDs = makeModules(notices: notices).map(\.id)
-        #expect(allIDs.count == 16 && Set(allIDs).count == 16)
+        #expect(allIDs.count == 17 && Set(allIDs).count == 17)
     }
 }
 

@@ -8,7 +8,7 @@ struct LocalizationTests {
         text.unicodeScalars.contains { (0xAC00...0xD7A3).contains($0.value) || (0x3131...0x318E).contains($0.value) }
     }
 
-    @Test func englishBundleResolvesAll16ModuleTitles() {
+    @Test func englishBundleResolvesEveryModuleTitles() {
         L10n.withLanguage(.en) {
             #expect(L10n.isEnglish)
             let expected: [String: String] = [
@@ -19,6 +19,7 @@ struct LocalizationTests {
                 "timer": "Timer",
                 "notes": "Notes",
                 "calendar": "Calendar",
+                "mirror": "Mirror",
                 "tasks": "Tasks",
                 "system": "System",
                 "audio": "Sound",
@@ -30,7 +31,7 @@ struct LocalizationTests {
                 "automation": "Automation",
             ]
             let modules = makeModules(notices: NoticeCenter())
-            #expect(modules.count == 16)
+            #expect(modules.count == expected.count)
             for module in modules {
                 #expect(module.title == expected[module.id], "Unexpected title for \(module.id): \(module.title)")
                 #expect(!hasHangul(module.title), "Hangul leaked in \(module.id): \(module.title)")
