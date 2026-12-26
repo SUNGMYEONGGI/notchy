@@ -50,6 +50,10 @@ struct CompactContent: Equatable {
     var text: String
     /// 0에서 1 사이의 양. 있으면 글자 앞에 짧은 막대를 그린다.
     var level: Double?
+    /// 있으면 기호 자리에 작은 그림을 그린다.
+    var image: CGImage?
+    /// 글자 뒤에 움직이는 이퀄라이저 막대를 그린다.
+    var isPlaying = false
 }
 
 enum NotchLayout {

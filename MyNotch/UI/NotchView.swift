@@ -251,13 +251,20 @@ struct NotchView: View {
 
     private func wing(_ wing: Wing) -> some View {
         HStack(spacing: Wing.spacing) {
-            Image(systemName: wing.content.symbol)
-                .foregroundStyle(.tint)
-                .frame(width: Wing.symbolWidth)
+            if let image = wing.content.image {
+                Image(decorative: image, scale: 2).resizable().interpolation(.high).scaledToFill()
+                    .frame(width: Wing.imageWidth, height: Wing.imageWidth)
+                    .clipShape(.rect(cornerRadius: 4.5, style: .continuous))
+            } else {
+                Image(systemName: wing.content.symbol)
+                    .foregroundStyle(.tint)
+                    .frame(width: Wing.symbolWidth)
+            }
             if let level = wing.content.level { Meter(progress: level).frame(width: Wing.meterWidth) }
             if !wing.content.text.isEmpty {
                 Text(verbatim: wing.content.text).font(Font(Wing.font)).lineLimit(1)
             }
+            if wing.content.isPlaying { Equalizer(color: controller.settings.accent.color(for: nil)) }
         }
         .font(.system(size: 11))
         .padding(.horizontal, Wing.padding)
