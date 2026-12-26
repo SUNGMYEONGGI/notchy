@@ -7,23 +7,46 @@
 <meta name="description" content="A personal macOS app built with SwiftUI and AppKit. 17 modules inside your MacBook notch: music, files, a camera mirror, clipboard, timers, calendar, tasks, workspaces, developer and research tools, usage logs, life tracking, and automation.">
 <meta property="og:title" content="MyNotch: MacBook Notch Utility">
 <meta property="og:description" content="17 modules in SwiftUI and AppKit. $0 paid APIs, 0.06% idle CPU, English and Korean UI.">
-<meta property="og:image" content="screens/home.webp">
+<meta property="og:image" content="https://sungmyeonggi.github.io/notchy/screens/home.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="main.js"></script>
 </head>
 <body>
+<!-- Icons: Lucide, ISC License, https://lucide.dev/license -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.268 21a2 2 0 0 0 3.464 0m-10.47-5.674A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M8 2v3m8-3v3"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/></g></symbol>
+<symbol id="i-chart-column" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v16a2 2 0 0 0 2 2h16m-3-4V9m-5 8V5M8 17v-3"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></g></symbol>
+<symbol id="i-code-xml" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m18 16l4-4l-4-4M6 8l-4 4l4 4m8.5-12l-5 16"/></symbol>
+<symbol id="i-file-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5m-8 10v-6m-3 3l3 3l3-3"/></g></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m12 14l4-4M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+<symbol id="i-house" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></g></symbol>
+<symbol id="i-leaf" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11 20a10 10 0 0 0 10-10a25.9 25.9 0 0 0-1.04-7.281a1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20"/><path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13"/></g></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m16 6l4 14M12 6v14M8 8v12M4 4v16"/></symbol>
+<symbol id="i-list-checks" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5h8m-8 7h8m-8 7h8M3 17l2 2l4-4M3 7l2 2l4-4"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></g></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m21 21l-4.34-4.34"/><circle cx="11" cy="11" r="8"/></g></symbol>
+<symbol id="i-sigma" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"/></symbol>
+<symbol id="i-sticky-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/></g></symbol>
+<symbol id="i-timer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 2h4m-2 12l3-3"/><circle cx="12" cy="14" r="8"/></g></symbol>
+<symbol id="i-volume-2" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6m3.364 3.364a9 9 0 0 0 0-12.728"/></symbol>
+<symbol id="i-webcam" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="10" r="8"/><circle cx="12" cy="10" r="3"/><path d="M7 22h10m-5 0v-4"/></g></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></symbol>
+</defs></svg>
 <header class="nav">
   <div class="rail nav-in">
     <a class="brand" href="./"><img src="icon.png" width="28" height="28" alt="">MyNotch</a>
     <nav aria-label="Main navigation">
-      <a href="#demo">Demo</a>
-      <a href="#architecture">Architecture</a>
-      <a href="#features">Modules</a>
+      <a href="#demo">Try it</a>
+      <a href="#tour">Tour</a>
+            <a href="#modules">Modules</a>
+      <a href="#architecture">How it works</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
       <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle light or dark theme" title="Toggle theme">
@@ -40,95 +63,160 @@
 
 <main class="rail">
   <section class="hero">
-    <a class="pill" href="#architecture"><span class="pill-dot"></span>17 Modules · $0 Paid APIs · 0.06% Idle CPU</a>
+    <div class="hang" aria-hidden="true"><span class="eyes" data-mood="open" data-follow></span></div>
     <h1>17 daily tools,<br>inside the MacBook notch.</h1>
-    <p class="lede">Open Spotify and Apple Music controls, files, PDFs, clipboard history, timers, calendar, tasks, workspaces, dev and research tools, usage stats, habits, and automation from the top of your screen. Built in SwiftUI and AppKit for local use, in English and Korean.</p>
+    <p class="lede">Lyrics, files, clipboard, timers, meetings, and the tools you build and study with. Move the pointer to the top of the screen and they open. Native SwiftUI and AppKit, free, no account.</p>
     <div class="cta">
-      <a class="btn primary" href="#install">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
-        Install on MacBook
-      </a>
+      <a class="btn primary" href="#install"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg> Install on MacBook</a>
       <a class="btn" href="https://github.com/SUNGMYEONGGI/notchy">View on GitHub</a>
     </div>
-    <p class="release" id="release">Apple Silicon MacBook (notch) · macOS 27 or later · SwiftUI + AppKit</p>
-    <div class="cast" id="cast" aria-label="Jump to module preview"></div>
+    <p class="release" id="release">macOS 27 or later, English and Korean</p>
   </section>
 
-  <section class="demo" id="demo" aria-label="Interactive MyNotch notch preview">
-    <div class="glow" aria-hidden="true"></div>
-    <div class="app">
-      <div class="app-bar">
-        <i></i><i></i><i></i>
-        <span class="title">MyNotch · App Renders</span>
-        <div class="bar-actions">
-          <button type="button" class="chip-btn" id="auto-play" aria-pressed="false">Auto-cycle</button>
-          <button type="button" class="chip-btn" id="toggle-notch">Collapse</button>
+  <section class="demo" id="demo" aria-label="Interactive notch">
+    <div class="mac"><div class="mac-screen" id="stage">
+      <div class="mac-menu" aria-hidden="true"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span class="clock"></span></div>
+      <div class="live" id="live">
+        <button type="button" class="notch" id="notch" aria-expanded="false" aria-label="Open the notch"><span class="wing left"></span><span class="cam"></span><span class="wing right"></span></button>
+        <div class="panel" id="panel">
+          <img id="panel-img" src="screens/media.webp" width="1440" height="664" alt="">
+          <div class="drop"><span class="eyes" data-mood="wide" data-follow></span><b>Drop Here</b><span>Added to Files. Originals stay in place.</span></div>
         </div>
       </div>
-      <div class="desktop" id="desktop" data-open="true">
-        <div class="mac-menu" aria-hidden="true">
-          <b>Finder</b><span>File</span><span>Edit</span><span>View</span>
-          <div class="right"><span>82%</span><em id="menu-clock">5:50 PM</em></div>
-        </div>
-        <div class="notch-stage">
-          <button type="button" class="notch-compact" id="notch-compact" aria-label="Expand notch">
-            <span class="wing"><i class="wing-dot" style="background:#54e085"></i>Midnight Signal</span>
-            <span class="wing-gap"></span>
-            <span class="wing time"><i class="wing-dot" style="background:#ff805c"></i>24:12</span>
-          </button>
-          <div class="notch-expanded">
-            <img id="notch-screen" src="screens/home.webp" width="1392" height="664" alt="MyNotch Home module screenshot">
-          </div>
-        </div>
-        <div class="dock-hint">Click the collapsed notch to expand it, or pick any tab below to preview a module</div>
-      </div>
-      <div class="switcher-wrap">
-        <div class="mod-tabs" id="mod-tabs" role="tablist" aria-label="Module selector"></div>
-        <p class="demo-caption" id="demo-caption"></p>
-      </div>
+      <button type="button" class="file" id="file" aria-label="Q4-Report.pdf. Drag it onto the notch, or press to send it there."><i>PDF</i>Q4-Report.pdf</button>
+    </div></div>
+    <div class="states" id="states" role="group" aria-label="What the notch is showing">
+      <button type="button" data-state="music" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>Lyrics</button>
+      <button type="button" data-state="volume" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-volume-2"/></svg>Volume</button>
+      <button type="button" data-state="timer" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg>Focus timer</button>
+      <button type="button" data-state="done" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Alert</button>
+      <button type="button" data-state="drop" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-file-down"/></svg>Drop a file</button>
+      <button type="button" data-state="open" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-house"/></svg>Open panel</button>
+    </div>
+    <p class="demo-caption" id="demo-caption" aria-live="polite"></p>
+    <dl class="facts">
+      <div><dt>17</dt><dd>modules, each with an off switch</dd></div>
+      <div><dt>$0</dt><dd>and no account or paid API</dd></div>
+      <div><dt>0.06%</dt><dd>idle CPU, v1.0, 10 minutes</dd></div>
+      <div><dt>700+</dt><dd>automated tests</dd></div>
+    </dl>
+  </section>
+
+  <section class="tour" id="tour" aria-label="Tour of every screen">
+    <div class="tour-pin">
+      <div class="tour-head"><h2>A tour of the panel</h2><p>Scroll through it, or pick a screen from the Dock.</p></div>
+      <div class="mac"><div class="mac-screen">
+        <div class="mac-menu" aria-hidden="true"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span class="clock"></span></div>
+        <div class="tour-shot" id="tour-shot"><img src="screens/home.webp" width="1440" height="664" alt="MyNotch Home screen"></div>
+        <div class="dock" id="dock" role="group" aria-label="Screens"></div>
+      </div></div>
+      <div class="tour-bar" aria-hidden="true"><i id="tour-progress"></i></div>
+      <div class="tour-caption" id="tour-caption" aria-live="polite"></div>
     </div>
   </section>
 
-  <section class="logos" aria-label="Local macOS frameworks and tools integrated">
-    <p>Built on public macOS frameworks and local tools, with no cloud backend</p>
-    <div class="marquee" id="marquee"></div>
+  <section class="uses" id="uses">
+    <div class="head"><h2>One notch, four kinds of day</h2></div>
+    <div class="quad">
+      <article><h3>Deep work</h3><p>Start a Pomodoro with rain in the background, keep the Mac awake, and see at the end of the week where the hours went.</p><div class="chips"><button type="button" data-goto="timer" style="--hue:#ff805c"><svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg>Timer</button><button type="button" data-goto="system" style="--hue:#9edb66"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg>System</button><button type="button" data-goto="usage" style="--hue:#f59e6b"><svg class="ic" aria-hidden="true"><use href="#i-chart-column"/></svg>Usage</button></div></article>
+      <article><h3>Study and research</h3><p>Count down to the deadline in the conference's own time zone, pull a paper in by arXiv ID, and build the draft.</p><div class="chips"><button type="button" data-goto="research" style="--hue:#ed94e6"><svg class="ic" aria-hidden="true"><use href="#i-library"/></svg>Research</button><button type="button" data-goto="latex" style="--hue:#ed94e6"><svg class="ic" aria-hidden="true"><use href="#i-sigma"/></svg>LaTeX</button><button type="button" data-goto="tasks" style="--hue:#5cd6d1"><svg class="ic" aria-hidden="true"><use href="#i-list-checks"/></svg>Tasks</button><button type="button" data-goto="files" style="--hue:#66b3ff"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg>Files</button></div></article>
+      <article><h3>Building and shipping</h3><p>Open the whole project in one click, free a stuck port, and let the notch tell you when the tests finish.</p><div class="chips"><button type="button" data-goto="workspace" style="--hue:#8f9eff"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg>Workspace</button><button type="button" data-goto="launcher" style="--hue:#8f9eff"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Launcher</button><button type="button" data-goto="developer" style="--hue:#5cccf5"><svg class="ic" aria-hidden="true"><use href="#i-code-xml"/></svg>Developer</button><button type="button" data-goto="automation" style="--hue:#e6cc75"><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>Automation</button></div></article>
+      <article><h3>The rest of the day</h3><p>Skip a song, join the next meeting, check your hair, and find the link you copied an hour ago.</p><div class="chips"><button type="button" data-goto="media" style="--hue:#54e085"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>Media</button><button type="button" data-goto="calendar" style="--hue:#ff7078"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg>Calendar</button><button type="button" data-goto="mirror" style="--hue:#c7d9fa"><svg class="ic" aria-hidden="true"><use href="#i-webcam"/></svg>Mirror</button><button type="button" data-goto="clipboard" style="--hue:#fab35c"><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Clipboard</button></div></article>
+    </div>
+  </section>
+
+  <section class="face" id="face">
+    <div class="face-notch"><span class="eyes" id="face-eyes" data-mood="open" data-follow></span></div>
+    <h2>It looks back</h2>
+    <p id="face-text"></p>
+    <div class="moods" id="moods" role="group" aria-label="Expressions">
+      <button type="button" data-mood="open" aria-pressed="true">Awake</button>
+      <button type="button" data-mood="wide" aria-pressed="false">Alert</button>
+      <button type="button" data-mood="focus" aria-pressed="false">Focusing</button>
+      <button type="button" data-mood="happy" aria-pressed="false">Done</button>
+      <button type="button" data-mood="sleep" aria-pressed="false">On a break</button>
+      <button type="button" data-mood="worried" aria-pressed="false">Problem</button>
+    </div>
+  </section>
+
+  <section class="modules" id="modules">
+    <div class="head"><h2>Every module</h2><p>Turn off what you do not need. A module that is off runs no timers and watches nothing.</p></div>
+    <ul class="mods" id="mods">
+      <li><button type="button" data-module="home" data-shot="home" style="--hue:#c9ccd6">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-house"/></svg></span><b>Home</b><span class="desc">Summary cards for music, timer, calendar, tasks, system, usage, and life. Click a card title to open that tab.</span></button></li>
+      <li><button type="button" data-module="media" data-shot="media" style="--hue:#54e085">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg></span><b>Media</b><span class="desc">Spotify and Apple Music controls with cover art and synced lyrics. The closed notch shows the line being sung.</span></button></li>
+      <li><button type="button" data-module="files" data-shot="files" style="--hue:#66b3ff">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg></span><b>Files</b><span class="desc">Drop files to hold them, drag them back out. Merge PDFs, convert images and video, run OCR, zip, and tidy Downloads with undo.</span></button></li>
+      <li><button type="button" data-module="clipboard" data-shot="clipboard" style="--hue:#fab35c">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg></span><b>Clipboard</b><span class="desc">Searchable history that skips password managers. Snippets, color swatches, QR codes for links, and plain-text paste.</span></button></li>
+      <li><button type="button" data-module="timer" data-shot="timer" style="--hue:#ff805c">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg></span><b>Timer</b><span class="desc">Countdown and Pomodoro with focus sounds: noise, rain, or your own file. Finished focus time is added to Usage.</span></button></li>
+      <li><button type="button" data-module="notes" data-shot="notes" style="--hue:#ffd461">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><b>Notes</b><span class="desc">Notes that save as you type, with search, pinning, and export.</span></button></li>
+      <li><button type="button" data-module="calendar" data-shot="calendar" style="--hue:#ff7078">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg></span><b>Calendar</b><span class="desc">Today's schedule with a Join button for meeting links, and alerts that arrive while the notch is closed.</span></button></li>
+      <li><button type="button" data-module="mirror" data-shot="mirror" style="--hue:#c7d9fa">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-webcam"/></svg></span><b>Mirror</b><span class="desc">Check your camera before a call. It runs only while the tab is open. Mute the microphone from the same place.</span></button></li>
+      <li><button type="button" data-module="tasks" data-shot="tasks" style="--hue:#5cd6d1">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-list-checks"/></svg></span><b>Tasks</b><span class="desc">A checklist, D-day countdowns for deadlines, and Apple Reminders if you want them.</span></button></li>
+      <li><button type="button" data-module="system" data-shot="system" style="--hue:#9edb66">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg></span><b>System</b><span class="desc">Battery, CPU, memory, and network with recent history. Keep Awake, Bluetooth battery levels, displays, and safe eject.</span></button></li>
+      <li><button type="button" data-module="audio" data-shot="sound" style="--hue:#bd99ff">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-volume-2"/></svg></span><b>Sound</b><span class="desc">Volume, mute, and output device in one place, plus global shortcuts that show the level in the closed notch.</span></button></li>
+      <li><button type="button" data-module="workspace" data-shot="workspace" style="--hue:#8f9eff">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></span><b>Workspace</b><span class="desc">Open the apps, folders, files, and links for a job together, and put their windows back where they were.</span></button></li>
+      <li><button type="button" data-module="launcher" data-shot="launcher" style="--hue:#8f9eff">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span><b>Launcher</b><span class="desc">Part of Workspace. Find apps and scripts by name or Hangul initials, or type math, units, time zones, and currency.</span></button></li>
+      <li><button type="button" data-module="developer" data-shot="developer" style="--hue:#5cccf5">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-code-xml"/></svg></span><b>Developer</b><span class="desc">Git status, local ports, Docker, and SSH shortcuts. Get an alert when a long build or test run ends.</span></button></li>
+      <li><button type="button" data-module="research" data-shot="research" style="--hue:#ed94e6">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-library"/></svg></span><b>Research</b><span class="desc">Conference deadlines in AoE or any time zone, papers from arXiv, BibTeX, and Zotero, and links to project folders.</span></button></li>
+      <li><button type="button" data-module="latex" data-shot="latex" style="--hue:#ed94e6">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-sigma"/></svg></span><b>LaTeX</b><span class="desc">Part of Research. Build a paper without shell escape and read its errors and warnings as a list.</span></button></li>
+      <li><button type="button" data-module="usage" data-shot="usage" style="--hue:#f59e6b">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-chart-column"/></svg></span><b>Usage</b><span class="desc">Time per app, focus sessions, and finished tasks by day or week, with CSV export. It never reads window titles or keys.</span></button></li>
+      <li><button type="button" data-module="life" data-shot="life" style="--hue:#ff8fb3">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-leaf"/></svg></span><b>Life</b><span class="desc">Habits, spending against a monthly budget, subscription reminders, and interval workout timers.</span></button></li>
+      <li><button type="button" data-module="automation" data-shot="automation" style="--hue:#e6cc75">
+        <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg></span><b>Automation</b><span class="desc">Run your own scripts on a schedule, an app switch, a folder change, or a device event. Dry run, cooldown, and one off switch.</span></button></li>
+    </ul>
   </section>
 
   <section class="sdk" id="architecture">
     <div class="head">
-      <h2>Low idle cost and explicit safeguards</h2>
+      <h2>How it stays light and safe</h2>
       <p>Each module implements an isolated <code>NotchModule</code> protocol. When you turn a module off, it stops its observers and timers. External commands run through a shared allowlist and secret redactor.</p>
     </div>
     <div class="beams" id="beams">
       <svg class="beam-svg" aria-hidden="true"></svg>
       <div class="col">
-        <div class="node" data-id="hover">Notch Hover · File Drop</div>
+        <div class="node" data-id="hover">Notch hover, file drop</div>
         <div class="node" data-id="hotkey">Global Hotkeys (Carbon)</div>
         <div class="node" data-id="event">App, Folder &amp; Device Events</div>
       </div>
       <div class="col">
-        <div class="node sdk-node" data-id="engine" data-from="hover hotkey"><b>NotchEngine · ContextSwitcher</b><small>State machine, app tabs, focus rules</small></div>
-        <div class="node sdk-node" data-id="runner" data-from="event"><b>ProcessRunner · ScriptLibrary</b><small>Path allowlist, no shell</small></div>
+        <div class="node sdk-node" data-id="engine" data-from="hover hotkey"><b>NotchEngine, ContextSwitcher</b><small>State machine, app tabs, focus rules</small></div>
+        <div class="node sdk-node" data-id="runner" data-from="event"><b>ProcessRunner, ScriptLibrary</b><small>Path allowlist, no shell</small></div>
       </div>
       <div class="col">
         <div class="node hub" data-id="core" data-from="engine runner">
           <span class="hub-dots" id="hub-dots" aria-hidden="true"></span>
           <b>MyNotch Core</b>
-          <small>17 modules · NoticeCenter</small>
+          <small>17 modules, NoticeCenter</small>
         </div>
       </div>
       <div class="col">
         <div class="node" data-from="core">JSONStore (0600)</div>
         <div class="node" data-from="core">Original-file bookmarks</div>
         <div class="node" data-from="core">Redactor secret masking</div>
-        <div class="node" data-from="core">Backup · Restore</div>
+        <div class="node" data-from="core">Backup and restore</div>
       </div>
     </div>
-    <div class="sdk-grid">
-      <dl class="sdk-points">
+    <dl class="sdk-points">
         <div>
-          <dt>0.06% idle CPU, 63–78 MB RSS</dt>
-          <dd>Measured over a 10-minute idle soak on the v1.0 Release build with all 16 modules on. MyNotch uses system notifications, monotonic clocks, and timer <code>tolerance</code> rather than tight polling.</dd>
+          <dt>0.06% idle CPU, 63 to 78 MB RSS</dt>
+          <dd>Measured over a 10-minute idle soak on the v1.0 Release build with all 16 modules on at the time. MyNotch uses system notifications, monotonic clocks, and timer <code>tolerance</code> rather than tight polling.</dd>
         </div>
         <div>
           <dt>Bookmark storage and safe writes</dt>
@@ -138,110 +226,16 @@
           <dt>Shell-free runner and automation limits</dt>
           <dd><code>ScriptLibrary</code> checks ownership and <code>go-w</code> bits before invoking argument arrays, and kills the process group on cancel. Rules include cooldowns, dry-run, confirmation prompts, and 3-failure auto-pause.</dd>
         </div>
+        <div>
+          <dt>Three entitlements</dt>
+          <dd>Release builds use the hardened runtime and ask for Apple Events, camera, and calendar access only. macOS still prompts you on first use of each.</dd>
+        </div>
       </dl>
-      <div class="log" aria-label="Sample local safety event log">
-        <div class="log-head"><b>Local Safety Log (sample)</b><span class="live"><i></i>local</span></div>
-        <ol id="log"></ol>
-      </div>
-    </div>
-  </section>
-
-  <section class="features" id="features">
-    <div class="head"><h2>17 modules in one panel</h2></div>
-    <div class="bento">
-      <article class="cell wide">
-        <div class="mini">
-          <div class="mini-pills">
-            <span style="--hue:#9aa0b2"><i></i>Home summary</span>
-            <span style="--hue:#54e085"><i></i>Media (Spotify, Apple Music)</span>
-            <span style="--hue:#fab35c"><i></i>Clipboard · Snippets</span>
-            <span style="--hue:#ff805c"><i></i>Timer · Pomodoro</span>
-            <span style="--hue:#ffe061"><i></i>Notes</span>
-            <span style="--hue:#ff7078"><i></i>Calendar · Meeting links</span>
-            <span style="--hue:#5cd6d1"><i></i>Tasks · D-day</span>
-            <span style="--hue:#9edb66"><i></i>System · Keep Awake</span>
-            <span style="--hue:#bd99ff"><i></i>Sound</span>
-          </div>
-          <div class="mini-row"><b>1h 33m focused</b><em class="good">6 completed</em></div>
-          <div class="mini-row"><b>⌘1–⌘9 · ⌘0 tab shortcuts</b><em>Overflow … menu after 10</em></div>
-        </div>
-        <h3>Home &amp; 10 core utilities</h3>
-        <p>Check music, timer, notes, calendar, tasks, clipboard, system stats, and audio in one view. Calendar alerts fire even while you keep the notch hidden.</p>
-      </article>
-      <article class="cell">
-        <div class="mini">
-          <div class="mini-row"><b>paper-final.pdf</b><em>Merge · Split</em></div>
-          <div class="mini-row"><b>scan-receipt.png</b><em>OCR · Resize</em></div>
-          <div class="mini-row"><b>Originals untouched</b><em class="good">Save copy</em></div>
-        </div>
-        <h3>Files · PDF · OCR</h3>
-        <p>Drop files to hold them, drag them back out, merge or split PDFs, convert images, and run Vision OCR without touching originals.</p>
-      </article>
-      <article class="cell">
-        <div class="mini">
-          <div class="mini-search">ㅅㅍ<span>Spotify (Hangul chosung)</span></div>
-          <div class="mini-row"><b>Dev Workspace</b><em>Restore 2 windows</em></div>
-          <div class="mini-row"><b>Per-app tab rules</b><em>Xcode → Developer</em></div>
-        </div>
-        <h3>Workspace · Launcher</h3>
-        <p>Open app, folder, and URL bundles together. Restore window frames with Accessibility access, and search by substring or Hangul <code>chosung</code>.</p>
-      </article>
-      <article class="cell">
-        <div class="mini">
-          <div class="mini-row"><b>notchy · main</b><em class="good">clean</em></div>
-          <div class="mini-row"><b>localhost:3000</b><em class="warn">Confirm kill</em></div>
-          <div class="mini-row"><b>Docker socket</b><em>unix:// only</em></div>
-        </div>
-        <h3>Developer · Git · Ports · Docker</h3>
-        <p>Read Git status with repo command hooks disabled, confirm port kills by PID start time, open terminal or SSH sessions, and inspect local Docker.</p>
-      </article>
-      <article class="cell">
-        <div class="mini">
-          <div class="mini-row"><b>Interspeech 2027</b><em>AoE D-4</em></div>
-          <div class="mini-row"><b>Zotero CSL · BibTeX</b><em>Merge</em></div>
-          <div class="mini-row"><b>thesis_main.tex</b><em class="err">2 errors</em></div>
-        </div>
-        <h3>Research · Papers · LaTeX</h3>
-        <p>Track time-zone and AoE deadlines, PDF bookmarks, BibTeX/Zotero imports, and <code>latexmk</code> or <code>tectonic</code> builds with parsed logs.</p>
-      </article>
-      <article class="cell">
-        <div class="mini">
-          <div class="mini-bars" aria-hidden="true">
-            <i style="height:34%"></i><i style="height:92%"></i><i style="height:68%"></i>
-            <i class="off" style="height:18%"></i><i style="height:54%"></i><i style="height:40%"></i><i class="off" style="height:18%"></i>
-          </div>
-          <div class="mini-row"><b>62% habits · Budget OK</b><em>EMOM/AMRAP</em></div>
-        </div>
-        <h3>Usage · Life</h3>
-        <p>Log active apps, focus sessions, and completed tasks without keystrokes. Export CSV reports, track habits, budgets, subscriptions, and workouts.</p>
-      </article>
-      <article class="cell wide">
-        <div class="mini">
-          <div class="mini-safety">
-            <span class="kill">Global kill switch</span>
-            <span>Duplicate prevention</span>
-            <span>Monotonic cooldown</span>
-            <span>Dry-run testing</span>
-            <span>Confirmation gate</span>
-            <span>3-failure auto-pause</span>
-          </div>
-          <div class="mini-row"><b>Schedule · App focus · Folder · Device events</b><em class="good">Redactor · 100 logs</em></div>
-        </div>
-        <h3>Automation &amp; script guardrails</h3>
-        <p><code>ScriptLibrary</code> runs executables owned by you or the system without a shell and keeps the latest 100 redacted log entries on disk.</p>
-      </article>
-    </div>
   </section>
 
   <section class="local">
     <h2>Data stays on your Mac</h2>
     <p>MyNotch stores files in <code>~/Library/Application Support/MyNotch</code> (<code>0700</code> folders, <code>0600</code> files). It has no account, sync service, or telemetry. It connects to the internet only for Spotify album artwork and synced lyrics (both on by default, with a switch in Settings), and for arXiv lookups and currency rates when you use them.</p>
-    <div class="metrics">
-      <div class="metric"><strong>$0</strong><span>Required paid APIs</span></div>
-      <div class="metric"><strong>0.06%</strong><span>16-module idle CPU (10m)</span></div>
-      <div class="metric"><strong>63–78 MB</strong><span>16-module RSS (10m)</span></div>
-      <div class="metric"><strong>470+</strong><span>Automated unit tests</span></div>
-    </div>
   </section>
 
   <section class="install" id="install">
@@ -341,8 +335,6 @@
   </section>
 
   <section class="final">
-    <div class="glow" aria-hidden="true"></div>
-    <div class="cast small" id="cast2" aria-hidden="true"></div>
     <h2>Build it and try the notch</h2>
     <div class="cta">
       <a class="btn primary" href="#install">Install guide</a>
@@ -352,7 +344,7 @@
 </main>
 
 <footer class="rail">
-  <span>MyNotch (notchy) · Personal macOS utility</span>
+  <span>MyNotch, a personal macOS utility</span>
   <a href="https://github.com/SUNGMYEONGGI/notchy/issues">Issues</a>
   <a href="https://github.com/SUNGMYEONGGI/notchy/tree/main/Docs/ADR">Architecture ADRs</a>
   <a href="https://github.com/SUNGMYEONGGI/notchy/blob/main/README.md">README</a>
