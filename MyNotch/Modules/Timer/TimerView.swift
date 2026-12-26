@@ -8,14 +8,16 @@ struct TimerView: View {
         VStack(spacing: 10) {
             if let problem = module.storageProblem {
                 PlanNotice(problem)
+            } else if let problem = module.ambientProblem {
+                PlanNotice(problem, symbol: "speaker.slash.fill")
             } else if module.notificationsUnavailable {
                 PlanNotice(L10n.tr("시스템 알림이 꺼져 있어 노치와 소리로만 알립니다"), symbol: "bell.slash.fill")
             }
-            if let session = module.session {
-                running(session)
-            } else {
-                setup
+            Group {
+                if let session = module.session { running(session) } else { setup }
             }
+            // 타이머 상태가 바뀌어도 늘 같은 자리에 있다.
+            .overlay(alignment: .topTrailing) { AmbientControl(module: module) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -312,6 +314,7 @@ struct TimerSettingsView: View {
                     Text(verbatim: problem).font(.caption).foregroundStyle(.red)
                 }
             }
+            ambient
             Section(L10n.tr("알림")) {
                 Button(L10n.tr("시스템 알림 설정 열기")) {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
@@ -319,5 +322,83 @@ struct TimerSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onDisappear { if module.isPreviewing { module.togglePreview() } }
+    }
+
+    private var ambient: some View {
+        Section(L10n.tr("집중 소리", en: "Focus sound")) {
+            Toggle(L10n.tr("집중할 때 소리 재생", en: "Play sound while focusing"), isOn: $module.ambient.isOn)
+            Picker(L10n.tr("소리", en: "Sound"), selection: $module.ambient.sound) {
+                ForEach(AmbientSound.allCases.filter { $0 != .file || module.ambient.file != nil }, id: \.self) {
+                    Text(verbatim: $0.title).tag($0)
+                }
+            }
+            LabeledContent(L10n.tr("내 파일", en: "My file")) {
+                if let file = module.ambient.file {
+                    Text(verbatim: file.name).lineLimit(1).truncationMode(.middle)
+                }
+                Button(L10n.tr("파일 고르기", en: "Choose File"), action: module.chooseAmbientFile)
+            }
+            Slider(value: $module.ambientVolume, in: 0...1) { Text(L10n.tr("소리 크기", en: "Volume")) }
+            Button(
+                module.isPreviewing ? L10n.tr("미리 듣기 멈춤", en: "Stop Preview") : L10n.tr("미리 듣기", en: "Preview"),
+                action: module.togglePreview)
+                .disabled(module.isPlayingAmbient && !module.isPreviewing)
+            if let problem = module.ambientProblem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(.red)
+            }
+            Text(L10n.tr("뽀모도로의 집중과 일반 타이머가 실행 중일 때만 재생합니다. 재생하는 동안 Mac은 스스로 잠자기에 들어가지 않습니다",
+                         en: "Plays only while a focus phase or a timer is running. Your Mac won't go to sleep on its own while it plays"))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// 소리 켜기, 종류, 크기. 숫자보다 눈에 띄지 않게 바탕 없이 그린다.
+private struct AmbientControl: View {
+    @Bindable var module: TimerModule
+
+    var body: some View {
+        let ambient = module.ambient
+        HStack(spacing: 2) {
+            if ambient.isOn {
+                Slider(value: $module.ambientVolume, in: 0...1) { Text(L10n.tr("집중 소리 크기", en: "Focus sound volume")) }
+                    .labelsHidden()
+                    .controlSize(.mini)
+                    .frame(width: 56)
+                    .padding(.trailing, 6)
+            }
+            Menu {
+                Picker(L10n.tr("소리", en: "Sound"), selection: $module.ambient.sound) {
+                    ForEach(AmbientSound.generated, id: \.self) { Text(verbatim: $0.title).tag($0) }
+                    if let file = ambient.file { Text(verbatim: file.name).tag(AmbientSound.file) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Button(L10n.tr("내 파일 고르기…", en: "Choose My File…"), action: module.chooseAmbientFile)
+            } label: {
+                Text(verbatim: ambient.sound.title)
+                    .font(.notchLabel)
+                    .foregroundStyle(Theme.secondary)
+                    .frame(height: 26)
+                    .contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel("\(L10n.tr("집중 소리", en: "Focus sound")) \(ambient.sound.title)")
+            Button { module.ambient.isOn.toggle() } label: {
+                Image(systemName: !ambient.isOn ? "speaker.slash.fill" : module.isPlayingAmbient ? "speaker.wave.2.fill" : "speaker.fill")
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(ambient.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.secondary))
+            }
+            .buttonStyle(IconButtonStyle(size: 26, quiet: true))
+            .help(ambient.isOn && !module.isPlayingAmbient
+                ? L10n.tr("집중할 때만 재생합니다", en: "Plays only while focusing")
+                : L10n.tr("집중할 때 소리 재생", en: "Play sound while focusing"))
+            .accessibilityLabel(L10n.tr("집중할 때 소리 재생", en: "Play sound while focusing"))
+            .accessibilityAddTraits(ambient.isOn ? .isSelected : [])
+        }
     }
 }

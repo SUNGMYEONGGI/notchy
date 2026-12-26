@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 소리와 시스템 알림. 테스트에서 실제 권한 창이나 소리가 나지 않도록 클로저로 받는다.
 struct TimerAlerts {
@@ -65,10 +66,18 @@ final class TimerModule: NotchModule {
         var at: Date
     }
 
+    /// 바뀌면 재생을 다시 시작해야 하는 것. 볼륨은 재생 중에 바꾼다.
+    private struct AmbientSource: Equatable {
+        var sound: AmbientSound
+        var file: Data?
+    }
+
     private struct Saved: Codable, Equatable {
         var session: TimerSession?
         var finish: Finish?
         var pomodoro = PomodoroSettings()
+        /// 이 기능이 생기기 전 파일에는 없다.
+        var ambient: AmbientSettings?
     }
 
     static let minuteRange = 1...1440
@@ -85,18 +94,26 @@ final class TimerModule: NotchModule {
     private(set) var storageProblem: String?
     /// 시작 화면에서 고른 종류. 노치를 닫았다 열어도 유지한다.
     var showsPomodoro = false
+    private(set) var ambientProblem: String?
+    private(set) var isPreviewing = false
+    /// 지금 재생을 맡긴 소리. 재생하지 못했으면 `ambientProblem`이 있다.
+    private var playing: AmbientSource?
     private var saved = Saved()
 
     @ObservationIgnored private let store: JSONStore<Saved>
     @ObservationIgnored private let notices: NoticeCenter
     @ObservationIgnored private let alerts: TimerAlerts
     @ObservationIgnored private let activity: ActivityLog?
+    @ObservationIgnored private let player: AmbientPlayer
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let uptime: () -> TimeInterval
     /// 벽시계와 단조 시계의 차이. 값이 달라지면 시스템 시계가 바뀐 것이다.
     @ObservationIgnored private var clockOffset: TimeInterval?
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var screenIsAsleep = false
+    @ObservationIgnored private var isAsleep = false
+    @ObservationIgnored private var previewEnd: Task<Void, Never>?
+    @ObservationIgnored private var volumeSave: Task<Void, Never>?
     @ObservationIgnored private var wakeUp: (any DispatchSourceTimer)?
     @ObservationIgnored private var removeObservers: [() -> Void] = []
 
@@ -105,13 +122,14 @@ final class TimerModule: NotchModule {
         now: @escaping () -> Date = Date.init,
         // 잠자는 동안에도 흐르고, 시스템 시계를 바꿔도 영향을 받지 않는다.
         uptime: @escaping () -> TimeInterval = { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 },
-        activity: ActivityLog? = nil
+        activity: ActivityLog? = nil, player: AmbientPlayer = .live
     ) {
         self.notices = notices
         self.alerts = alerts
         self.now = now
         self.uptime = uptime
         self.activity = activity
+        self.player = player
         store = JSONStore("timer", directory: directory)
     }
 
@@ -150,7 +168,8 @@ final class TimerModule: NotchModule {
 
     func start() {
         let workspace = NSWorkspace.shared.notificationCenter
-        observe(workspace, NSWorkspace.didWakeNotification) { $0.check() }
+        observe(workspace, NSWorkspace.didWakeNotification) { $0.isAsleep = false; $0.check() }
+        observe(workspace, NSWorkspace.willSleepNotification) { $0.isAsleep = true; $0.syncAmbient(waits: true) }
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenIsAsleep = true; $0.check() }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenIsAsleep = false; $0.check() }
         observe(.default, .NSSystemClockDidChange) { $0.check() }
@@ -165,6 +184,10 @@ final class TimerModule: NotchModule {
         removeObservers.forEach { $0() }
         removeObservers = []
         screenIsAsleep = false
+        isAsleep = false
+        endPreview()
+        syncAmbient(waits: true)
+        if volumeSave != nil { save() }
     }
 
     /// 남은 시간은 실행 중에 늘 맞춰져 있어 새로 읽을 것이 없다.
@@ -220,6 +243,97 @@ final class TimerModule: NotchModule {
         saved.finish = nil
         commit()
         Task { notificationsUnavailable = await !alerts.authorize() }
+    }
+
+    // MARK: 집중 소리
+
+    var ambient: AmbientSettings {
+        get { saved.ambient ?? AmbientSettings() }
+        set {
+            saved.ambient = newValue
+            save()
+            // 재생하지 못한 소리는 사용자가 무언가 바꿨을 때 다시 시도한다.
+            if ambientProblem != nil { (ambientProblem, playing) = (nil, nil) }
+            syncAmbient()
+        }
+    }
+
+    /// 끄는 동안 계속 바뀌므로 소리에는 바로, 파일에는 손을 뗀 뒤에 반영한다.
+    var ambientVolume: Double {
+        get { ambient.volume }
+        set {
+            var next = ambient
+            next.volume = newValue
+            saved.ambient = next
+            player.setGain(next.gain)
+            volumeSave?.cancel()
+            volumeSave = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { self?.save() }
+            }
+        }
+    }
+
+    var isPlayingAmbient: Bool { playing != nil && ambientProblem == nil }
+
+    /// 몇 초만 들려주고 스스로 멈춘다.
+    func togglePreview() {
+        if isPreviewing {
+            endPreview()
+        } else {
+            isPreviewing = true
+            if ambientProblem != nil { (ambientProblem, playing) = (nil, nil) }
+            previewEnd = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                guard !Task.isCancelled else { return }
+                self?.endPreview()
+                self?.syncAmbient()
+            }
+        }
+        syncAmbient()
+    }
+
+    private func endPreview() {
+        previewEnd?.cancel()
+        previewEnd = nil
+        isPreviewing = false
+    }
+
+    func chooseAmbientFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        // Dock에 없는 앱은 먼저 활성화해야 창이 앞에 뜬다.
+        NSApp.activate()
+        panel.begin { [weak self] response in
+            if response == .OK, let url = panel.url { self?.useAmbientFile(url) }
+        }
+    }
+
+    func useAmbientFile(_ url: URL) {
+        guard let bookmark = try? url.bookmarkData() else {
+            ambientProblem = AmbientFailure.unreadableFile.message
+            return
+        }
+        var next = ambient
+        next.file = AmbientFile(bookmark: bookmark, name: url.lastPathComponent)
+        next.sound = .file
+        ambient = next
+    }
+
+    /// 타이머 상태에 맞춰 재생하거나 멈춘다. 같은 상태에서 몇 번 불러도 된다.
+    private func syncAmbient(waits: Bool = false) {
+        let isFocusing = isRunning && (session?.phase == .countdown || session?.phase == .focus)
+        // 꺼진 모듈은 타이머가 실행 중이어도 소리를 내지 않는다.
+        let isWanted = !isAsleep && (isPreviewing || !removeObservers.isEmpty && ambient.isOn && isFocusing)
+        let source = isWanted ? AmbientSource(sound: ambient.sound, file: ambient.sound == .file ? ambient.file?.bookmark : nil) : nil
+        guard source != playing else { return }
+        playing = source
+        guard source != nil else { return player.stop(waits) }
+        ambientProblem = nil
+        player.play(ambient) { [weak self] failure in
+            // 그 사이 멈췄거나 다른 소리로 바뀌었으면 지난 일이다.
+            if let self, playing == source { ambientProblem = failure.message }
+        }
     }
 
     // MARK: 시간
@@ -306,6 +420,7 @@ final class TimerModule: NotchModule {
         }
         let seconds = Int(left.rounded(.up))
         if remaining != seconds { remaining = seconds }
+        syncAmbient()
         guard isRunning else { return }
 
         // strict가 아니면 App Nap이 종료 알림을 늦출 수 있다. 벽시계 기준이라 잠에서 깨면 바로 불린다.
@@ -333,6 +448,7 @@ final class TimerModule: NotchModule {
         guard let stored else { return }
         if saved.session == nil, saved.finish == nil { (saved.session, saved.finish) = (stored.session, stored.finish) }
         if saved.pomodoro == PomodoroSettings() { saved.pomodoro = stored.pomodoro }
+        if saved.ambient == nil { saved.ambient = stored.ambient }
         guard let session else { return }
         switch session.progress {
         case .running(let endsAt):
@@ -348,6 +464,8 @@ final class TimerModule: NotchModule {
     }
 
     private func save() {
+        volumeSave?.cancel()
+        volumeSave = nil
         let wasLoaded = isLoaded
         load()
         guard isLoaded else { return }
