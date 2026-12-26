@@ -57,6 +57,24 @@ struct ContextTests {
         #expect(registry.selected?.id == "a")
     }
 
+    @Test func unpinningAndUnpausingTakeEffectInTheSameApp() {
+        let (context, registry) = make { "x" }
+        registry.select("a")
+        context.apply(to: registry)
+        context.pinnedID = "c"
+        context.apply(to: registry)
+        context.pinnedID = nil
+        context.apply(to: registry)
+        #expect(registry.selected?.id == "a")
+        context.set("b", for: "x")
+        context.apply(to: registry)
+        context.isPaused = true
+        context.apply(to: registry)
+        context.isPaused = false
+        context.apply(to: registry)
+        #expect(registry.selected?.id == "b")
+    }
+
     @Test func rulesSurviveARestart() {
         let (context, registry) = make { "x" }
         context.set("a", for: "x")

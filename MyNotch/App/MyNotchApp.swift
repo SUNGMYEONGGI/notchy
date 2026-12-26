@@ -80,7 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         // 설정과 모듈이 데이터를 읽기 전에 복원한다.
-        if !Self.isTesting { Self.restoreBackup() }
+        // 다른 사본이 켜져 있으면 끝나면서 복원한 데이터를 덮을 수 있어 다음 실행으로 미룬다.
+        if !Self.isTesting, Self.otherInstances.isEmpty { Self.restoreBackup() }
         notices = NoticeCenter()
         settings = AppSettings(defaults: .standard)
         if !Self.isTesting { L10n.language = settings.language }
@@ -104,12 +105,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys.start()
     }
 
+    private static var otherInstances: [NSRunningApplication] {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return [] }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).filter { $0.processIdentifier != getpid() }
+    }
+
     private func ensureSingleInstance() -> Bool {
-        guard let bundleID = Bundle.main.bundleIdentifier else { return true }
-        let myPID = ProcessInfo.processInfo.processIdentifier
         let myURL = Bundle.main.bundleURL.standardizedFileURL
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            .filter { $0.processIdentifier != myPID }
+        let others = Self.otherInstances
         if others.contains(where: { $0.bundleURL?.standardizedFileURL == myURL }) {
             NSApp.terminate(nil)
             return false
@@ -141,5 +144,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys.stop()
         notch?.stop()
         registry.stopAll()
+        ProcessRunner.terminate(ProcessRunner.running)
     }
 }

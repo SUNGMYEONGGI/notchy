@@ -56,8 +56,8 @@ struct MediaView: View {
             }
         case .stopped:
             ModuleMessage(symbol: "music.note", title: L10n.tr("재생 중인 곡이 없습니다")) { PlaybackControls(player: player, isPlaying: false) }
-        case .track(_, let artist, let isPlaying):
-            trackStage(title: player.title, artist: artist, isPlaying: isPlaying).tint(app.accent)
+        case .track(let title, let artist, let isPlaying):
+            trackStage(title: player.title, lyricsTitle: title, artist: artist, isPlaying: isPlaying).tint(app.accent)
         case .failed(let code):
             ModuleMessage(
                 symbol: "exclamationmark.triangle.fill", title: L10n.tr("%@ 상태를 읽지 못했습니다", en: "Couldn't read %@ status", app.name),
@@ -70,12 +70,13 @@ struct MediaView: View {
 
     private var openTitle: String { L10n.tr("%@ 열기", en: "Open %@", player.app.name) }
 
-    private func trackStage(title: String, artist: String, isPlaying: Bool) -> some View {
+    /// `title`은 곡 제목이 없으면 앱 이름이라, 가사는 `lyricsTitle`로 찾는다.
+    private func trackStage(title: String, lyricsTitle: String, artist: String, isPlaying: Bool) -> some View {
         let details = player.details
         let album = details?.album ?? ""
         let artworkURL = details?.artworkURL
         let palette = artwork.palette(for: artworkURL, app: player.app)
-        let query = LyricsQuery(title: title, artist: artist, album: album, duration: details?.duration)
+        let query = LyricsQuery(title: lyricsTitle, artist: artist, album: album, duration: details?.duration)
         let trackLyrics = lyrics.isEnabled ? lyrics.lyrics(for: query) : nil
         let isLoadingLyrics = lyrics.isEnabled && (lyrics.isLoading(query) || (trackLyrics == nil && !query.title.isEmpty))
         let hasSyncedLyrics: Bool = {

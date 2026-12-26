@@ -93,6 +93,18 @@ struct FolderTidyTests {
         #expect(next.files.count == 2)
     }
 
+    /// 문서 앱은 새 파일로 바꿔 저장하므로 inode, 크기, 시각이 모두 달라진다.
+    @Test func undoKeepsTheRecordOfAFileEditedAfterMoving() async throws {
+        try folder.file("글.pdf", "글")
+        try await preview(tidy)
+        await tidy.move()
+        let edited = try folder.file("임시", "고친 글")
+        _ = try FileManager.default.replaceItemAt(folder.url.appending(path: "문서/글.pdf"), withItemAt: edited)
+        await tidy.undo()
+        #expect(text("문서/글.pdf") == "고친 글")
+        #expect(tidy.settings.last?.entries.map(\.name) == ["글.pdf"])
+    }
+
     @Test func skipsFilesChangedAfterPreview() async throws {
         let changed = try folder.file("바뀜.pdf"), gone = try folder.file("사라짐.pdf")
         try folder.file("그대로.pdf")

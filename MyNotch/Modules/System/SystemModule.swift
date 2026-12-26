@@ -16,11 +16,12 @@ final class SystemModule: NotchModule {
 
     init(
         notices: NoticeCenter, defaults: UserDefaults = .standard, power: PowerSource = .live,
-        readResources: @escaping () -> ResourceSnapshot = ResourceSnapshot.live, assertions: PowerAssertions = .live,
+        readResources: @escaping () -> ResourceSnapshot = ResourceSnapshot.live,
+        sampleSleep: @escaping (Duration) async throws -> Void = ResourceMonitor.pause, assertions: PowerAssertions = .live,
         devices: DevicesSystem = .live, bluetooth: BluetoothSystem = .live
     ) {
         battery = BatteryMonitor(source: power, notices: notices, defaults: defaults)
-        resources = ResourceMonitor(defaults: defaults, read: readResources)
+        resources = ResourceMonitor(defaults: defaults, read: readResources, sleep: sampleSleep)
         keepAwake = KeepAwake(assertions: assertions, defaults: defaults)
         self.devices = DevicesModel(system: devices)
         self.bluetooth = BluetoothModel(system: bluetooth, notices: notices)

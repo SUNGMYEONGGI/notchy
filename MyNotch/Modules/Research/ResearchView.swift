@@ -199,6 +199,7 @@ private struct ProjectsPart: View {
         let now = module.now()
         let next = project.nextDeadline(now: now)
         return Button {
+            finishComposing()
             module.selectProject(project.id)
         } label: {
             HStack(spacing: 8) {
@@ -302,7 +303,11 @@ private struct ProjectDetailCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card()
         .onAppear { syncDraft() }
-        .onChange(of: project.id) { _, _ in syncDraft() }
+        .onChange(of: project.id) { _, _ in
+            saveDraft()
+            syncDraft()
+        }
+        .onDisappear(perform: saveDraft)
         .onChange(of: project.memo) { _, newMemo in
             if loadedProjectID == project.id && memoDraft != newMemo {
                 memoDraft = newMemo
@@ -523,6 +528,11 @@ private struct ProjectDetailCard: View {
         case .path: target.value.hasSuffix("/") || (target.name as NSString).pathExtension.isEmpty ? "folder" : "doc"
         case .url: target.value.hasPrefix("zotero:") ? "book.closed" : "globe"
         }
+    }
+
+    /// 저장을 누르지 않고 다른 프로젝트로 가거나 노치가 닫혀도 쓰던 메모를 잃지 않는다.
+    private func saveDraft() {
+        if let loadedProjectID { module.updateMemo(memoDraft, for: loadedProjectID) }
     }
 
     private func syncDraft() {

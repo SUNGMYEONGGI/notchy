@@ -575,7 +575,6 @@
 "사용 기록 파일이 손상되어 따로 보관하고 새로 시작했습니다" = "Corrupt usage file archived; started fresh";
 "사용 기록을 모두 지울까요?" = "Clear all usage data?";
 "사용 기록을 저장하지 못했습니다. 디스크 공간을 확인해 주세요" = "Could not save usage data. Check disk space.";
-"사용 중 · %@" = "Active · %@";
 "사용자 확인을 기다리고 있습니다" = "Waiting for your confirmation";
 "사운드" = "Sound";
 "삭제" = "Delete";
@@ -723,7 +722,7 @@
 "쓰던 스니펫을 저장하지 못했습니다. 앱을 끄면 사라집니다" = "Couldn't save snippet draft; changes will be lost on quit.";
 "쓰던 스니펫을 파일에서 지우지 못했습니다" = "Couldn't clear the snippet draft file.";
 "아래로" = "Move Down";
-"아래에서 출력 장치를 골라 주세요" = "Select an output device below";
+"오른쪽에서 출력 장치를 골라 주세요" = "Select an output device on the right";
 "아이디어 메모" = "Idea Notes";
 "아이디어 메모를 적어 두세요" = "Jot down your ideas";
 "아직 기록이 없습니다" = "No History Yet";

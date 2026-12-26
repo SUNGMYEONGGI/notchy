@@ -1,6 +1,6 @@
 # ADR-005: Layout of the Expanded Notch
 
-- Status: Accepted, not yet confirmed by the user
+- Status: Accepted, revised 2026-12-26 after user feedback
 - Date: 2026-12-25
 - Related items: CORE-01, CORE-07, redesign request
 
@@ -34,6 +34,15 @@ When Home opens, it only refreshes the content with `willShowHomeCard()`. To avo
 ## Album Cover
 
 The default is artwork drawn by the app, because the PRD requires external transmission to be off by default. When turned on in Settings, only covers are downloaded from Spotify's image servers.
+
+## Controls and Charts
+
+Added on 2026-12-26 after the user found the volume bar needlessly thick.
+
+- A control is as heavy as its job. The volume track is 5 pt with a round thumb and grows to 8 pt under the pointer; the number beside it is the largest element, not the bar.
+- Do not enlarge a control to fill empty space. Use the space for a second kind of information, such as the device list next to the volume.
+- A value that changes over time gets a line of its recent history (`Sparkline`). MyNotch measures only while the panel is open, so the line starts again each time.
+- A chart shows its exact values under the pointer, not only in a tooltip.
 
 ## How to Check
 

@@ -92,6 +92,19 @@ nonisolated struct ProcessRunner: Sendable {
             isTruncated: output.isTruncated || errors.isTruncated)
     }
 
+    /// 실행 중인 프로세스 그룹. 앱이 끝날 때 남기지 않으려고 기억한다.
+    private static let groups = Mutex<Set<pid_t>>([])
+
+    static var running: Set<pid_t> { groups.withLock { $0 } }
+
+    /// 앱이 끝나기 직전에 부른다. SIGTERM을 무시하는 프로그램도 `grace` 뒤에는 끝낸다.
+    static func terminate(_ running: Set<pid_t>, grace: TimeInterval = 1) {
+        for group in running { kill(-group, SIGTERM) }
+        let deadline = Date() + grace
+        while running.contains(where: { kill(-$0, 0) == 0 }), Date() < deadline { usleep(20_000) }
+        for group in running { kill(-group, SIGKILL) }
+    }
+
     /// 실행 중인 프로세스 묶음. macOS의 `Process`는 자식을 새 프로세스 그룹에서 시작하므로 그룹째 끝낼 수 있다.
     private final class Control: Sendable {
         private struct State {
@@ -105,6 +118,7 @@ nonisolated struct ProcessRunner: Sendable {
             let isStopped = state.withLock {
                 guard !$0.isFinished else { return false }
                 $0.group = pid
+                ProcessRunner.groups.withLock { _ = $0.insert(pid) }
                 return $0.failure != nil
             }
             if isStopped { terminate(pid) }
@@ -124,6 +138,7 @@ nonisolated struct ProcessRunner: Sendable {
                 $0.isFinished = true
                 return ($0.group, $0.failure)
             }
+            if let group { ProcessRunner.groups.withLock { _ = $0.remove(group) } }
             // 멈춘 작업의 자식이 SIGTERM을 무시하고 남지 않게 한다.
             if failure != nil, let group { kill(-group, SIGKILL) }
             return failure
@@ -174,9 +189,10 @@ nonisolated enum Redactor {
         (#"-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY( BLOCK)?-----|$)"#, "•••"),
         (#"\b(gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|sk-[\w-]{16,}|xox[abprs]-[\w-]{10,})\b"#, "•••"),
         (#"(?i)\b(bearer|basic)\s+[\w.~+/=-]{8,}"#, "$1 •••"),
-        (#"(?i)([\w-]*(?:password|passwd|passphrase|token|secret|api[_-]?key)[\w-]*["']?\s*[=:]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;&]+)"#, "$1•••"),
+        // 앞의 `(?<!…)`가 없으면 끊김 없는 긴 문자열에서 글자마다 끝까지 다시 훑어 앱이 멈춘다.
+        (#"(?i)(?<![\w-])([\w-]*(?:password|passwd|passphrase|token|secret|api[_-]?key)[\w-]*["']?\s*[=:]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;&]+)"#, "$1•••"),
         (#"(?i)(--?(?:password|passwd|passphrase|token|secret|api[_-]?key)\s+)\S+"#, "$1•••"),
-        (#"(?i)([a-z][a-z0-9+.-]*://)[^\s/@]+@"#, "$1•••@"),
+        (#"://[^\s/@]+@"#, "://•••@"),
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 
     static func redact(_ text: String, limit: Int = 4000) -> String {

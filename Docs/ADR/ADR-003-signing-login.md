@@ -33,7 +33,7 @@ Launch at login is implemented with `SMAppService.mainApp` from ServiceManagemen
 - `Info.plist` contains `CFBundleIdentifier = io.github.sungmyeonggi.MyNotch`, `LSUIElement = 1`, and 3 TCC usage descriptions (`NSAppleEventsUsageDescription`, `NSCalendarsFullAccessUsageDescription`, `NSRemindersFullAccessUsageDescription`).
 - `codesign --verify --strict /Applications/MyNotch.app` passed, and the `LoginItemTests` automated tests passed.
 - The TCC permissions currently used are Spotify automation (music), Calendar (events), Reminders (tasks, optional), Notifications (timer and calendar), pasting from other apps (clipboard, after consent), and Accessibility (workspace window layout, optional). Each is requested only when its feature is first used or requested, and denying one disables only that feature.
-- App Sandbox and hardened runtime are off.
+- App Sandbox is off. The Release build uses the hardened runtime without `get-task-allow`, so another process of the same user cannot inject code into MyNotch and borrow its permissions. `Config/Release.entitlements` allows only Apple Events, the camera, and Calendar and Reminders. The Debug build has neither, because tests and the debugger need to attach.
 
 ## Limitations
 

@@ -41,6 +41,20 @@ struct ProcessRunnerTests {
         try await waitUntil { kill(child, 0) != 0 }
     }
 
+    /// 앱이 끝날 때는 SIGTERM을 무시해도 남기지 않는다.
+    @Test func leavesNothingRunningWhenTheAppQuits() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let task = Task { try await runner.run("/bin/sh", ["-c", "trap '' TERM; echo $$ > \"$1\"; while :; do sleep 1; done", "sh", file.path], timeout: .seconds(30)) }
+        defer { task.cancel() }
+        try await waitUntil { (try? String(contentsOf: file, encoding: .utf8))?.hasSuffix("\n") == true }
+        let pid = try #require(pid_t(String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .newlines)))
+        #expect(ProcessRunner.running.contains(pid))
+        ProcessRunner.terminate([pid], grace: 0.1)
+        _ = try? await task.value
+        #expect(kill(pid, 0) != 0 && !ProcessRunner.running.contains(pid))
+    }
+
     @Test func keepsReadingPastTheLimit() async throws {
         var small = runner
         small.outputLimit = 100
@@ -78,6 +92,9 @@ struct RedactorTests {
 
     @Test func hidesTheHomeFolderAndKeepsTheEnd() {
         #expect(Redactor.redact("\(NSHomeDirectory())/a") == "~/a")
+        // 끊김 없는 긴 줄에서 시간이 길이의 제곱으로 늘지 않는다. 고치기 전에는 4,000자에 1초가 넘었다.
+        let took = ContinuousClock().measure { _ = Redactor.redact(String(repeating: "deadbeef", count: 2_000)) }
+        #expect(took < .seconds(1), "\(took)")
         #expect(Redactor.redact(String(repeating: "a", count: 50) + "error", limit: 5) == "…error")
     }
 }
@@ -87,6 +104,8 @@ struct OpenTargetTests {
         #expect(OpenTarget.web("example.com/a")?.value == "https://example.com/a")
         #expect(OpenTarget.web(" localhost:3000 ")?.value == "http://localhost:3000")
         #expect(OpenTarget.web("example.com:8080")?.value == "https://example.com:8080")
+        #expect(OpenTarget.web("example.com/login?next=https://a.com")?.value == "https://example.com/login?next=https://a.com")
+        #expect(OpenTarget.web("localhost:3000/cb?u=http://x.com")?.value == "http://localhost:3000/cb?u=http://x.com")
         #expect(OpenTarget.web("zotero://select/items/1")?.kind == .url)
         for bad in ["", "a b", "file:///etc/passwd", "javascript:alert(1)", "https://"] { #expect(OpenTarget.web(bad) == nil, "\(bad)") }
     }

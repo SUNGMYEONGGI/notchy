@@ -102,7 +102,8 @@ nonisolated enum LRCParser {
 
         guard !entries.isEmpty else { return [] }
         let adjusted = entries.map { entry in
-            (time: max(0, entry.time + offsetSeconds), order: entry.order, text: entry.text)
+            // LRC에서 양수 offset은 가사를 앞당긴다.
+            (time: max(0, entry.time - offsetSeconds), order: entry.order, text: entry.text)
         }
         let sorted = adjusted.sorted { lhs, rhs in
             if lhs.time != rhs.time { return lhs.time < rhs.time }
@@ -234,7 +235,7 @@ nonisolated enum LyricsDownload {
                 let lines = LRCParser.parse(synced)
                 if !lines.isEmpty { return .synced(lines) }
             }
-            if best.instrumental == true { return .instrumental }
+            if best.instrumental == true { return fallbackPlain.map(TrackLyrics.plain) ?? .instrumental }
             if let plain = best.plainLyrics {
                 let lines = plainLines(plain)
                 if !lines.isEmpty { return .plain(lines) }
@@ -321,6 +322,18 @@ nonisolated enum LyricsDownload {
         }
 
         return records
+            .compactMap { record -> LRCLibRecord? in
+                guard let target = query.duration, let length = record.duration, abs(length - Double(target)) > 10
+                else { return record }
+                // 길이가 다른 연주곡은 다른 녹음이라 이 곡에 가사가 없다는 뜻이 아니다.
+                if record.instrumental == true { return nil }
+                // 길이가 다른 녹음의 시간은 맞지 않으므로 글만 쓴다.
+                guard let synced = record.syncedLyrics else { return record }
+                var record = record
+                record.syncedLyrics = nil
+                record.plainLyrics = record.plainLyrics ?? LRCParser.parse(synced).map(\.text).joined(separator: "\n")
+                return record
+            }
             .map { (record: $0, score: score($0)) }
             .filter { $0.score > 0 }
             .max { $0.score < $1.score }?.record

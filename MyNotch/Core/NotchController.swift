@@ -19,6 +19,9 @@ final class NotchController: NSResponder {
 
     /// 표시할 화면이 없을 때, 직접 숨긴 상태, 숨기기로 한 전체화면에서는 `false`.
     var isVisible: Bool { frame != .zero }
+    private var isScreenAwake = true
+    /// 노치를 볼 수 있는 동안만 `true`. 장식 애니메이션이 화면이 꺼진 동안 앱을 깨우지 않게 한다.
+    var isSeen: Bool { isVisible && isScreenAwake }
 
     let registry: ModuleRegistry
     let settings: AppSettings
@@ -37,7 +40,7 @@ final class NotchController: NSResponder {
     @ObservationIgnored private var isRunning = false
     /// 지금 `geometry`를 고른 기준. 설정이 바뀌면 화면을 다시 고른다.
     @ObservationIgnored private var shownChoice: ScreenChoice?
-    /// hover로 펼치거나 keyLost 닫기 전의 대기.
+    /// hover로 펼치기 전이나 `dismissWhenFree()`로 닫기 전의 대기.
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
     /// hover 상태에서 mouseExited 누락에 대비해 포인터 위치를 감시하는 작업.
     @ObservationIgnored private var hoverWatchTask: Task<Void, Never>?
@@ -47,7 +50,7 @@ final class NotchController: NSResponder {
     @ObservationIgnored private var releaseTask: Task<Void, Never>?
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     @ObservationIgnored private var spaceTask: Task<Void, Never>?
-    @ObservationIgnored private var isMenuOpen = false
+    @ObservationIgnored private weak var openMenu: NSMenu?
     /// 패널 안에서 누른 버튼을 아직 떼지 않은 상태. 파일을 끌어내는 중이거나 슬라이더를 움직이는 중이다.
     @ObservationIgnored private var isPressing = false
 
@@ -84,6 +87,8 @@ final class NotchController: NSResponder {
         center.addObserver(self, selector: #selector(menuClosed), name: NSMenu.didEndTrackingNotification, object: nil)
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(screenChanged), name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(screenSlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(screenWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(appActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
 
@@ -101,6 +106,16 @@ final class NotchController: NSResponder {
         panel.contentView = nil
         panel.close()
     }
+
+    /// 고정한 채 화면이 꺼지면 카메라와 측정이 계속 돌 수 있어 닫는다.
+    @objc func screenSlept() {
+        isScreenAwake = false
+        guard state.isExpanded else { return }
+        openMenu?.cancelTracking()
+        dismissWhenFree()
+    }
+
+    @objc func screenWoke() { isScreenAwake = true }
 
     @objc private func screenChanged() {
         shownChoice = settings.screenChoice
@@ -136,12 +151,12 @@ final class NotchController: NSResponder {
 
     // 메뉴가 아닌 곳에서 보낸 같은 이름의 알림은 무시한다.
     @objc private func menuOpened(_ notification: Notification) {
-        if notification.object is NSMenu { isMenuOpen = true }
+        if let menu = notification.object as? NSMenu { openMenu = menu }
     }
 
     @objc private func menuClosed(_ notification: Notification) {
-        guard notification.object is NSMenu, isMenuOpen else { return }
-        isMenuOpen = false
+        guard notification.object is NSMenu, openMenu != nil else { return }
+        openMenu = nil
         if state == .hovering { startHoverWatch() }
     }
 
@@ -173,7 +188,7 @@ final class NotchController: NSResponder {
 
     func pointerExited() {
         // 창 크기가 바뀔 때도 exit가 올 수 있어 실제 위치를 확인한다.
-        // 고정 상태에서는 hoverTask가 `keyLost()`의 닫기 대기일 수 있으므로 취소하지 않는다.
+        // 고정 상태에서는 hoverTask가 `dismissWhenFree()`의 닫기 대기일 수 있으므로 취소하지 않는다.
         guard state != .pinned, !isPointer(in: frame) else { return }
         if state == .hovering {
             if !isBusy, settings.closeDelay <= 0 { return send(.pointerExited) }
@@ -240,7 +255,7 @@ final class NotchController: NSResponder {
 
     /// 끌어내기, 열린 메뉴, 확인 창처럼 포인터나 포커스가 패널을 떠나도 닫으면 안 되는 동안.
     private var isBusy: Bool {
-        isPressing || isMenuOpen || SharePicker.shared.isOpen || panel.attachedSheet != nil
+        isPressing || openMenu != nil || SharePicker.shared.isOpen || panel.attachedSheet != nil
             || panel.childWindows?.contains(where: { $0.isVisible && !$0.ignoresMouseEvents }) == true
     }
 
@@ -290,11 +305,17 @@ final class NotchController: NSResponder {
 
     func dismiss() {
         hoverTask?.cancel()
+        // 화면이 사라진 뒤에는 조합 중이던 한글을 확정할 수 없다.
+        panel.makeFirstResponder(nil)
         send(.dismiss(pointerOverNotch: isPointer(in: collapsedFrame ?? .zero)))
     }
 
     private func keyLost() {
-        guard state == .pinned else { return }
+        if state == .pinned { dismissWhenFree() }
+    }
+
+    /// 메뉴나 확인 창이 떠 있으면 끝난 뒤에 닫는다. 그 사이 화면이 다시 켜졌거나 포커스가 돌아왔으면 그대로 둔다.
+    private func dismissWhenFree() {
         guard isBusy else { return dismiss() }
         hoverTask?.cancel()
         hoverTask = Task { [weak self] in
@@ -302,7 +323,7 @@ final class NotchController: NSResponder {
                 try? await Task.sleep(for: .milliseconds(100))
                 if Task.isCancelled { return }
             }
-            if let self, state == .pinned, !panel.isKeyWindow { dismiss() }
+            if let self, !isScreenAwake || (state == .pinned && !panel.isKeyWindow) { dismiss() }
         }
     }
 

@@ -118,7 +118,11 @@ struct AutomationSources {
         _ path: String,
         _ onChange: @escaping @MainActor ([String]) -> Void
     ) -> (() -> Void)? {
-        FolderWatcher.start(path: path, onChange: onChange)
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue { return nil }
+        let watch = FolderWatch(path: path, onChange: onChange)
+        watch.start()
+        return { watch.cancel() }
     }
 
     @MainActor
@@ -171,10 +175,59 @@ private nonisolated final class WallTimerState: @unchecked Sendable {
     }
 }
 
+/// 폴더가 지워지거나 디스크가 빠지면, 또는 처음부터 없으면 다시 생길 때까지 기다렸다가 이어서 감시한다.
+final class FolderWatch {
+    private let path: String
+    private let checkInterval: DispatchTimeInterval
+    private let onChange: @MainActor @Sendable ([String]) -> Void
+    private var stop: (@MainActor () -> Void)?
+    private var retry: Task<Void, Never>?
+
+    init(
+        path: String, checkInterval: DispatchTimeInterval = .seconds(30),
+        onChange: @escaping @MainActor @Sendable ([String]) -> Void
+    ) {
+        (self.path, self.checkInterval, self.onChange) = (path, checkInterval, onChange)
+    }
+
+    func start() { if !open(known: nil) { wait(known: nil) } }
+
+    func cancel() {
+        retry?.cancel()
+        stop?()
+        (retry, stop) = (nil, nil)
+    }
+
+    /// `known`은 끊기기 전의 목록. 있으면 그 뒤에 달라진 파일을 바로 알린다.
+    private func open(known: [String: FolderFileStamp]?) -> Bool {
+        stop = FolderWatcher.start(path: path, known: known, checkInterval: checkInterval, onChange: onChange) { [weak self] in
+            self?.wait(known: $0)
+        }
+        return stop != nil
+    }
+
+    private func wait(known: [String: FolderFileStamp]?) {
+        cancel()
+        retry = Task { [weak self] in
+            // 지웠다가 바로 다시 만드는 폴더가 많아 처음에는 빨리 확인한다.
+            var delay = Duration.seconds(known == nil ? 30 : 1)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: delay, tolerance: delay / 5)
+                guard !Task.isCancelled, let self else { return }
+                if open(known: known) { return }
+                delay = .seconds(30)
+            }
+        }
+    }
+}
+
 private nonisolated enum FolderWatcher {
     static func start(
         path: String,
-        onChange: @escaping @MainActor @Sendable ([String]) -> Void
+        known: [String: FolderFileStamp]?,
+        checkInterval: DispatchTimeInterval,
+        onChange: @escaping @MainActor @Sendable ([String]) -> Void,
+        onLost: @escaping @MainActor @Sendable ([String: FolderFileStamp]) -> Void
     ) -> (@MainActor () -> Void)? {
         let fd = open(path, O_EVTONLY)
         guard fd >= 0 else { return nil }
@@ -187,33 +240,47 @@ private nonisolated enum FolderWatcher {
         let queue = DispatchQueue(label: "mynotch.automation.folder", qos: .utility)
         let state = FolderWatcherState()
 
+        @Sendable func check() {
+            guard !state.isCancelled else { return }
+            let current = folderSnapshot(at: path)
+            let changed = current.compactMap { name, stamp in
+                state.known[name] == stamp ? nil : name
+            }.sorted()
+            state.known = current
+            guard !changed.isEmpty else { return }
+            Task { @MainActor in
+                guard !state.isCancelled else { return }
+                onChange(changed)
+            }
+        }
+
+        @Sendable func lose() {
+            state.pending?.cancel()
+            let known = state.known
+            Task { @MainActor in
+                guard !state.isCancelled else { return }
+                onLost(known)
+            }
+        }
+
         // 직렬 큐에서 이벤트 처리 전에 초기 목록을 채워 첫 변경만 정확히 걸러낸다.
         queue.async {
             guard !state.isCancelled else { return }
-            state.known = folderSnapshot(at: path)
+            guard let known else { return state.known = folderSnapshot(at: path) }
+            state.known = known
+            check()
         }
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
-            eventMask: [.write, .rename, .delete, .extend],
+            eventMask: [.write, .rename, .delete, .extend, .revoke],
             queue: queue
         )
         source.setEventHandler {
             guard !state.isCancelled else { return }
+            if !source.data.isDisjoint(with: [.rename, .delete, .revoke]) { return lose() }
             state.pending?.cancel()
-            let item = DispatchWorkItem {
-                guard !state.isCancelled else { return }
-                let current = folderSnapshot(at: path)
-                let changed = current.compactMap { name, stamp in
-                    state.known[name] == stamp ? nil : name
-                }.sorted()
-                state.known = current
-                guard !changed.isEmpty else { return }
-                Task { @MainActor in
-                    guard !state.isCancelled else { return }
-                    onChange(changed)
-                }
-            }
+            let item = DispatchWorkItem { check() }
             state.pending = item
             queue.asyncAfter(deadline: .now() + .milliseconds(150), execute: item)
         }
@@ -222,8 +289,20 @@ private nonisolated enum FolderWatcher {
         }
         source.resume()
 
+        // 상위 폴더가 옮겨지면 이 폴더에는 이벤트가 오지 않아, 경로가 아직 같은 폴더인지 가끔 확인한다.
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + checkInterval, repeating: checkInterval, leeway: .seconds(5))
+        timer.setEventHandler {
+            guard !state.isCancelled else { return }
+            var opened = stat(), current = stat()
+            guard fstat(fd, &opened) == 0, stat(path, &current) == 0,
+                  opened.st_dev == current.st_dev, opened.st_ino == current.st_ino else { return lose() }
+        }
+        timer.resume()
+
         return {
             state.cancelled.withLock { $0 = true }
+            timer.cancel()
             source.cancel()
             queue.async {
                 state.pending?.cancel()

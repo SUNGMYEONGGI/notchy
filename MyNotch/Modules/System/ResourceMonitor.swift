@@ -55,9 +55,17 @@ nonisolated struct ResourceRates: Equatable {
 @Observable
 final class ResourceMonitor {
     static let intervals = [1, 2, 5]
+    static let historyLength = 40
+
+    struct Sample: Equatable {
+        var rates: ResourceRates
+        var usedMemory: UInt64?
+    }
 
     private(set) var rates = ResourceRates()
     private(set) var usedMemory: UInt64?
+    /// 화면이 열린 뒤의 최근 측정값. 닫혀 있는 동안은 재지 않으므로 다시 열면 처음부터 모은다.
+    private(set) var history: [Sample] = []
     /// 첫 측정을 마쳤는지. 그 전에 값이 없는 것은 오류가 아니다.
     private(set) var hasRates = false
     /// 측정 간격(초).
@@ -73,9 +81,11 @@ final class ResourceMonitor {
     @ObservationIgnored private var runs: [UUID] = []
     @ObservationIgnored private var last = ResourceSnapshot(time: 0)
 
+    static func pause(_ time: Duration) async throws { try await Task.sleep(for: time, tolerance: time / 10) }
+
     init(
         defaults: UserDefaults, read: @escaping () -> ResourceSnapshot,
-        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0, tolerance: $0 / 10) }
+        sleep: @escaping (Duration) async throws -> Void = ResourceMonitor.pause
     ) {
         self.defaults = defaults
         self.read = read
@@ -93,6 +103,7 @@ final class ResourceMonitor {
         if runs == [run] {
             // 닫혀 있던 동안의 평균을 현재 속도로 보이지 않도록 새로 시작한다.
             rates = ResourceRates()
+            history = []
             hasRates = false
             last = read()
             usedMemory = last.usedMemory
@@ -108,6 +119,7 @@ final class ResourceMonitor {
             if current.cpu == nil, next.cpu != nil { current.cpu = rates.cpu }
             rates = current
             usedMemory = next.usedMemory
+            history = (history + [Sample(rates: current, usedMemory: usedMemory)]).suffix(Self.historyLength)
             // 처음부터 같은 CPU 카운터만 받았다면 아직 측정 중이다.
             hasRates = current.cpu != nil || next.cpu == nil
             last = next

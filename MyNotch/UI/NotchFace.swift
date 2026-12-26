@@ -38,7 +38,7 @@ struct NotchFace: View {
     /// 노치 밖에서 그릴 때는 없다.
     @Environment(NotchController.self) private var controller: NotchController?
 
-    private var isMoving: Bool { !reducesMotion && controller?.settings.animationSpeed != .off }
+    private var isMoving: Bool { !reducesMotion && controller?.settings.animationSpeed != .off && controller?.isSeen != false }
 
     var body: some View {
         HStack(spacing: width * 0.07) {

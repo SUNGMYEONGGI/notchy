@@ -254,6 +254,35 @@ final class PanelTests {
 
     isolated deinit { controller.stop() }
 
+    /// 고정한 채 화면이 꺼지면 카메라와 측정이 계속 돌 수 있다.
+    @Test func closesAndStopsMovingWhileTheDisplaySleeps() {
+        controller.click()
+        #expect(controller.state == .pinned && controller.isSeen)
+        controller.screenSlept()
+        #expect(controller.state == .idle && !controller.isSeen)
+        controller.screenWoke()
+        #expect(controller.isSeen)
+    }
+
+    /// 메뉴가 열려 있어 바로 닫지 못해도, 화면이 꺼져 있는 동안에는 끝나는 대로 닫는다.
+    @Test func displaySleepClosesAfterAnOpenMenuEnds() async throws {
+        hover()
+        let menu = NSMenu()
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        controller.screenSlept()
+        #expect(controller.state == .hovering)
+        controller.screenWoke()
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(controller.state == .hovering, "그 사이 화면이 켜졌으면 닫지 않음")
+
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        controller.screenSlept()
+        #expect(controller.state == .hovering)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        try await waitUntil { !controller.state.isExpanded }
+    }
+
     // MARK: 앱별 탭과 단축키
 
     @Test func openingFollowsTheActiveAppAndTheHotKeyOnlyBorrowsATab() {
@@ -616,6 +645,22 @@ final class PanelTests {
         panel.sendEvent(try key("\u{1b}", code: 53))
         try await waitUntil { controller.state == .idle }
         #expect(!panel.isKeyWindow)
+    }
+
+    /// 화면이 사라질 때 저장하는 메모가 조합 중이던 마지막 글자를 잃지 않아야 한다.
+    @Test func closingKeepsTheSyllableBeingComposed() async throws {
+        let model = ControlModel()
+        first.view = AnyView(ControlsView(model: model))
+        hover()
+        try await Task.sleep(for: .milliseconds(100))
+        NSApp.postEvent(try mouse(.leftMouseUp, at: window(ControlsView.field)), atStart: false)
+        panel.sendEvent(try mouse(.leftMouseDown, at: window(ControlsView.field)))
+        let editor = try #require(panel.firstResponder as? NSTextView)
+        let end = NSRange(location: NSNotFound, length: 0)
+        editor.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0), replacementRange: end)
+        #expect(editor.hasMarkedText())
+        controller.dismiss()
+        #expect(model.text == "한")
     }
 
     /// 모듈이 띄운 확인 창이 포커스를 가져가도 노치가 닫히면 안 된다.
