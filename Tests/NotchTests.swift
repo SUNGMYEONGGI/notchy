@@ -446,6 +446,45 @@ final class PanelTests {
         try await waitUntil { panel.isKeyWindow || controller.state == .idle }
     }
 
+    @Test func hoverClosesEvenWhenMouseExitedIsMissed() async throws {
+        hover()
+        #expect(controller.state == .hovering)
+        // Simulate an early/dropped mouseExited while pointer is still inside (e.g. tooltip or overlapping window).
+        controller.pointerExited()
+        #expect(controller.state == .hovering)
+        environment.pointer = .zero
+        try await waitUntil { controller.state == .idle }
+    }
+
+    @Test func clickingOutsideWhileHoveringDismissesImmediately() async throws {
+        settings.closeDelay = 1.0
+        hover()
+        #expect(controller.state == .hovering)
+        let menu = NSMenu()
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        environment.pointer = .zero
+        controller.outsideClick()
+        #expect(controller.state == .hovering)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        controller.outsideClick()
+        #expect(controller.state == .idle)
+    }
+
+    @Test func nonInteractiveTooltipChildWindowDoesNotBlockHoverClose() async throws {
+        hover()
+        let tooltip = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 120, height: 24), styleMask: .borderless, backing: .buffered, defer: false)
+        tooltip.isReleasedWhenClosed = false
+        tooltip.ignoresMouseEvents = true
+        panel.addChildWindow(tooltip, ordered: .above)
+        tooltip.orderFrontRegardless()
+        defer {
+            panel.removeChildWindow(tooltip)
+            tooltip.orderOut(nil)
+        }
+        environment.pointer = .zero
+        try await waitUntil { controller.state == .idle }
+    }
+
     // MARK: 탭
 
     @Test func commandNumberSwitchesTabsAndOnlyThatModuleOpens() async throws {

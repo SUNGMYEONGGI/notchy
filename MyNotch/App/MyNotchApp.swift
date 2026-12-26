@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !Self.isTesting else { return }
+        if !ensureSingleInstance() { return }
 
         if settings.showsInDock { applyDockVisibility(true) }
         registry.startAll()
@@ -100,6 +101,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.notch = notch
         hotKeys.onPress = { [weak self] in self?.pressed($0) }
         hotKeys.start()
+    }
+
+    private func ensureSingleInstance() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return true }
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let myURL = Bundle.main.bundleURL.standardizedFileURL
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != myPID }
+        if others.contains(where: { $0.bundleURL?.standardizedFileURL == myURL }) {
+            NSApp.terminate(nil)
+            return false
+        }
+        for other in others { other.terminate() }
+        return true
     }
 
     private static func restoreBackup() {
