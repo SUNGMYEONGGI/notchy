@@ -13,7 +13,7 @@ nonisolated struct WorkspaceProfile: Codable, Hashable, Identifiable, Sendable {
 
 @Observable
 final class WorkspaceModule: NotchModule {
-    enum Part: Hashable { case profiles, launcher }
+    enum Part: Hashable { case profiles, launcher, apps }
 
     /// 화면 아래에 잠깐 남는 결과 안내.
     struct Feedback: Equatable {
@@ -27,6 +27,8 @@ final class WorkspaceModule: NotchModule {
         var items: [OpenTarget] = []
         /// 최근에 실행한 항목의 id. 최근 것이 앞이다.
         var recents: [String] = []
+        /// 사용자가 고친 앱별 목록. 전에 저장한 파일에는 없다.
+        var sheets: [AppSheet]?
     }
 
     static var source: String { L10n.tr("실행기") }
@@ -53,6 +55,10 @@ final class WorkspaceModule: NotchModule {
     private(set) var wantsFocus = false
     private(set) var isTrusted = false
     private(set) var storeProblem: String?
+    /// 노치를 열기 직전에 쓰던 앱. 이 앱이 앞에 있었으면 그 전의 앱이 남는다.
+    private(set) var activeApp: (bundleID: String, name: String)?
+    /// 앱별 화면에서 직접 고른 앱. `nil`이면 쓰던 앱을 보여 준다.
+    var pickedApp: String?
     private var saved = Saved()
 
     @ObservationIgnored private var isRunning = false
@@ -67,6 +73,7 @@ final class WorkspaceModule: NotchModule {
     @ObservationIgnored private let placementWait: Duration
     @ObservationIgnored private let scan: @Sendable () -> [LauncherEntry]
     @ObservationIgnored private let scriptSource: () -> String
+    @ObservationIgnored private let frontmostApp: () -> String?
 
     init(
         notices: NoticeCenter, scripts: ScriptLibrary, directory: URL = .myNotchData,
@@ -75,7 +82,8 @@ final class WorkspaceModule: NotchModule {
         screens: @escaping () -> [CGRect] = { WindowLayout.screens() },
         placementWait: Duration = .seconds(10),
         scan: @escaping @Sendable () -> [LauncherEntry] = { LauncherEntry.scan(LauncherEntry.appFolders) },
-        scriptSource: @escaping () -> String = { WorkspaceModule.source }
+        scriptSource: @escaping () -> String = { WorkspaceModule.source },
+        frontmostApp: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
     ) {
         self.notices = notices
         self.scripts = scripts
@@ -86,6 +94,7 @@ final class WorkspaceModule: NotchModule {
         self.placementWait = placementWait
         self.scan = scan
         self.scriptSource = scriptSource
+        self.frontmostApp = frontmostApp
     }
 
     var expandedView: AnyView { AnyView(WorkspaceView(module: self)) }
@@ -116,6 +125,9 @@ final class WorkspaceModule: NotchModule {
         if !wantsFocus { query = "" }
         refreshTrust()
         scanApps()
+        pickedApp = nil
+        // 노치는 앱을 활성화하지 않는 패널이라, 열린 뒤에도 쓰던 앱이 맨 앞이다.
+        if let app = frontmostApp(), app != Bundle.main.bundleIdentifier { activeApp = (app, ContextSettings.name(app)) }
     }
 
     /// 실행기를 고르고, 화면이 나타나면 검색 칸이 포커스를 받게 한다.
@@ -205,6 +217,35 @@ final class WorkspaceModule: NotchModule {
 
     func remove(_ item: OpenTarget) { commit { $0.items.removeAll { $0.id == item.id } } }
 
+    // MARK: 앱별 목록
+
+    /// 사용자가 고친 목록이 먼저, 그대로 둔 기본 목록이 뒤.
+    var sheets: [AppSheet] {
+        let own = saved.sheets ?? []
+        return own + AppSheet.builtIn.filter { sheet in !own.contains { $0.id == sheet.id } }.map { AppSheet(bundleID: $0.bundleID, name: $0.name) }
+    }
+
+    /// 지금 보여 줄 목록. 쓰던 앱의 목록이 없으면 `nil`.
+    var currentSheet: AppSheet? {
+        let id = pickedApp ?? activeApp?.bundleID
+        return sheets.first { $0.id == id }
+    }
+
+    /// 사용자가 추가하거나 고친 것이 있는지. 없으면 지울 것도 없다.
+    func isCustomized(_ sheet: AppSheet) -> Bool { saved.sheets?.contains { $0.id == sheet.id } == true }
+
+    @discardableResult
+    func save(_ sheet: AppSheet) -> Bool {
+        commit { saved in
+            var sheets = saved.sheets ?? []
+            if let index = sheets.firstIndex(where: { $0.id == sheet.id }) { sheets[index] = sheet } else { sheets.append(sheet) }
+            saved.sheets = sheets
+        }
+    }
+
+    /// 기본 목록이 있는 앱은 기본값으로 돌아간다.
+    func delete(_ sheet: AppSheet) { commit { $0.sheets?.removeAll { $0.id == sheet.id } } }
+
     // MARK: 프로필 실행
 
     /// 실패한 항목이 있어도 끝까지 열고, 열지 못한 것을 알린다.
@@ -275,7 +316,9 @@ final class WorkspaceModule: NotchModule {
         guard isTrusted else { return (profile, Feedback(text: L10n.tr("손쉬운 사용 권한이 필요합니다"), isFailure: true)) }
         var count = 0
         var missing: [String] = []
-        for target in profile.targets where target.kind == .app {
+        var seen: Set<String> = []
+        // 창은 Bundle ID로 찾으므로 위치만 다른 같은 앱은 한 번만 센다.
+        for target in profile.targets where target.kind == .app && seen.insert(target.value).inserted {
             let frames = await windowClient.frames(target.value)
             guard !frames.isEmpty else {
                 missing.append(target.name)
@@ -326,11 +369,15 @@ final class WorkspaceModule: NotchModule {
     var results: [LauncherEntry] {
         let own = saved.profiles.map { LauncherEntry(id: "profile:\($0.id)", name: $0.name, detail: L10n.tr("프로필 · 항목 %lld개", $0.targets.count), action: .profile($0.id)) }
             + saved.items.map { LauncherEntry($0) }
+            + (saved.sheets ?? []).flatMap { sheet in sheet.bookmarks.map { LauncherEntry($0, source: L10n.tr("%@ 북마크", en: "%@ bookmark", sheet.name)) } }
             + scripts.scripts.map { LauncherEntry(id: "script:\($0.id)", name: $0.name, detail: $0.confirms ? L10n.tr("스크립트 · 확인 후 실행") : L10n.tr("스크립트", en: "Script"), action: .script($0.id)) }
-        let ownIDs = Set(own.map(\.id))
+        var ownIDs: Set<String> = []
+        // 바로가기와 여러 앱의 북마크에 같은 것이 있을 수 있다.
+        let unique = own.filter { ownIDs.insert($0.id).inserted }
+        let ownPaths = Set(unique.compactMap(\.appPath))
         let recents = Dictionary(uniqueKeysWithValues: saved.recents.enumerated().map { ($1, $0) })
         let key = SearchKey(query)
-        return (own + apps.filter { !ownIDs.contains($0.id) }).enumerated()
+        return (unique + apps.filter { !ownIDs.contains($0.id) && $0.appPath.map(ownPaths.contains) != true }).enumerated()
             .compactMap { offset, entry in entry.score(key).map { (entry: entry, rank: ($0, recents[entry.id] ?? .max, offset)) } }
             .sorted { $0.rank < $1.rank }
             .map(\.entry)

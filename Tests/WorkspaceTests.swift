@@ -24,6 +24,7 @@ private final class WorkspaceFixture {
     let screens = Mutex<[CGRect]>([CGRect(x: 0, y: 25, width: 1440, height: 875)])
     let scanEntries = Mutex<[LauncherEntry]>([])
     let scanCancelled = Mutex(false)
+    let frontmost = Mutex<String?>(nil)
     let scanGate = Mutex<DispatchSemaphore?>(nil)
 
     init() throws {
@@ -80,7 +81,8 @@ private final class WorkspaceFixture {
                 if let gate = self.scanGate.withLock({ $0 }) { gate.wait() }
                 if Task.isCancelled { self.scanCancelled.withLock { $0 = true } }
                 return self.scanEntries.withLock { $0 }
-            })
+            },
+            frontmostApp: { self.frontmost.withLock { $0 } })
     }
 }
 
@@ -349,6 +351,79 @@ struct WorkspaceTests {
         #expect(module.selected(in: module.results)?.id == "app:a")
         module.query = "be"
         #expect(module.selected(in: module.results)?.id == "app:b")
+    }
+
+    @Test func sheetsFollowTheAppInUse() throws {
+        let f = try WorkspaceFixture()
+        defer { f.cleanUp() }
+        let module = f.makeModule()
+        module.start()
+        defer { module.stop() }
+        #expect(module.currentSheet == nil)
+
+        f.frontmost.withLock { $0 = "com.apple.finder" }
+        module.didOpen()
+        #expect(module.currentSheet?.visibleShortcuts.isEmpty == false)
+        module.pickedApp = "com.apple.Safari"
+        #expect(module.currentSheet?.name == "Safari")
+
+        // 이 앱이 맨 앞이면 그 전에 쓰던 앱을 보여 준다. 직접 고른 것은 다시 열면 풀린다.
+        f.frontmost.withLock { $0 = Bundle.main.bundleIdentifier }
+        module.didOpen()
+        #expect(module.currentSheet?.id == "com.apple.finder")
+
+        f.frontmost.withLock { $0 = "test.unknown" }
+        module.didOpen()
+        #expect(module.currentSheet == nil && module.activeApp?.bundleID == "test.unknown")
+    }
+
+    @Test func sheetsHideDefaultsKeepAdditionsAndReset() throws {
+        let f = try WorkspaceFixture()
+        defer { f.cleanUp() }
+        let module = f.makeModule()
+        module.start()
+        defer { module.stop() }
+        let count = AppSheet.builtIn.count
+        var finder = try #require(module.sheets.first { $0.id == "com.apple.finder" })
+        #expect(finder.shortcuts.isEmpty && !module.isCustomized(finder))
+        let hidden = finder.visibleShortcuts[0]
+        finder.hidden = [hidden.id]
+        finder.shortcuts = [.init(keys: "⌘J", title: "보기 옵션")]
+        finder.bookmarks = [try #require(OpenTarget.web("example.com"))]
+        #expect(module.save(finder))
+        module.add(finder.bookmarks)
+
+        let reloaded = f.makeModule()
+        reloaded.start()
+        defer { reloaded.stop() }
+        #expect(reloaded.sheets.count == count)
+        let saved = try #require(reloaded.sheets.first { $0.id == finder.id })
+        #expect(saved == finder)
+        #expect(!saved.visibleShortcuts.contains(hidden) && saved.visibleShortcuts.last?.keys == "⌘J")
+        // 바로가기에도 있는 북마크는 실행기에 한 번만 나온다.
+        reloaded.query = "example"
+        #expect(reloaded.results.map(\.name) == ["example.com"])
+        reloaded.remove(reloaded.items[0])
+        #expect(reloaded.results.first?.detail.contains("Finder") == true)
+
+        reloaded.delete(saved)
+        #expect(reloaded.sheets.first { $0.id == finder.id }?.visibleShortcuts.contains(hidden) == true)
+        #expect(reloaded.sheets.count == count && reloaded.results.isEmpty)
+    }
+
+    @Test func builtInShortcutsHaveUniqueIDs() {
+        for sheet in AppSheet.builtIn { #expect(Set(sheet.shortcuts.map(\.id)).count == sheet.shortcuts.count, "\(sheet.name)") }
+    }
+
+    @Test func readsFilesSavedBeforeSheetsExisted() throws {
+        let f = try WorkspaceFixture()
+        defer { f.cleanUp() }
+        let old = #"{"profiles":[],"recents":[],"items":[{"id":"6F9619FF-8B86-4D01-B42D-00CF4FC964FF","kind":"url","value":"https://example.com","name":"example.com"}]}"#
+        try Data(old.utf8).write(to: f.data.appending(path: "workspace.json"))
+        let module = f.makeModule()
+        module.start()
+        defer { module.stop() }
+        #expect(module.storeProblem == nil && module.items.count == 1)
     }
 
     @Test func confirmsDangerousScriptBeforeRunning() async throws {

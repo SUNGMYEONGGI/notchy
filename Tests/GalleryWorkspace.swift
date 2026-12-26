@@ -28,6 +28,7 @@ struct WorkspaceGallery {
     private func makeModule(
         directory: URL,
         isTrusted: Bool = true,
+        frontmost: String? = nil,
         open: @escaping (OpenTarget) async throws -> Void = { _ in }
     ) -> WorkspaceModule {
         let scripts = ScriptLibrary(directory: directory)
@@ -44,7 +45,8 @@ struct WorkspaceGallery {
             windowClient: windowClient,
             screens: { [CGRect(x: 0, y: 25, width: 1512, height: 957)] },
             placementWait: .milliseconds(50),
-            scan: { [apps = sampleApps()] in apps })
+            scan: { [apps = sampleApps()] in apps },
+            frontmostApp: { frontmost })
     }
 
     private func makeScript(_ folder: URL, name: String, body: String) throws -> String {
@@ -135,6 +137,59 @@ struct WorkspaceGallery {
         }
     }
 
+    @Test func appSheets() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let module = makeModule(directory: dir, frontmost: "com.apple.dt.Xcode")
+        module.start()
+        defer { module.stop() }
+        module.part = .apps
+        try await snapshot("workspace-apps-default-small", [module], size: .small)
+
+        var sheet = try #require(module.sheets.first { $0.id == "com.apple.dt.Xcode" })
+        sheet.shortcuts = [.init(keys: "⌃⌥⇧⌘↩", title: "선택한 테스트만 다시 실행하는 긴 이름")]
+        sheet.bookmarks = [
+            OpenTarget(kind: .url, value: "https://developer.apple.com/documentation/swiftui", name: "developer.apple.com"),
+            OpenTarget(kind: .path, value: "/Users/hong/Projects/MyNotch", name: "MyNotch"),
+            OpenTarget(kind: .path, value: "/Users/hong/Documents/2026-하반기-릴리스-점검표.md", name: "2026-하반기-릴리스-점검표.md"),
+        ]
+        #expect(module.save(sheet))
+        try await snapshot("workspace-apps", [module])
+        try await snapshot("workspace-apps-small", [module], size: .small)
+        L10n.language = .en
+        defer { L10n.language = .system }
+        try await snapshot("workspace-apps-small-en", [module], size: .small, language: .en)
+        L10n.language = .system
+        try await savePNG("workspace-apps-editor", AppSheetEditor(module: module, initial: sheet), CGSize(width: 480, height: 480))
+        // 기본 목록이 없는 앱은 추가하는 칸부터 보인다.
+        sheet.bundleID = "com.example.editor"
+        try await savePNG("workspace-apps-editor-own", AppSheetEditor(module: module, initial: sheet), CGSize(width: 480, height: 480))
+
+        let unknown = makeModule(directory: dir.appending(path: "unknown"), frontmost: "com.example.figma")
+        unknown.start()
+        defer { unknown.stop() }
+        unknown.part = .apps
+        try await snapshot("workspace-apps-none-small", [unknown], size: .small)
+    }
+
+    private func savePNG(_ name: String, _ view: some View, _ size: CGSize) async throws {
+        let folder = try #require(galleryFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let hosting = NSHostingView(rootView: view
+            .frame(width: size.width, height: size.height)
+            .environment(\.colorScheme, .dark)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        hosting.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(250))
+        let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "\(name).png"))
+    }
+
     @Test func openingHistoryProblemAndSettings() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -193,26 +248,6 @@ struct WorkspaceGallery {
         try await snapshot("workspace-problem-small", [problemModule], size: .small)
 
         // 설정 화면.
-        let folder = try #require(galleryFolder)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let settingsView = WorkspaceSettings(module: historyModule)
-            .frame(width: 500, height: 980)
-            .environment(\.colorScheme, .dark)
-            .background(Color(nsColor: .windowBackgroundColor))
-        let hosting = NSHostingView(rootView: settingsView)
-        hosting.frame = CGRect(x: 0, y: 0, width: 500, height: 980)
-        let window = NSWindow(
-            contentRect: hosting.frame,
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false)
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = hosting
-        hosting.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(250))
-        let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        try #require(bitmap.representation(using: .png, properties: [:]))
-            .write(to: folder.appending(path: "workspace-settings.png"))
+        try await savePNG("workspace-settings", WorkspaceSettings(module: historyModule), CGSize(width: 500, height: 1500))
     }
 }

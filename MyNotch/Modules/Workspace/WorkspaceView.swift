@@ -57,13 +57,15 @@ struct WorkspaceView: View {
         HStack(spacing: 8) {
             Segments(
                 label: L10n.tr("보기"),
-                options: [(WorkspaceModule.Part.profiles, L10n.tr("프로필")), (.launcher, L10n.tr("실행기"))],
+                options: [(WorkspaceModule.Part.profiles, L10n.tr("프로필")), (.launcher, L10n.tr("실행기")), (.apps, L10n.tr("앱별", en: "By App"))],
                 selection: $module.part)
             switch module.part {
             case .profiles:
                 profilesToolbar
             case .launcher:
                 launcherToolbar
+            case .apps:
+                AppSheetPicker(module: module)
             }
         }
         .frame(height: 28)
@@ -159,6 +161,8 @@ struct WorkspaceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
                 .card()
+        case .apps:
+            AppSheetView(module: module)
         }
     }
 
