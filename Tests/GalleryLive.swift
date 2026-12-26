@@ -7,11 +7,14 @@ import Testing
 struct LiveGallery {
     // MARK: 음악
 
-    private func media(_ name: String, size: PanelSize = .standard, cover: Bool = false, _ setUp: (inout FakeSpotify.State) -> Void) async throws {
-        let spotify = FakeSpotify()
+    private func media(
+        _ name: String, _ app: MusicApp = .spotify, size: PanelSize = .standard, cover: Bool = false, language: AppLanguage? = nil,
+        _ setUp: (inout FakeSpotify.State) -> Void
+    ) async throws {
+        let spotify = FakeSpotify(app)
         spotify.state.withLock {
-            $0.texts = ["pnam": "밤편지", "pArt": "아이유", "pAlb": "Palette", "aUrl": "https://i.scdn.co/image/a"]
-            $0.numbers = ["pDur": 253_000, "pPos": 97]
+            $0.texts.merge(["pnam": "밤편지", "pArt": "아이유", "pAlb": "Palette"]) { $1 }
+            $0.numbers.merge(["pDur": 253 * app.durationUnit, "pPos": 97]) { $1 }
             setUp(&$0)
         }
         let sampleLyrics: TrackLyrics = .synced([
@@ -27,7 +30,7 @@ struct LiveGallery {
         module.artwork.isEnabled = cover
         module.start()
         defer { module.stop() }
-        try await snapshot(name, [module], size: size)
+        try await snapshot(name, [module], size: size, language: language)
     }
 
     @Test func media() async throws {
@@ -40,7 +43,7 @@ struct LiveGallery {
         try await media("media-playing") { _ in }
         try await media("media-large", size: .large) { _ in }
         try await media("media-paused-long-small", size: .small) { long(&$0); $0.playerState = "kPSp" }
-        try await media("media-long", long)
+        try await media("media-long") { long(&$0) }
         try await media("media-cover", cover: true) { _ in }
         try await media("media-no-progress") { $0.numbers = [:]; $0.texts["pAlb"] = nil }
         try await media("media-stopped") { $0.playerState = "kPSS" }
@@ -49,6 +52,14 @@ struct LiveGallery {
         try await media("media-denied-small", size: .small) { $0.permission = -1743 }
         try await media("media-checking") { $0.permission = -1744 }
         try await media("media-failed") { $0.thrownError = -1712 }
+        try await media("media-apple", .appleMusic) { _ in }
+        try await media("media-apple-radio-small", .appleMusic, size: .small) {
+            $0.texts = ["pnam": "새벽 라디오", "pArt": "", "pStT": "가수 - 신곡"]; $0.numbers["pDur"] = nil
+        }
+        try await media("media-apple-denied-small", .appleMusic, size: .small) { $0.permission = -1743 }
+        // 언어는 앱 전체에 적용되므로 마지막에 바꾸고 되돌린다.
+        defer { L10n.language = .system }
+        try await media("media-apple-small-en", .appleMusic, size: .small, language: .en) { _ in }
     }
 
     // MARK: 시스템
@@ -198,7 +209,7 @@ struct LiveGallery {
 
     @Test func settings() async throws {
         let module = MediaModule(transport: FakeSpotify().transport, defaults: MemoryDefaults())
-        try await render("media-settings", CGSize(width: 480, height: 200), module.settingsView)
+        try await render("media-settings", CGSize(width: 480, height: 520), module.settingsView)
     }
 }
 

@@ -4,29 +4,32 @@ final class MediaModule: NotchModule {
     let id = "media"
     var title: String { L10n.tr("음악") }
     let symbol = "music.note"
-    let player: SpotifyPlayer
+    let player: MusicPlayer
     let artwork: ArtworkStore
     let lyrics: LyricsStore
 
     init(
-        transport: SpotifyTransport = .live,
+        transport: MusicTransport = .live,
         defaults: UserDefaults = .standard,
         fetchLyrics: @escaping @Sendable (LyricsQuery) async throws -> TrackLyrics = { try await LyricsDownload.fetch($0) },
         fetchArtwork: @escaping @Sendable (URL) async throws -> CGImage = { try await ArtworkDownload.image(from: $0) }
     ) {
-        player = SpotifyPlayer(transport: transport)
-        artwork = ArtworkStore(defaults: defaults, fetch: fetchArtwork)
+        let player = MusicPlayer(transport: transport, defaults: defaults)
+        self.player = player
+        artwork = ArtworkStore(defaults: defaults) {
+            $0.scheme == MusicApp.artworkScheme ? try await player.artwork(for: $0) : try await fetchArtwork($0)
+        }
         lyrics = LyricsStore(defaults: defaults, fetch: fetchLyrics)
     }
 
     var compact: CompactContent? {
-        guard case .track(let title, _, isPlaying: true) = player.status else { return nil }
-        return CompactContent(symbol: symbol, text: title)
+        guard case .track(_, _, isPlaying: true) = player.status else { return nil }
+        return CompactContent(symbol: symbol, text: player.title)
     }
 
     var expandedView: AnyView { AnyView(MediaView(player: player, artwork: artwork, lyrics: lyrics)) }
     var homeCard: AnyView? { AnyView(MediaHomeCard(player: player, artwork: artwork)) }
-    var settingsView: AnyView? { AnyView(MediaSettings(artwork: artwork, lyrics: lyrics)) }
+    var settingsView: AnyView? { AnyView(MediaSettings(player: player, artwork: artwork, lyrics: lyrics)) }
 
     func start() {
         player.startObserving()

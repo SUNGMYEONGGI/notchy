@@ -1,18 +1,31 @@
 // Step 0 Design Rationale
 // 1. THE QUESTION: What song is playing right now, what line is being sung, and how do I control or jump within it?
-// 2. THE METAPHOR: Spotify Now Playing desk stage — album sleeve casting color onto dark studio glass, paired with a bold synced lyric sheet and crisp physical circular play puck.
+// 2. THE METAPHOR: Now Playing desk stage — album sleeve casting color onto dark studio glass, paired with a bold synced lyric sheet and crisp physical circular play puck.
 // 3. THE TEMPERATURE: Warm, immersive, late-night studio dark.
 // 4. THE STAGE: Yes — the current track creates an album-tinted atmosphere filling the notch surface, with the cover and lyric sheet floating on top.
 
 import SwiftUI
 
-enum SpotifyStyle {
-    static let green = Color(red: 0.118, green: 0.843, blue: 0.376)
-    static let canvas = Color(red: 0.075, green: 0.078, blue: 0.088)
+extension MusicApp {
+    /// 재생 화면의 강조색. 화면 맨 위에서 `.tint`로 넣고 안쪽은 `.tint`만 쓴다.
+    var accent: Color {
+        self == .spotify ? Color(red: 0.118, green: 0.843, blue: 0.376) : Color(red: 1.0, green: 0.42, blue: 0.51)
+    }
+}
+
+extension MusicPlayer {
+    var notRunningTitle: String {
+        guard let preferred else { return L10n.tr("음악 앱이 꺼져 있습니다", en: "No music app is running") }
+        return L10n.tr("%@ 앱이 꺼져 있습니다", en: "%@ isn't running", preferred.name)
+    }
+    var notRunningDetail: String {
+        guard let preferred else { return L10n.tr("Spotify나 Apple Music을 열면 바로 나타납니다", en: "Open Spotify or Apple Music to see it here") }
+        return L10n.tr("%@ 앱을 열면 바로 나타납니다", en: "Open %@ to see it here", preferred.name)
+    }
 }
 
 struct MediaView: View {
-    let player: SpotifyPlayer
+    let player: MusicPlayer
     let artwork: ArtworkStore
     let lyrics: LyricsStore
 
@@ -20,15 +33,22 @@ struct MediaView: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
+        // Spotify 안내는 사용자가 고른 강조색을 그대로 쓴다.
+        if player.app == .appleMusic { content.tint(player.app.accent) } else { content }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let app = player.app
         switch player.status {
         case .unknown:
-            ModuleMessage(symbol: "music.note", title: L10n.tr("Spotify 확인 중"), detail: L10n.tr("권한을 묻는 창이 나타나면 허용해 주세요"))
+            ModuleMessage(symbol: "music.note", title: L10n.tr("%@ 확인 중", en: "Checking %@", app.name), detail: L10n.tr("권한을 묻는 창이 나타나면 허용해 주세요"))
         case .notRunning:
-            ModuleMessage(symbol: "music.note", title: L10n.tr("Spotify가 실행 중이 아닙니다"), detail: L10n.tr("Spotify를 열면 여기에 바로 나타납니다"))
+            ModuleMessage(symbol: "music.note", title: player.notRunningTitle, detail: player.notRunningDetail)
         case .permissionDenied:
             ModuleMessage(
-                symbol: "lock.fill", title: L10n.tr("Spotify 제어 권한이 꺼져 있습니다"),
-                detail: L10n.tr("자동화 설정에서 MyNotch의 Spotify 항목을 켜 주세요")
+                symbol: "lock.fill", title: L10n.tr("%@ 제어 권한이 꺼져 있습니다", en: "%@ control is disabled", app.name),
+                detail: L10n.tr("자동화 설정에서 MyNotch의 %@ 항목을 켜 주세요", en: "Enable %@ under MyNotch in Automation settings", app.settingsName)
             ) {
                 Button(L10n.tr("자동화 설정 열기")) {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Automation")!)
@@ -36,11 +56,11 @@ struct MediaView: View {
             }
         case .stopped:
             ModuleMessage(symbol: "music.note", title: L10n.tr("재생 중인 곡이 없습니다")) { PlaybackControls(player: player, isPlaying: false) }
-        case .track(let title, let artist, let isPlaying):
-            trackStage(title: title, artist: artist, isPlaying: isPlaying)
+        case .track(_, let artist, let isPlaying):
+            trackStage(title: player.title, artist: artist, isPlaying: isPlaying).tint(app.accent)
         case .failed(let code):
             ModuleMessage(
-                symbol: "exclamationmark.triangle.fill", title: L10n.tr("Spotify 상태를 읽지 못했습니다"),
+                symbol: "exclamationmark.triangle.fill", title: L10n.tr("%@ 상태를 읽지 못했습니다", en: "Couldn't read %@ status", app.name),
                 detail: L10n.tr("오류 코드 %@", String(code))
             ) {
                 Button(L10n.tr("다시 시도")) { player.refresh(askUser: true) }
@@ -48,11 +68,13 @@ struct MediaView: View {
         }
     }
 
+    private var openTitle: String { L10n.tr("%@ 열기", en: "Open %@", player.app.name) }
+
     private func trackStage(title: String, artist: String, isPlaying: Bool) -> some View {
         let details = player.details
         let album = details?.album ?? ""
         let artworkURL = details?.artworkURL
-        let palette = artwork.palette(for: artworkURL)
+        let palette = artwork.palette(for: artworkURL, app: player.app)
         let query = LyricsQuery(title: title, artist: artist, album: album, duration: details?.duration)
         let trackLyrics = lyrics.isEnabled ? lyrics.lyrics(for: query) : nil
         let isLoadingLyrics = lyrics.isEnabled && (lyrics.isLoading(query) || (trackLyrics == nil && !query.title.isEmpty))
@@ -64,7 +86,7 @@ struct MediaView: View {
         let stageRadius: CGFloat = 18
 
         return ZStack {
-            SpotifyStageBackground(palette: palette, radius: stageRadius)
+            StageBackground(palette: palette, radius: stageRadius)
 
             Group {
                 if let details, details.position != nil, details.duration != nil, isPlaying {
@@ -107,7 +129,7 @@ struct MediaView: View {
     @ViewBuilder
     private func trackContent(
         title: String, artist: String, album: String, isPlaying: Bool,
-        details: SpotifyPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
+        details: MusicPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
         trackLyrics: TrackLyrics?, isLoadingLyrics: Bool
     ) -> some View {
         let activeIndex = trackLyrics?.activeIndex(at: elapsed)
@@ -133,7 +155,7 @@ struct MediaView: View {
 
     private func defaultLayout(
         title: String, artist: String, album: String, isPlaying: Bool,
-        details: SpotifyPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
+        details: MusicPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
         trackLyrics: TrackLyrics?, isLoadingLyrics: Bool, activeIndex: Int?, isCompact: Bool
     ) -> some View {
         let showsPreviewCard = lyrics.isEnabled && (isLoadingLyrics || shouldShowPreview(for: trackLyrics))
@@ -179,7 +201,7 @@ struct MediaView: View {
 
                 VStack(spacing: isCompact ? 6 : 8) {
                     if let details, let duration = details.duration, details.position != nil {
-                        SpotifyScrubber(
+                        PlaybackScrubber(
                             elapsed: elapsed, duration: duration,
                             isCompact: isCompact, showsTime: true
                         ) { target in
@@ -196,7 +218,7 @@ struct MediaView: View {
 
     private func focusedLyricsLayout(
         title: String, artist: String, isPlaying: Bool,
-        details: SpotifyPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
+        details: MusicPlayer.Details?, elapsed: TimeInterval, palette: AlbumPalette,
         trackLyrics: TrackLyrics?, isLoadingLyrics: Bool, activeIndex: Int?, isCompact: Bool
     ) -> some View {
         let coverSide: CGFloat = isCompact ? 94 : 112
@@ -216,7 +238,7 @@ struct MediaView: View {
                 }
                 Spacer(minLength: 0)
                 if let details, let duration = details.duration, details.position != nil {
-                    SpotifyScrubber(
+                    PlaybackScrubber(
                         elapsed: elapsed, duration: duration,
                         isCompact: true, showsTime: true
                     ) { target in
@@ -242,12 +264,12 @@ struct MediaView: View {
     }
 
     private func coverButton(url: URL?, isPlaying: Bool, palette: AlbumPalette, radius: CGFloat) -> some View {
-        Button { player.openSpotify() } label: {
+        Button { player.openApp() } label: {
             AlbumCover(url: url, artwork: artwork, radius: radius)
                 .shadow(color: palette.glow.opacity(0.32), radius: 16, y: 6)
                 .overlay(alignment: .bottomTrailing) {
                     if isPlaying {
-                        SpotifyEqualizer(isPlaying: true)
+                        Equalizer(isPlaying: true)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 5)
                             .background(.black.opacity(0.62), in: .capsule)
@@ -257,14 +279,14 @@ struct MediaView: View {
                 }
         }
         .buttonStyle(HoverBrightnessButtonStyle())
-        .help(L10n.tr("Spotify 열기"))
-        .accessibilityLabel(L10n.tr("Spotify 열기"))
+        .help(openTitle)
+        .accessibilityLabel(openTitle)
     }
 
     private func transportBar(isPlaying: Bool, compact: Bool) -> some View {
         HStack(spacing: compact ? 8 : 0) {
             if !compact {
-                Button { player.openSpotify() } label: {
+                Button { player.openApp() } label: {
                     Image(systemName: "arrow.up.right.square")
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.68))
@@ -272,8 +294,8 @@ struct MediaView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(HoverBrightnessButtonStyle())
-                .help(L10n.tr("Spotify 열기"))
-                .accessibilityLabel(L10n.tr("Spotify 열기"))
+                .help(openTitle)
+                .accessibilityLabel(openTitle)
                 Spacer(minLength: 8)
             }
 
@@ -302,9 +324,9 @@ struct MediaView: View {
             VStack(spacing: 2) {
                 Image(systemName: showsFullLyrics ? "quote.bubble.fill" : "quote.bubble")
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(showsFullLyrics ? SpotifyStyle.green : .white.opacity(0.72))
+                    .foregroundStyle(showsFullLyrics ? AnyShapeStyle(.tint) : AnyShapeStyle(.white.opacity(0.72)))
                 Circle()
-                    .fill(SpotifyStyle.green)
+                    .fill(.tint)
                     .frame(width: 4, height: 4)
                     .opacity(showsFullLyrics ? 1 : 0)
             }
@@ -327,13 +349,13 @@ struct MediaView: View {
     }
 }
 
-private struct SpotifyStageBackground: View {
+private struct StageBackground: View {
     let palette: AlbumPalette
     let radius: CGFloat
 
     var body: some View {
         ZStack {
-            SpotifyStyle.canvas
+            Color(red: 0.075, green: 0.078, blue: 0.088)
             RadialGradient(
                 colors: [palette.glow.opacity(0.30), .clear],
                 center: UnitPoint(x: 0.16, y: 0.25),
@@ -639,7 +661,7 @@ private struct FullLyricsPane: View {
     }
 }
 
-struct SpotifyScrubber: View {
+struct PlaybackScrubber: View {
     let elapsed: TimeInterval
     let duration: TimeInterval
     var isCompact = false
@@ -666,7 +688,7 @@ struct SpotifyScrubber: View {
                         .fill(.white.opacity(0.18))
                         .frame(height: 4)
                     Capsule()
-                        .fill(isActive ? SpotifyStyle.green : .white)
+                        .fill(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
                         .frame(width: fillWidth, height: 4)
                     if isInteractive && isActive {
                         Circle()
@@ -711,7 +733,7 @@ struct SpotifyScrubber: View {
     }
 }
 
-struct SpotifyEqualizer: View {
+struct Equalizer: View {
     let isPlaying: Bool
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -740,7 +762,7 @@ struct SpotifyEqualizer: View {
         return HStack(alignment: .bottom, spacing: 2) {
             ForEach(0..<3, id: \.self) { index in
                 Capsule()
-                    .fill(SpotifyStyle.green)
+                    .fill(.tint)
                     .frame(width: 2.3, height: heights[index])
             }
         }
@@ -772,7 +794,7 @@ struct AlbumCover: View {
 }
 
 struct PlaybackControls: View {
-    let player: SpotifyPlayer
+    let player: MusicPlayer
     let isPlaying: Bool
     /// 이전, 다음 버튼의 크기. 재생 버튼은 이보다 크다.
     var size: CGFloat = 28
@@ -801,7 +823,7 @@ struct PlaybackControls: View {
 }
 
 struct PlayButton: View {
-    let player: SpotifyPlayer
+    let player: MusicPlayer
     let isPlaying: Bool
     let size: CGFloat
 
@@ -835,9 +857,9 @@ private struct HoverBrightnessButtonStyle: ButtonStyle {
     }
 }
 
-/// 읽은 위치에서부터 시간이 흐른 만큼 스스로 나아간다. Spotify에 다시 묻지 않는다.
+/// 읽은 위치에서부터 시간이 흐른 만큼 스스로 나아간다. 음악 앱에 다시 묻지 않는다.
 struct PlaybackProgress: View {
-    let details: SpotifyPlayer.Details
+    let details: MusicPlayer.Details
     let isPlaying: Bool
     var height: CGFloat = 4
     var showsTime = true
@@ -909,7 +931,7 @@ private struct Record: View {
                         center: .center, angle: .degrees(-52)))
                 }
                 .padding(side * 0.06)
-                Circle().fill(SpotifyStyle.green).frame(width: side * 0.31)
+                Circle().fill(.tint).frame(width: side * 0.31)
                 Circle().strokeBorder(.black.opacity(0.18), lineWidth: 1).frame(width: side * 0.23)
                 Circle().fill(Color(white: 0.07)).frame(width: side * 0.04)
             }
@@ -920,15 +942,29 @@ private struct Record: View {
 }
 
 struct MediaSettings: View {
+    @Bindable var player: MusicPlayer
     @Bindable var artwork: ArtworkStore
     @Bindable var lyrics: LyricsStore
 
     var body: some View {
         Form {
             Section {
+                Picker(L10n.tr("플레이어", en: "Player"), selection: $player.preferred) {
+                    Text(L10n.tr("자동", en: "Automatic")).tag(MusicApp?.none)
+                    ForEach(MusicApp.allCases, id: \.self) { Text(verbatim: $0.name).tag(MusicApp?.some($0)) }
+                }
+            } footer: {
+                Text(L10n.tr(
+                    "자동은 재생 중인 앱을 보여 주고, 둘 다 켜져 있으면 Spotify를 먼저 봅니다. Apple Music 권한은 Spotify가 꺼져 있고 Apple Music이 켜져 있을 때 음악 탭을 열면 묻습니다.",
+                    en: "Automatic shows whichever app is playing and checks Spotify first. Permission for Apple Music is requested only when you open Media while Apple Music is running and Spotify isn't."))
+                    .foregroundStyle(.secondary)
+            }
+            Section {
                 Toggle(L10n.tr("앨범 커버 표시"), isOn: $artwork.isEnabled)
             } footer: {
-                Text(L10n.tr("켜면 음악 화면이나 홈 카드를 볼 때 공식 Spotify 이미지 서버에서 지금 곡의 커버를 내려받습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다."))
+                Text(L10n.tr(
+                    "Spotify 커버는 공식 Spotify 이미지 서버에서 내려받고, Apple Music 커버는 앱에서 바로 읽습니다. 커버는 메모리에만 잠시 두고 디스크에 저장하지 않습니다. 꺼져 있거나 받지 못하면 레코드판 그림을 보여 줍니다.",
+                    en: "Spotify covers are downloaded from official Spotify image servers. Apple Music covers are read directly from the app. Covers stay in memory only and aren't saved to disk. Shows a vinyl record when off or unavailable."))
                     .foregroundStyle(.secondary)
             }
             Section {

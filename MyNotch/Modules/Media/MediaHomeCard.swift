@@ -2,33 +2,35 @@ import SwiftUI
 
 /// 홈 화면의 카드 안쪽. 제목과 카드 바탕은 홈이 그린다. 높이에 따라 세 가지 모양을 쓴다.
 struct MediaHomeCard: View {
-    let player: SpotifyPlayer
+    let player: MusicPlayer
     let artwork: ArtworkStore
 
     var body: some View {
+        let app = player.app
         switch player.status {
-        case .track(let title, let artist, let isPlaying):
+        case .track(_, let artist, let isPlaying):
             GeometryReader { geometry in
                 Group {
                     if geometry.size.height >= 140 {
-                        tall(title, artist, isPlaying)
+                        tall(player.title, artist, isPlaying)
                     } else {
-                        short(title, artist, isPlaying, height: geometry.size.height)
+                        short(player.title, artist, isPlaying, height: geometry.size.height)
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
             }
-        case .unknown: message(L10n.tr("연결되지 않음"), L10n.tr("음악 탭을 열어 Spotify를 연결하세요"))
-        case .notRunning: message(L10n.tr("Spotify 꺼짐"), L10n.tr("Spotify를 열면 바로 나타납니다"))
+            .tint(app.accent)
+        case .unknown: message(L10n.tr("연결되지 않음"), L10n.tr("음악 탭을 열어 %@ 앱을 연결하세요", en: "Open Media to connect %@", app.name))
+        case .notRunning: message(player.notRunningTitle, player.notRunningDetail)
         case .permissionDenied: message(L10n.tr("제어 권한 꺼짐"), L10n.tr("음악 탭에서 권한을 켜 주세요"))
-        case .stopped: message(L10n.tr("재생 중인 곡 없음"), L10n.tr("Spotify에서 곡을 골라 주세요"))
+        case .stopped: message(L10n.tr("재생 중인 곡 없음"), L10n.tr("%@ 앱에서 곡을 골라 주세요", en: "Play a track in %@", app.name))
         case .failed(let code): message(L10n.tr("상태를 읽지 못함"), L10n.tr("오류 코드 %@", String(code)))
         }
     }
 
     private func short(_ title: String, _ artist: String, _ isPlaying: Bool, height: CGFloat) -> some View {
         let isCompact = height < 76
-        let palette = artwork.palette(for: player.details?.artworkURL)
+        let palette = artwork.palette(for: player.details?.artworkURL, app: player.app)
         return HStack(spacing: 10) {
             AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 10)
                 .frame(maxHeight: isCompact ? 48 : 64)
@@ -44,7 +46,7 @@ struct MediaHomeCard: View {
     }
 
     private func tall(_ title: String, _ artist: String, _ isPlaying: Bool) -> some View {
-        let palette = artwork.palette(for: player.details?.artworkURL)
+        let palette = artwork.palette(for: player.details?.artworkURL, app: player.app)
         return VStack(alignment: .leading, spacing: 10) {
             AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 12)
                 .frame(maxWidth: .infinity)

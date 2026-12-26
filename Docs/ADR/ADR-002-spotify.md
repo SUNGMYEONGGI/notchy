@@ -1,4 +1,4 @@
-# ADR-002: Spotify를 Apple Events로 연동
+# ADR-002: Spotify와 Apple Music을 Apple Events로 연동
 
 - 상태: 채택
 - 날짜: 2026-12-25
@@ -22,12 +22,30 @@ Spotify 앱이 공개한 스크립팅 정의(`Spotify.sdef`, 1.3.13에서 확인
 - 주기적으로 조회하지 않는다. 노치 펼침, 버튼 조작, Spotify 실행과 종료, 재생 상태 알림이 있을 때만 다시 읽는다.
 - 버튼 클릭은 패널을 고정하지 않는다. 음악만 넘길 때 키보드 포커스를 가져가지 않기 위해서다.
 
+## Apple Music
+
+2026-12-26에 추가했다. macOS 27의 `com.apple.Music.sdef`에서 확인한 구조가 Spotify와 거의 같아 같은 코드를 쓰고, 다른 값만 `MusicApp`에 둔다.
+
+| 항목 | Spotify | Apple Music |
+|---|---|---|
+| 명령 suite | `spfy` | `hook` |
+| 곡 길이 | 밀리초(사전에는 초) | 초 |
+| 커버 | 이미지 주소 `aUrl` | `artwork 1`의 원본 데이터 `pRaw`. 12MB까지만 읽고 메모리에만 둠 |
+| 변경 알림 | `com.spotify.client.PlaybackStateChanged` | `com.apple.Music.playerInfo` |
+
+- 기본은 자동이다. 재생 중인 앱을 보여 주고, 둘 다 켜져 있으면 Spotify를 먼저 본다. 일시정지한 곡은 다른 앱이 재생될 때까지 남겨 둔다.
+- 자동일 때 Apple Music 권한은 Spotify가 꺼져 있고 Apple Music이 켜져 있을 때 음악 탭을 열면 묻는다. Spotify만 쓰면 권한 창이 늘지 않는다.
+- 라디오처럼 길이가 없는 곡은 진행 막대를 숨기고, 방송이 알려 주는 곡 이름을 보여 준다.
+- 브라우저 탭 제어는 뺐다. 사용자가 브라우저에서 "Apple Events의 JavaScript 허용"을 켜야 하고, 음악만 제어하려는 앱이 모든 페이지의 내용에 접근할 수 있게 된다.
+
 ## 제약
 
-- `com.spotify.client.PlaybackStateChanged`는 문서화되지 않은 알림이다. 내용은 쓰지 않고 다시 읽는 신호로만 쓴다. 알림이 사라지면 곡이 바뀌어도 노치를 다시 펼칠 때까지 갱신되지 않는다.
+- `com.spotify.client.PlaybackStateChanged`와 `com.apple.Music.playerInfo`는 문서화되지 않은 알림이다. 내용은 쓰지 않고 다시 읽는 신호로만 쓴다. 알림이 사라지면 곡이 바뀌어도 노치를 다시 펼칠 때까지 갱신되지 않는다.
 - 버튼을 누른 직후에는 이전 곡이 잠깐 보일 수 있다.
-- Spotify가 2초 안에 응답하지 않으면 오류 코드 -1712를 표시한다. 다음 갱신 때 다시 시도한다.
+- 음악 앱이 2초 안에 응답하지 않으면 오류 코드 -1712를 표시한다. 다음 갱신 때 다시 시도한다.
 - 자동화 권한은 앱 서명에 묶인다. ad-hoc 서명으로 다시 빌드하면 권한을 다시 물을 수 있어 `Config/Local.xcconfig`의 고정 인증서를 쓴다. 실제 유지 여부는 S0-05에서 확인한다.
+
+- 실제 Apple Music의 동작은 아직 확인하지 않았다. 보관함에 없는 스트리밍 곡은 `current track`을 읽지 못할 수 있고, 이때는 앱 이름과 버튼만 보여 준다.
 
 ## 실제 Spotify 확인
 
