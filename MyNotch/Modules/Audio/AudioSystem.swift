@@ -64,7 +64,7 @@ nonisolated struct AudioSystem: Sendable {
 
     static let live = AudioSystem(read: readState, perform: perform, listen: listen)
 
-    private static let system = AudioObjectID(kAudioObjectSystemObject)
+    static let system = AudioObjectID(kAudioObjectSystemObject)
     private static let defaultOutput = address(kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal)
     /// 메인 볼륨이 없는 스테레오 장치(AirPods 등)는 좌우 균형을 유지하며 채널 볼륨을 함께 조절해 준다.
     private static let volume = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
@@ -161,34 +161,34 @@ nonisolated struct AudioSystem: Sendable {
 
     // MARK: HAL 속성
 
-    private static func address(
+    static func address(
         _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeOutput,
         element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain
     ) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
     }
 
-    private static func get<Value: BitwiseCopyable>(
+    static func get<Value: BitwiseCopyable>(
         _ object: AudioObjectID, _ address: AudioObjectPropertyAddress, _ initial: Value
     ) -> Value? {
         var address = address, value = initial, size = UInt32(MemoryLayout<Value>.size)
         return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
     }
 
-    private static func set<Value: BitwiseCopyable>(
+    static func set<Value: BitwiseCopyable>(
         _ object: AudioObjectID, _ address: AudioObjectPropertyAddress, _ value: Value
     ) -> OSStatus {
         var address = address, value = value
         return AudioObjectSetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<Value>.size), &value)
     }
 
-    private static func isSettable(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> Bool {
+    static func isSettable(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> Bool {
         var address = address, settable = DarwinBoolean(false)
         return AudioObjectHasProperty(object, &address)
             && AudioObjectIsPropertySettable(object, &address, &settable) == noErr && settable.boolValue
     }
 
-    private static func objectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
+    static func objectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
         var address = address, size = UInt32(0)
         guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
@@ -196,8 +196,8 @@ nonisolated struct AudioSystem: Sendable {
         return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
     }
 
-    private static func name(of device: AudioObjectID) -> String? {
-        var address = address(kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal)
+    static func name(of device: AudioObjectID, _ selector: AudioObjectPropertySelector = kAudioObjectPropertyName) -> String? {
+        var address = address(selector, kAudioObjectPropertyScopeGlobal)
         var name: Unmanaged<CFString>?, size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name) == noErr else { return nil }
         return name?.takeRetainedValue() as String?
