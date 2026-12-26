@@ -3,10 +3,11 @@
 func makeModules(notices: NoticeCenter) -> [any NotchModule] {
     let scripts = ScriptLibrary()
     let activity = ActivityLog()
+    let shelf = ShelfModule.withTools(notices: notices)
     return [
         HomeModule(),
         MediaModule(),
-        ShelfModule.withTools(notices: notices),
+        shelf,
         ClipboardModule(notices: notices),
         TimerModule(notices: notices, activity: activity),
         NotesModule(notices: notices),
@@ -19,6 +20,6 @@ func makeModules(notices: NoticeCenter) -> [any NotchModule] {
         ResearchModule(notices: notices),
         UsageModule(notices: notices, log: activity),
         LifeModule(notices: notices),
-        AutomationModule(notices: notices, scripts: scripts),
+        AutomationModule(notices: notices, scripts: scripts, tidy: shelf.tidy),
     ]
 }
