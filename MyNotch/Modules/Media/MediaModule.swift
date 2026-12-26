@@ -6,13 +6,17 @@ final class MediaModule: NotchModule {
     let symbol = "music.note"
     let player: SpotifyPlayer
     let artwork: ArtworkStore
+    let lyrics: LyricsStore
 
     init(
-        transport: SpotifyTransport = .live, defaults: UserDefaults = .standard,
+        transport: SpotifyTransport = .live,
+        defaults: UserDefaults = .standard,
+        fetchLyrics: @escaping @Sendable (LyricsQuery) async throws -> TrackLyrics = { try await LyricsDownload.fetch($0) },
         fetchArtwork: @escaping @Sendable (URL) async throws -> CGImage = { try await ArtworkDownload.image(from: $0) }
     ) {
         player = SpotifyPlayer(transport: transport)
         artwork = ArtworkStore(defaults: defaults, fetch: fetchArtwork)
+        lyrics = LyricsStore(defaults: defaults, fetch: fetchLyrics)
     }
 
     var compact: CompactContent? {
@@ -20,9 +24,9 @@ final class MediaModule: NotchModule {
         return CompactContent(symbol: symbol, text: title)
     }
 
-    var expandedView: AnyView { AnyView(MediaView(player: player, artwork: artwork)) }
+    var expandedView: AnyView { AnyView(MediaView(player: player, artwork: artwork, lyrics: lyrics)) }
     var homeCard: AnyView? { AnyView(MediaHomeCard(player: player, artwork: artwork)) }
-    var settingsView: AnyView? { AnyView(MediaSettings(artwork: artwork)) }
+    var settingsView: AnyView? { AnyView(MediaSettings(artwork: artwork, lyrics: lyrics)) }
 
     func start() {
         player.startObserving()
@@ -33,6 +37,7 @@ final class MediaModule: NotchModule {
     func stop() {
         player.stopObserving()
         artwork.clear()
+        lyrics.clear()
     }
 
     func didOpen() { player.refresh(askUser: true) }

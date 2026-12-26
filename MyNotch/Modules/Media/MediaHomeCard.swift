@@ -28,26 +28,32 @@ struct MediaHomeCard: View {
 
     private func short(_ title: String, _ artist: String, _ isPlaying: Bool, height: CGFloat) -> some View {
         let isCompact = height < 76
+        let palette = artwork.palette(for: player.details?.artworkURL)
         return HStack(spacing: 10) {
-            AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 10).frame(maxHeight: isCompact ? 48 : 64)
-            VStack(alignment: .leading, spacing: 8) {
+            AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 10)
+                .frame(maxHeight: isCompact ? 48 : 64)
+                .shadow(color: palette.glow.opacity(0.24), radius: 8, y: 3)
+            VStack(alignment: .leading, spacing: 6) {
                 names(title, artist)
-                if !isCompact { PlaybackControls(player: player, isPlaying: isPlaying, size: 24, spacing: 6) }
+                if !isCompact { PlaybackControls(player: player, isPlaying: isPlaying, size: 22, spacing: 8) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isCompact { PlayButton(player: player, isPlaying: isPlaying, size: 30) }
+            if isCompact { PlayButton(player: player, isPlaying: isPlaying, size: 28) }
         }
         .frame(maxHeight: .infinity)
     }
 
     private func tall(_ title: String, _ artist: String, _ isPlaying: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 12).frame(maxWidth: .infinity)
+        let palette = artwork.palette(for: player.details?.artworkURL)
+        return VStack(alignment: .leading, spacing: 10) {
+            AlbumCover(url: player.details?.artworkURL, artwork: artwork, radius: 12)
+                .frame(maxWidth: .infinity)
+                .shadow(color: palette.glow.opacity(0.26), radius: 10, y: 4)
             names(title, artist)
             if let details = player.details, details.position != nil, details.duration != nil {
                 PlaybackProgress(details: details, isPlaying: isPlaying, height: 4, showsTime: false)
             }
-            PlaybackControls(player: player, isPlaying: isPlaying, size: 28, spacing: 12).frame(maxWidth: .infinity)
+            PlaybackControls(player: player, isPlaying: isPlaying, size: 24, spacing: 14).frame(maxWidth: .infinity)
         }
     }
 
