@@ -46,7 +46,9 @@ struct WorkspaceGallery {
             screens: { [CGRect(x: 0, y: 25, width: 1512, height: 957)] },
             placementWait: .milliseconds(50),
             scan: { [apps = sampleApps()] in apps },
-            frontmostApp: { frontmost })
+            frontmostApp: { frontmost },
+            copy: { _ in true },
+            fetchRates: { throw URLError(.notConnectedToInternet) })
     }
 
     private func makeScript(_ folder: URL, name: String, body: String) throws -> String {
@@ -170,6 +172,32 @@ struct WorkspaceGallery {
         defer { unknown.stop() }
         unknown.part = .apps
         try await snapshot("workspace-apps-none-small", [unknown], size: .small)
+    }
+
+    @Test func launcherAnswers() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let module = makeModule(directory: dir)
+        module.start()
+        defer { module.stop() }
+        for (name, query) in [("calc", "1,250,000*1.1"), ("unit", "30평 to m2"), ("time", "2pm PST in KST"), ("off", "32000 KRW to USD")] {
+            module.focusLauncher()
+            module.query = query
+            try await snapshot("workspace-answer-\(name)-small", [module], size: .small)
+        }
+        module.focusLauncher()
+        module.query = "sqrt(2)*(1+2+3+4+5+6+7+8+9+10+11+12+13+14+15+16+17+18+19+20+21+22+23+24+25+26+27+28)"
+        module.launchSelected()
+        try await snapshot("workspace-answer-copied-small", [module], size: .small)
+
+        L10n.language = .en
+        defer { L10n.language = .system }
+        module.focusLauncher()
+        module.query = "2pm PST in KST"
+        try await snapshot("workspace-answer-time-en", [module], language: .en)
+        module.focusLauncher()
+        module.query = "$20 to krw"
+        try await snapshot("workspace-answer-off-small-en", [module], size: .small, language: .en)
     }
 
     private func savePNG(_ name: String, _ view: some View, _ size: CGSize) async throws {

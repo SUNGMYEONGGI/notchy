@@ -19,6 +19,7 @@ final class WorkspaceModule: NotchModule {
     struct Feedback: Equatable {
         var text: String
         var isFailure = false
+        var isCopy = false
     }
 
     private struct Saved: Codable, Equatable {
@@ -37,9 +38,17 @@ final class WorkspaceModule: NotchModule {
     var title: String { L10n.tr("작업 공간") }
     let symbol = "square.stack.3d.up.fill"
     let scripts: ScriptLibrary
+    let rates: ExchangeRateStore
 
     var part = Part.profiles
-    var query = "" { didSet { if query != oldValue { selection = nil } } }
+    var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            selection = nil
+            // 앞의 답을 복사했다는 안내가 새 답 아래에 남지 않게 한다.
+            if feedback?.isCopy == true { feedback = nil }
+        }
+    }
     /// 화살표로 고른 항목. `nil`이면 첫 결과가 골라진 것이다.
     private(set) var selection: String?
     var showsHistory = false
@@ -74,6 +83,9 @@ final class WorkspaceModule: NotchModule {
     @ObservationIgnored private let scan: @Sendable () -> [LauncherEntry]
     @ObservationIgnored private let scriptSource: () -> String
     @ObservationIgnored private let frontmostApp: () -> String?
+    @ObservationIgnored private let copy: (String) -> Bool
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let zone: () -> TimeZone
 
     init(
         notices: NoticeCenter, scripts: ScriptLibrary, directory: URL = .myNotchData,
@@ -83,7 +95,14 @@ final class WorkspaceModule: NotchModule {
         placementWait: Duration = .seconds(10),
         scan: @escaping @Sendable () -> [LauncherEntry] = { LauncherEntry.scan(LauncherEntry.appFolders) },
         scriptSource: @escaping () -> String = { WorkspaceModule.source },
-        frontmostApp: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+        frontmostApp: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
+        copy: @escaping (String) -> Bool = {
+            NSPasteboard.general.clearContents()
+            return NSPasteboard.general.setString($0, forType: .string)
+        },
+        now: @escaping () -> Date = Date.init,
+        zone: @escaping () -> TimeZone = { .current },
+        fetchRates: @escaping @Sendable () async throws -> ExchangeRates = { try await ExchangeRateDownload.fetch() }
     ) {
         self.notices = notices
         self.scripts = scripts
@@ -95,6 +114,10 @@ final class WorkspaceModule: NotchModule {
         self.scan = scan
         self.scriptSource = scriptSource
         self.frontmostApp = frontmostApp
+        self.copy = copy
+        self.now = now
+        self.zone = zone
+        rates = ExchangeRateStore(directory: directory, now: now, fetch: fetchRates)
     }
 
     var expandedView: AnyView { AnyView(WorkspaceView(module: self)) }
@@ -106,12 +129,14 @@ final class WorkspaceModule: NotchModule {
         guard !isRunning else { return }
         isRunning = true
         scripts.load()
+        rates.load()
         load()
     }
 
     func stop() {
         isRunning = false
         cancelOpening()
+        rates.stop()
         scanTask?.cancel()
         (isScanning, pending) = (false, nil)
         for (id, task) in scriptTasks {
@@ -125,6 +150,7 @@ final class WorkspaceModule: NotchModule {
         if !wantsFocus { query = "" }
         refreshTrust()
         scanApps()
+        rates.refresh()
         pickedApp = nil
         // 노치는 앱을 활성화하지 않는 패널이라, 열린 뒤에도 쓰던 앱이 맨 앞이다.
         if let app = frontmostApp(), app != Bundle.main.bundleIdentifier { activeApp = (app, ContextSettings.name(app)) }
@@ -365,7 +391,15 @@ final class WorkspaceModule: NotchModule {
 
     // MARK: 실행기
 
-    /// 검색어가 없으면 최근 항목부터 모두, 있으면 잘 맞는 순서로.
+    private var answer: LauncherEntry? {
+        LauncherAnswer.answer(query, now: now(), zone: zone(), rates: rates.status).map { answer in
+            LauncherEntry(
+                id: "answer", name: answer.text, detail: [answer.copy == nil ? nil : query, answer.note].compactMap(\.self).joined(separator: " · "),
+                action: answer.copy.map { .copy($0) } ?? .info)
+        }
+    }
+
+    /// 검색어가 없으면 최근 항목부터 모두, 있으면 잘 맞는 순서로. 검색어가 식이나 질문이면 답이 맨 위다.
     var results: [LauncherEntry] {
         let own = saved.profiles.map { LauncherEntry(id: "profile:\($0.id)", name: $0.name, detail: L10n.tr("프로필 · 항목 %lld개", $0.targets.count), action: .profile($0.id)) }
             + saved.items.map { LauncherEntry($0) }
@@ -377,7 +411,7 @@ final class WorkspaceModule: NotchModule {
         let ownPaths = Set(unique.compactMap(\.appPath))
         let recents = Dictionary(uniqueKeysWithValues: saved.recents.enumerated().map { ($1, $0) })
         let key = SearchKey(query)
-        return (unique + apps.filter { !ownIDs.contains($0.id) && $0.appPath.map(ownPaths.contains) != true }).enumerated()
+        return (answer.map { [$0] } ?? []) + (unique + apps.filter { !ownIDs.contains($0.id) && $0.appPath.map(ownPaths.contains) != true }).enumerated()
             .compactMap { offset, entry in entry.score(key).map { (entry: entry, rank: ($0, recents[entry.id] ?? .max, offset)) } }
             .sorted { $0.rank < $1.rank }
             .map(\.entry)
@@ -397,6 +431,15 @@ final class WorkspaceModule: NotchModule {
 
     func launch(_ entry: LauncherEntry) {
         guard isRunning else { return }
+        switch entry.action {
+        case .info: return
+        case .copy(let text):
+            let isCopied = copy(text)
+            return finish(Feedback(
+                text: isCopied ? L10n.tr("복사했습니다: %@", en: "Copied: %@", text) : L10n.tr("복사하지 못했습니다", en: "Could not copy"),
+                isFailure: !isCopied, isCopy: true))
+        default: break
+        }
         commit { saved in
             saved.recents = Array(([entry.id] + saved.recents.filter { $0 != entry.id }).prefix(20))
         }
@@ -406,6 +449,7 @@ final class WorkspaceModule: NotchModule {
         case .open(let target): launch(target)
         case .profile(let id): if let profile = profiles.first(where: { $0.id == id }) { run(profile) }
         case .script(let id): runScript(id)
+        case .copy, .info: break
         }
     }
 

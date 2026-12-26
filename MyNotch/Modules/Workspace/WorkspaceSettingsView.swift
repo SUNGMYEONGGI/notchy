@@ -40,6 +40,7 @@ struct WorkspaceSettings: View {
             }
             profilesSection
             shortcutsSection
+            answersSection
             sheetsSection
             scriptsSection
         }
@@ -233,6 +234,31 @@ struct WorkspaceSettings: View {
         module.add([target])
         shortcutURLText = ""
         shortcutError = nil
+    }
+
+    // MARK: 실행기 답
+
+    private var answersSection: some View {
+        Section {
+            Toggle(L10n.tr("환율 답하기", en: "Answer Currency Questions"), isOn: Binding { module.rates.isEnabled } set: { module.rates.setEnabled($0) })
+            switch module.rates.status {
+            case .off: EmptyView()
+            case .loading: status(L10n.tr("환율을 받는 중입니다", en: "Getting exchange rates"))
+            case .failed: status(L10n.tr("환율을 받지 못했습니다. 노치를 다시 열면 한 번 더 받습니다", en: "Could not get exchange rates. Reopen the notch to try again"))
+            case .ready(let table): status(L10n.tr("ECB %@ 기준", en: "ECB, %@", table.date))
+            }
+            if let problem = module.rates.problem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(.orange)
+            }
+        } header: {
+            Text(L10n.tr("실행기에서 바로 답하기", en: "Launcher Answers"))
+        } footer: {
+            Text(L10n.tr("계산(150*1.1), 단위(10km 마일), 시간대(2pm PST in KST)는 인터넷 없이 답합니다. 환율을 켜면 api.frankfurter.dev에서 유럽중앙은행 환율표 전체를 하루에 한 번 받으며, 입력한 금액과 통화는 보내지 않습니다.", en: "Math (150*1.1), units (10 km to mi), and time zones (2pm PST in KST) are answered offline. When currency is on, the full European Central Bank rate table is downloaded once a day from api.frankfurter.dev. The amounts and currencies you type are never sent."))
+        }
+    }
+
+    private func status(_ text: String) -> some View {
+        Text(verbatim: text).font(.caption).foregroundStyle(.secondary)
     }
 
     // MARK: 앱별 목록

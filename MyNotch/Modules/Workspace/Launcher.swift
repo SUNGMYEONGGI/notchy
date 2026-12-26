@@ -4,6 +4,10 @@ import Foundation
 nonisolated struct LauncherEntry: Identifiable, Sendable {
     enum Action: Sendable, Equatable {
         case open(OpenTarget), profile(UUID), script(UUID)
+        /// 답을 클립보드에 복사한다.
+        case copy(String)
+        /// 실행할 것이 없는 안내.
+        case info
     }
 
     let id: String

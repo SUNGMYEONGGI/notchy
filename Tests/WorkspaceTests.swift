@@ -25,6 +25,7 @@ private final class WorkspaceFixture {
     let scanEntries = Mutex<[LauncherEntry]>([])
     let scanCancelled = Mutex(false)
     let frontmost = Mutex<String?>(nil)
+    let copied = Mutex<[String]>([])
     let scanGate = Mutex<DispatchSemaphore?>(nil)
 
     init() throws {
@@ -82,7 +83,9 @@ private final class WorkspaceFixture {
                 if Task.isCancelled { self.scanCancelled.withLock { $0 = true } }
                 return self.scanEntries.withLock { $0 }
             },
-            frontmostApp: { self.frontmost.withLock { $0 } })
+            frontmostApp: { self.frontmost.withLock { $0 } },
+            copy: { text in self.copied.withLock { $0.append(text) }; return true },
+            fetchRates: { throw URLError(.notConnectedToInternet) })
     }
 }
 
@@ -424,6 +427,35 @@ struct WorkspaceTests {
         module.start()
         defer { module.stop() }
         #expect(module.storeProblem == nil && module.items.count == 1)
+    }
+
+    @Test func answersComeFirstAndCopyOnEnter() throws {
+        let f = try WorkspaceFixture()
+        defer { f.cleanUp() }
+        let module = f.makeModule()
+        module.start()
+        defer { module.stop() }
+        module.add([OpenTarget(kind: .path, value: "/tmp/1500*2", name: "1500*2")])
+
+        module.query = "1500*2"
+        #expect(module.results.map(\.name) == ["3,000", "1500*2"])
+        module.launchSelected()
+        #expect(f.copied.withLock { $0 } == ["3000"])
+        #expect(module.feedback?.text.contains("3000") == true && module.feedback?.isFailure == false)
+        #expect(f.opened.withLock { $0.isEmpty })
+
+        // 식을 고치면 앞의 안내는 사라지고, 답이 없으면 검색 결과만 남는다.
+        module.query = "1500*"
+        #expect(module.feedback == nil)
+        #expect(module.results.map(\.name) == ["1500*2"])
+
+        // 안내 줄에서 Enter를 눌러도 아무것도 복사하거나 실행하지 않는다.
+        module.query = "32000 KRW to USD"
+        #expect(module.results.first?.action == .info)
+        module.launchSelected()
+        #expect(f.copied.withLock { $0.count } == 1 && module.feedback == nil)
+        module.query = ""
+        #expect(module.results.map(\.name) == ["1500*2"])
     }
 
     @Test func confirmsDangerousScriptBeforeRunning() async throws {
