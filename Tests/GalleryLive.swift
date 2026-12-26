@@ -107,7 +107,7 @@ struct LiveGallery {
     private func audio(
         _ name: String, size: PanelSize = .standard, _ state: AudioState, status: OSStatus = noErr, act: ((AudioController) -> Void)? = nil
     ) async throws {
-        let module = AudioModule(system: AudioSystem(read: { state }, perform: { _ in status }, listen: { _, _, _ in {} }))
+        let module = AudioModule(notices: NoticeCenter(), system: AudioSystem(read: { state }, perform: { _ in status }, listen: { _, _, _ in {} }))
         module.start()
         defer { module.stop() }
         try await waitUntil { module.audio.state != nil }

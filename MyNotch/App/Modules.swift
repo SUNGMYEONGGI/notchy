@@ -15,7 +15,7 @@ func makeModules(notices: NoticeCenter) -> [any NotchModule] {
         MirrorModule(notices: notices),
         TasksModule(activity: activity),
         SystemModule(notices: notices),
-        AudioModule(),
+        AudioModule(notices: notices),
         WorkspaceModule(notices: notices, scripts: scripts),
         DeveloperModule(notices: notices),
         ResearchModule(notices: notices),
