@@ -17,16 +17,16 @@ The notch has a character: a pair of eyes that replaces the icon in alerts, the 
 | Module | Features |
 |---|---|
 | Home | Summary cards for Media, Timer, Calendar, Tasks, System, Usage, and Life. Click a card title to open its tab. |
-| Media | Spotify and Apple Music controls with artwork, synced lyrics, shuffle, repeat, and the player's own volume. The closed notch shows the cover and the lyric line being sung, or the title and a small equalizer when there are no synced lyrics. |
+| Media | Spotify and Apple Music controls with artwork, synced lyrics, shuffle, repeat, and the player's own volume, which also follows scrolling over its bar. The closed notch shows the cover and the lyric line being sung, or the title and a small equalizer when there are no synced lyrics. |
 | Files | Drag-and-drop shelf with drag-out and sharing, recent screenshots, folder tidying with preview and undo, PDF merge/split/extract/rotate, image conversion and resizing, Vision OCR, ZIP, and video/audio/GIF conversion. |
 | Clipboard | Searchable clipboard history, pinning, snippets, retention rules, app exclusions, color swatches with HEX/RGB/HSL/SwiftUI copy, QR codes for links, and formatting removal. |
-| Timer | Countdown timer, Pomodoro mode, finish alerts, focus sounds (noise, rain, or your own file), and focus-time logging to Usage. |
+| Timer | Countdown timer set by dragging the ring or typing the minutes, Pomodoro mode, finish alerts, focus sounds (noise, rain, or your own file), and focus-time logging to Usage. |
 | Notes | Auto-saving notes with search, pinning, and export. |
-| Calendar | Today's events, in-progress highlight, meeting links, and system notifications. |
+| Calendar | A timeline of today with a line for the current time, upcoming events, in-progress highlight, meeting links, and system notifications. |
 | Mirror | Camera preview that runs only while the tab is visible, and microphone mute that follows device changes. |
 | Tasks | Checklist, D-day countdowns, optional Apple Reminders sync, and completion logging to Usage. |
 | System | Battery, CPU, memory, and network throughput with a short history while the panel is open, Keep Awake, Bluetooth devices with battery levels, connected displays, and external volumes with safe eject. |
-| Sound | Volume, mute, output device picker, and global volume shortcuts with a level display in the closed notch. |
+| Sound | Volume by dragging, scrolling, or arrow keys, mute, output device picker, and global volume shortcuts with a level display in the closed notch. |
 | Workspace | App/folder/file/URL profiles, quick launcher (substring and Hangul `chosung` search) that also answers math, units, time zones, and currency, shortcut and bookmark sheets per app, and optional window layout restore. |
 | Developer | Read-only Git status, local port viewer with kill confirmation, terminal/SSH shortcuts, local Docker status, and alerts when long-running work ends. |
 | Research | Projects with time-zone and AoE deadlines, PDF bookmarks, arXiv lookup, BibTeX/Zotero CSL JSON import, local LaTeX builds, and log parsing. |
@@ -68,8 +68,10 @@ Hover over the notch to open the panel, or click an empty area to pin it.
 | ⌘1 to ⌘9, ⌘0 | Switches among the first 10 tabs while pinned |
 | Right-click a tab | Pins or unpins that tab as the default opening tab |
 | Global shortcuts | Opens the notch or launcher, changes volume, mutes sound or the microphone, and strips clipboard formatting. Assign keys under Settings > Shortcuts |
+| Drag the timer ring | Sets the minutes, or changes the time left while the timer runs |
+| Scroll over a volume bar | Changes the volume in Sound and Media; up or right is louder |
 | Esc or click outside | Closes a pinned panel |
-| Menu bar icon | Opens or hides the notch, pauses per-app switching, toggles Launch at Login, opens Settings, or quits |
+| Menu bar icon | Opens or hides the notch, pauses per-app switching, toggles Launch at Login, opens Settings, or quits. ⌘Q does not quit MyNotch, so pressing it for another app is safe |
 
 ### Displays
 
