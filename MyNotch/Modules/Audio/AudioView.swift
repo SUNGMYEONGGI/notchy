@@ -124,7 +124,7 @@ private struct AudioDeviceRow: View {
     }
 }
 
-/// 가는 볼륨 막대. 포인터를 올리면 굵어진다. 끌기, 방향키, VoiceOver로 조절한다.
+/// 가는 볼륨 막대. 포인터를 올리면 굵어진다. 끌기, 스크롤, 방향키, VoiceOver로 조절한다.
 private struct VolumeSlider: View {
     let audio: AudioController
     let volume: Float
@@ -157,15 +157,15 @@ private struct VolumeSlider: View {
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($isPressed) { _, isPressed, _ in isPressed = true }
                 .onChanged {
-                    if !isDragging {
-                        isDragging = true
-                        audio.setDragging(true)
-                    }
+                    beginDragging()
                     audio.setVolume(Float(($0.location.x - Self.thumb / 2) / (width - Self.thumb)))
                 }
                 .onEnded { _ in endDragging() })
         }
         .frame(height: 32)
+        .scrollAdjusts { audio.volume.map(Double.init) } set: { audio.setVolume(Float($0)) } onEditing: {
+            if $0 { beginDragging() } else if !isPressed { endDragging() }
+        }
         .onChange(of: isPressed) { if !isPressed { endDragging() } }
         .onDisappear { endDragging() }
         .contentShape(.focusEffect, .capsule)
@@ -184,6 +184,12 @@ private struct VolumeSlider: View {
             @unknown default: break
             }
         }
+    }
+
+    private func beginDragging() {
+        guard !isDragging else { return }
+        isDragging = true
+        audio.setDragging(true)
     }
 
     private func endDragging() {
