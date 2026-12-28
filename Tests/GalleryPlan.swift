@@ -152,6 +152,9 @@ struct PlanGallery {
         busy.events = [
             event("학회 출장", 0, 48, color: .orange, allDay: true),
             event("디자인 검토 주간 회의", 10, color: .blue, place: "본관 3층 대회의실", link: true),
+            // 시간 막대에만 남는 끝난 일정과, 겹쳐서 두 줄이 되는 일정.
+            event("아침 세미나", 8.5, color: .mint),
+            event("팀 질의응답", 10.5, color: .teal),
             event("지도교수님 면담 및 2학기 연구 계획 발표 자료 점검", 11.5, 0.5, color: .green, place: "별관 412호", link: true),
             event("점심 약속", 12.5, color: .pink),
             event("보고서 마감", 18, 0, color: .blue),
@@ -164,6 +167,10 @@ struct PlanGallery {
         // 다시 열면 문제 안내가 지워지므로 펼친 뒤에 실패시킨다.
         Task { try? await Task.sleep(for: .milliseconds(150)); failing.join(busy.events[1]) }
         try await snapshot("calendar-problem-small", [failing], size: .small)
+
+        var finished = FakeCalendar.State()
+        finished.events = [event("아침 세미나", 8, 1.5, color: .mint)]
+        try await snapshot("calendar-finished-small", [calendar(finished)], size: .small)
 
         var allDay = FakeCalendar.State()
         allDay.events = [event("휴가", 0, 72, color: .orange, allDay: true), event("창립 기념일", 0, 24, color: .green, allDay: true)]

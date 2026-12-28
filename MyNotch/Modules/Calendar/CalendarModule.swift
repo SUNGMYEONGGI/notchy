@@ -160,10 +160,10 @@ final class CalendarModule: NotchModule {
         refreshTask = Task { [source, notifications] in
             let access = await source.access()
             guard !Task.isCancelled else { return }
-            let start = clock()
-            let today = calendar().startOfDay(for: start)
+            // 오늘 이미 끝난 일정도 시간 막대에 남도록 0시부터 읽는다.
+            let today = calendar().startOfDay(for: clock())
             let end = calendar().date(byAdding: .day, value: Self.visibleDays, to: today)!
-            let snapshot = access == .granted ? await source.fetch(DateInterval(start: start, end: end)) : CalendarSnapshot()
+            let snapshot = access == .granted ? await source.fetch(DateInterval(start: today, end: end)) : CalendarSnapshot()
             let notificationsAllowed = await notifications.isAllowed()
             guard !Task.isCancelled else { return }
             self.access = access
@@ -206,6 +206,14 @@ final class CalendarModule: NotchModule {
     /// 보이는 일정에서 끝난 것을 뺀다.
     var upcoming: [CalendarEvent] {
         events.filter { !hiddenCalendars.contains($0.calendarID) && ($0.end > now || $0.start >= now) }
+    }
+
+    /// 오늘에 걸친 시간 일정. `upcoming`과 달리 끝난 것도 들어간다.
+    var today: [CalendarEvent] {
+        let day = calendar().dateInterval(of: .day, for: now)!
+        return events.filter {
+            !$0.isAllDay && !hiddenCalendars.contains($0.calendarID) && $0.start < day.end && ($0.end > day.start || $0.start >= day.start)
+        }
     }
 
     /// 날짜별 일정. 어제부터 이어진 일정은 오늘에 넣고, 종일 일정은 그날의 맨 위에 둔다.
