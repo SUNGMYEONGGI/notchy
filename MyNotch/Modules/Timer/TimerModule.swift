@@ -223,6 +223,26 @@ final class TimerModule: NotchModule {
         commit()
     }
 
+    /// 흐른 시간은 그대로 두고 남은 시간만 바꾼다. 그래서 전체 길이도 같은 만큼 바뀐다.
+    func setRemaining(minutes: Int) {
+        guard Self.minuteRange.contains(minutes), let shown = self.session else { return }
+        check()
+        // 그 사이 끝났으면 사용자가 보고 바꾼 단계가 아니다.
+        guard let session = self.session, session.phase == shown.phase, session.cycle == shown.cycle else { return }
+        let time = now(), left = TimeInterval(minutes * 60)
+        let elapsed: TimeInterval
+        switch session.progress {
+        case .running(let endsAt):
+            elapsed = session.duration - endsAt.timeIntervalSince(time)
+            saved.session?.progress = .running(endsAt: time + left)
+        case .paused(let remaining):
+            elapsed = session.duration - remaining
+            saved.session?.progress = .paused(remaining: left)
+        }
+        saved.session?.duration = elapsed + left
+        commit()
+    }
+
     /// 끝까지 가지 않았으므로 완료로 알리지 않고 바로 다음 단계를 시작한다.
     func skip() {
         check()

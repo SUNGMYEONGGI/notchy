@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TimerView: View {
     @Bindable var module: TimerModule
-    @State private var minutesText = ""
+    @State private var minutesText = "25"
 
     var body: some View {
         VStack(spacing: 10) {
@@ -29,7 +29,7 @@ struct TimerView: View {
             Segments(label: L10n.tr("타이머 종류"), options: [(false, L10n.tr("타이머")), (true, L10n.tr("뽀모도로"))], selection: $module.showsPomodoro)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .leading) { lastFinish.padding(.leading, 4) }
-            if module.showsPomodoro { pomodoroPlan } else { presets }
+            if module.showsPomodoro { pomodoroPlan } else { countdownPlan }
         }
     }
 
@@ -46,61 +46,52 @@ struct TimerView: View {
         }
     }
 
-    private var presets: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            GeometryReader { geometry in
-                let diameter = min(geometry.size.height, 112)
-                HStack(spacing: 0) {
+    private var countdownPlan: some View {
+        HStack(spacing: 36) {
+            TimerDial(seconds: customMinutes.map { $0 * 60 }, length: customMinutes ?? 0, set: { minutesText = "\($0)" }) { size, preview in
+                // 끄는 동안에는 손을 떼면 정해질 값을 보여 준다.
+                let text = preview.map { "\($0)" } ?? minutesText
+                VStack(spacing: -2) {
+                    TextField(L10n.tr("직접 입력"), text: preview == nil ? $minutesText : .constant(text), prompt: Text(verbatim: "0").foregroundStyle(Theme.tertiary))
+                        .textFieldStyle(.plain)
+                        // 네 자리까지 눈금 안에 들어가는 크기.
+                        .font(.hero(size * (text.count > 3 ? 0.24 : 0.32)))
+                        .multilineTextAlignment(.center)
+                        .frame(width: size * 0.68)
+                        .accessibilityLabel(L10n.tr("직접 입력할 시간(분)"))
+                        .onSubmit(startCustom)
+                    Text(L10n.tr("분")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Button(action: startCustom) { Image(systemName: "play.fill") }
+                    .buttonStyle(IconButtonStyle(size: 56, prominent: true))
+                    .disabled(customMinutes == nil)
+                    .help(L10n.tr("시작"))
+                    .accessibilityLabel(L10n.tr("시작"))
+                HStack(spacing: 6) {
                     ForEach([5, 10, 15, 30, 60], id: \.self) { minutes in
-                        if minutes != 5 { Spacer(minLength: 0) }
                         Button { module.startCountdown(minutes: minutes) } label: {
                             VStack(spacing: -2) {
-                                Text(verbatim: "\(minutes)").font(.hero(diameter * 0.38))
-                                Text(L10n.tr("분")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+                                Text(verbatim: "\(minutes)").font(.hero(17))
+                                Text(L10n.tr("분")).font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.secondary)
                             }
                         }
-                        .buttonStyle(TimerDialStyle(diameter: diameter))
+                        .buttonStyle(TimerDialStyle(diameter: 46))
                         .accessibilityLabel(L10n.tr("%lld분 타이머 시작", minutes))
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, 12)
+                // 안내가 나타나도 위의 버튼이 움직이지 않도록 자리를 늘 남겨 둔다.
+                Text(verbatim: isInvalid ? L10n.tr("1에서 1440 사이의 숫자를 입력해 주세요") : " ")
+                    .font(.notchLabel)
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(!isInvalid)
+                    .padding(.top, 6)
             }
-            .frame(maxHeight: 112)
-            .padding(.horizontal, 6)
-            Spacer(minLength: 10)
-            custom
-            Spacer(minLength: 0)
+            .fixedSize()
         }
-    }
-
-    private var custom: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    TextField(L10n.tr("직접 입력"), text: $minutesText, prompt: Text(L10n.tr("직접 입력")).foregroundStyle(Theme.tertiary))
-                        .textFieldStyle(.plain)
-                        .font(.notchNumber)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 60)
-                        .accessibilityLabel(L10n.tr("직접 입력할 시간(분)"))
-                        .onSubmit(startCustom)
-                    Text(L10n.tr("분")).font(.notchBody).foregroundStyle(Theme.secondary)
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 26)
-                .background(Theme.surface, in: .capsule)
-                .overlay { Capsule().strokeBorder(Theme.hairline).allowsHitTesting(false) }
-                Button(L10n.tr("시작"), action: startCustom)
-                    .buttonStyle(PillButtonStyle(prominent: true))
-                    .disabled(customMinutes == nil)
-            }
-            // 안내가 나타나도 위의 버튼이 움직이지 않도록 자리를 늘 남겨 둔다.
-            Text(verbatim: isInvalid ? L10n.tr("1에서 1440 사이의 숫자를 입력해 주세요") : " ")
-                .font(.notchLabel)
-                .foregroundStyle(.orange)
-                .accessibilityHidden(!isInvalid)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var isInvalid: Bool { !minutesText.isEmpty && customMinutes == nil }
@@ -197,34 +188,35 @@ struct TimerView: View {
     }
 
     private func dial(_ session: TimerSession, isWaiting: Bool) -> some View {
-        GeometryReader { geometry in
-            let size = min(geometry.size.width, geometry.size.height)
-            ZStack {
-                Ring(progress: Double(module.remaining) / session.duration, lineWidth: 10)
-                    .opacity(module.isRunning ? 1 : 0.4)
-                VStack(spacing: 2) {
-                    Text(verbatim: TimerModule.format(module.remaining))
-                        .font(.hero(size * 0.25))
-                        .minimumScaleFactor(0.5)
-                        .accessibilityLabel(L10n.tr("남은 시간 %@", TimerModule.format(module.remaining)))
-                    HStack(spacing: 4) {
-                        if case .running(let endsAt) = session.progress {
-                            Text(verbatim: L10n.tr("%@에 끝남", TimerModule.format(endsAt, now: Date())))
-                        } else {
-                            Image(systemName: isWaiting ? "hourglass" : "pause.fill").accessibilityHidden(true)
-                            Text(verbatim: isWaiting ? L10n.tr("시작 대기 중") : L10n.tr("일시정지됨"))
-                        }
+        TimerDial(
+            seconds: module.remaining, length: Int((session.duration / 60).rounded(.up)), isDimmed: !module.isRunning,
+            set: module.setRemaining
+        ) { size, preview in
+            let remaining = preview.map { $0 * 60 } ?? module.remaining
+            VStack(spacing: 2) {
+                Text(verbatim: TimerModule.format(remaining))
+                    .font(.hero(size * 0.25))
+                    .minimumScaleFactor(0.5)
+                    .accessibilityLabel(L10n.tr("남은 시간 %@", TimerModule.format(remaining)))
+                HStack(spacing: 4) {
+                    if case .running(let endsAt) = session.progress {
+                        let end = preview == nil ? endsAt : Date() + TimeInterval(remaining)
+                        Text(verbatim: L10n.tr("%@에 끝남", TimerModule.format(end, now: Date())))
+                    } else {
+                        Image(systemName: isWaiting ? "hourglass" : "pause.fill").accessibilityHidden(true)
+                        Text(verbatim: isWaiting ? L10n.tr("시작 대기 중") : L10n.tr("일시정지됨"))
                     }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.secondary)
-                    .minimumScaleFactor(0.8)
                 }
-                .lineLimit(1)
-                .padding(.horizontal, size * 0.13)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+                .minimumScaleFactor(0.8)
             }
+            .lineLimit(1)
+            .padding(.horizontal, size * 0.13)
+            .allowsHitTesting(false)
         }
-        .aspectRatio(1, contentMode: .fit)
-        .padding(.vertical, 4)
+        // 단계가 바뀌면 끌던 것을 버린다. 다음 단계의 시간을 바꾸면 안 된다.
+        .id("\(session.phase) \(session.cycle)")
     }
 
     private func detail(_ session: TimerSession, isWaiting: Bool) -> String {
