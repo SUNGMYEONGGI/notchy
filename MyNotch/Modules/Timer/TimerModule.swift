@@ -117,12 +117,15 @@ final class TimerModule: NotchModule {
     @ObservationIgnored private var wakeUp: (any DispatchSourceTimer)?
     @ObservationIgnored private var removeObservers: [() -> Void] = []
 
+    @ObservationIgnored private let workspace: NotificationCenter
+
     init(
         notices: NoticeCenter, directory: URL = .myNotchData, alerts: TimerAlerts = .live,
         now: @escaping () -> Date = Date.init,
         // 잠자는 동안에도 흐르고, 시스템 시계를 바꿔도 영향을 받지 않는다.
         uptime: @escaping () -> TimeInterval = { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 },
-        activity: ActivityLog? = nil, player: AmbientPlayer = .live
+        activity: ActivityLog? = nil, player: AmbientPlayer = .live,
+        workspace: NotificationCenter = NSWorkspace.shared.notificationCenter
     ) {
         self.notices = notices
         self.alerts = alerts
@@ -130,6 +133,7 @@ final class TimerModule: NotchModule {
         self.uptime = uptime
         self.activity = activity
         self.player = player
+        self.workspace = workspace
         store = JSONStore("timer", directory: directory)
     }
 
@@ -170,7 +174,6 @@ final class TimerModule: NotchModule {
     var settingsView: AnyView? { AnyView(TimerSettingsView(module: self)) }
 
     func start() {
-        let workspace = NSWorkspace.shared.notificationCenter
         observe(workspace, NSWorkspace.didWakeNotification) { $0.isAsleep = false; $0.check() }
         observe(workspace, NSWorkspace.willSleepNotification) { $0.isAsleep = true; $0.syncAmbient(waits: true) }
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenIsAsleep = true; $0.check() }

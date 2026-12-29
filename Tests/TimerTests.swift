@@ -34,6 +34,8 @@ final class TimerTests {
     let clock = Clock()
     let fake = FakeAlerts()
     let notices = NoticeCenter()
+    /// 진짜 센터로 보내면 같은 프로세스에서 도는 `PanelTests`의 패널이 화면이 꺼진 줄 알고 닫힌다.
+    let workspace = NotificationCenter()
     var modules: [TimerModule] = []
 
     isolated deinit {
@@ -46,7 +48,8 @@ final class TimerTests {
         modules.forEach { $0.stop() }
         let clock = clock
         let module = TimerModule(
-            notices: notices, directory: directory, alerts: fake.alerts, now: { clock.now }, uptime: { clock.uptime })
+            notices: notices, directory: directory, alerts: fake.alerts, now: { clock.now }, uptime: { clock.uptime },
+            workspace: workspace)
         module.start()
         modules.append(module)
         return module
@@ -80,7 +83,7 @@ final class TimerTests {
         module.startCountdown(minutes: 5)
         let end = clock.now + 300
         clock.advance(4 * 3600)
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
         #expect(module.session == nil)
         #expect(module.lastFinish == .init(phase: .countdown, at: end))
         #expect(notices.current?.priority == .alert)
@@ -353,7 +356,7 @@ final class TimerTests {
         module.startCountdown(minutes: 1)
         module.stop()
         clock.advance(120)
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
         #expect(fake.sounds == 0)
         // 다시 켜면 그 사이 끝난 것을 알린다.
         module.start()
@@ -435,12 +438,12 @@ final class TimerTests {
         var shift: TimeInterval = -58.5
         let module = TimerModule(
             notices: notices, directory: directory, alerts: fake.alerts,
-            now: { Date() + shift }, uptime: { Date().timeIntervalSince1970 + shift })
+            now: { Date() + shift }, uptime: { Date().timeIntervalSince1970 + shift }, workspace: workspace)
         module.start()
         defer { module.stop() }
         module.startCountdown(minutes: 1)
         shift = 0
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
         #expect(module.remaining == 2)
         try await Task.sleep(for: .milliseconds(900))
         #expect(module.remaining == 2)
