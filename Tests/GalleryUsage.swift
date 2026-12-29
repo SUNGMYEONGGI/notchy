@@ -62,12 +62,14 @@ struct UsageGallery {
             }
         }
         try f.codex("b", total: 300_000, input: 260_000, cached: 120_000, output: 40_000, at: "2027-01-05T02:00:00.000Z")
+        try f.codex("c", total: 900_000, input: 800_000, cached: 0, output: 100_000, at: "2027-01-04T02:00:00.000Z")
         await f.module.loadTokens()
         try await snapshot("usage-ai-day", [f.module])
         try await snapshot("usage-ai-day-small", [f.module], size: .small)
         f.module.period = .week
         await f.module.loadTokens()
         try await snapshot("usage-ai-week", [f.module])
+        try await snapshot("usage-ai-week-white", [f.module], accent: .white)
         try await snapshot("usage-ai-week-small", [f.module], size: .small)
         defer { L10n.language = .system }
         try await snapshot("usage-ai-week-small-en", [f.module], size: .small, language: .en)

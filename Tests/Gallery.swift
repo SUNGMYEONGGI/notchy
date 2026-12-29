@@ -11,12 +11,13 @@ nonisolated let galleryFolder = ProcessInfo.processInfo.environment["MYNOTCH_GAL
 func snapshot(
     _ name: String, _ modules: [any NotchModule], notices: NoticeCenter = NoticeCenter(),
     size: PanelSize = .standard, drop: Bool = false, wait: Duration = .milliseconds(300),
-    folder: URL? = galleryFolder, language: AppLanguage? = nil, pill: Bool = false, expands: Bool = true,
+    folder: URL? = galleryFolder, language: AppLanguage? = nil, accent: AccentChoice? = nil, pill: Bool = false, expands: Bool = true,
     dragTo: CGPoint? = nil, backdrop: NSColor? = NSColor(white: 0.55, alpha: 1)
 ) async throws {
     let folder = try #require(folder)
     let settings = AppSettings(defaults: MemoryDefaults())
     if let language { settings.language = language }
+    if let accent { settings.accent = accent }
     settings.panelSize = size
     // 탭이 실제 개수만큼 보이도록 빈 모듈로 채운다.
     let symbols = ["home": "house.fill", "media": "music.note", "shelf": "tray", "clipboard": "doc.on.clipboard", "timer": "timer", "notes": "note.text",

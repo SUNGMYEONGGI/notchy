@@ -50,6 +50,8 @@ Added on 2026-12-28 for v1.2.0.
 - The timer ring is a dial: one turn is 60 minutes, or the whole length when the timer is longer. The arc therefore shows time rather than a percentage, and it stays in place when the timer starts. The Home card keeps showing the share that is left.
 - A volume bar reacts only to a scroll that starts over it. When a list scrolls and a bar passes under the pointer, the volume must not jump. Momentum after the fingers lift is ignored.
 - The Calendar timeline covers 08:00 to 20:00 and widens only to fit an event or the current time. The list below it stays the main content.
+- A vertical list fades the edge where rows are cut off (`fadesCutEdges()`), so it is clear that it scrolls. The fade goes away at the end of the list.
+- When one module compares two sources, the first keeps the module color and the second is gray (`AITool.codexColor`). Red is only for a limit that is 80% used or more, together with a warning symbol.
 - ⌘Q does nothing in MyNotch. The panel can hold the keyboard while another app looks active, so quitting is possible only from a menu.
 
 ## How to Check

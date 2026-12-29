@@ -169,6 +169,45 @@ struct TokenTests {
         #expect(f.use(2)["claude-opus-5-6"]?.total == 110)
     }
 
+    @Test func modelNamesAreReadable() {
+        let names = [
+            "claude-opus-5-6": "Opus 5.6", "claude-sonnet-4-5-20250929": "Sonnet 4.5", "claude-3-5-sonnet-20241022": "Sonnet 3.5",
+            "claude-opus-4-20250514": "Opus 4", "gpt-6.3-astra": "GPT-6.3 Astra", "gpt-5": "GPT-5", "gpt-5-codex": "GPT-5 Codex",
+        ]
+        for (raw, name) in names { #expect(TokenText.model(raw) == name) }
+        for raw in ["", "o3", "gpt-4o", "gpt-5-2025-08-07", "claude-opus", "claude-opus-20250514", "claude-opus-5-6[1m]", "my-claude-opus-5-6"] {
+            #expect(TokenText.model(raw) == raw)
+        }
+    }
+
+    @Test func averageLeavesOutDaysToCome() {
+        let week = (3...9).map { CalendarDay(year: 2027, month: 1, day: $0) }
+        #expect(TokenText.average(7_000_000, week, today: week[2]) == 2_333_333)
+        #expect(TokenText.average(7_000_000, week, today: week[6]) == 1_000_000)
+        #expect(TokenText.average(7_000_000, week, today: CalendarDay(year: 2027, month: 1, day: 20)) == 1_000_000)
+    }
+
+    @Test func limitsWarnFromEightyPercent() {
+        let high = [0, 0.79, 0.8, 1].map { TokenLimit(used: $0, minutes: 300, resetsAt: .distantFuture).isHigh }
+        #expect(high == [false, false, true, true])
+    }
+
+    @Test func resetShowsTheTimeTodayAndTheDateOtherwise() throws {
+        let seoul = try #require(TimeZone(identifier: "Asia/Seoul")), today = CalendarDay(year: 2027, month: 1, day: 5)
+        let soon = try Date("2027-01-05T05:20:00Z", strategy: .iso8601)
+        // 서울에서는 1월 6일 0시 30분, 런던에서는 아직 1월 5일이다.
+        let night = try Date("2027-01-05T15:30:00Z", strategy: .iso8601)
+        L10n.withLanguage(.ko) {
+            #expect(TokenText.reset(soon, today: today, in: seoul) == "14:20 초기화")
+            #expect(TokenText.reset(night, today: today, in: seoul) == "1월 6일 초기화")
+            #expect(TokenText.reset(night, today: today, in: .gmt) == "15:30 초기화")
+        }
+        L10n.withLanguage(.en) {
+            #expect(TokenText.reset(soon, today: today, in: seoul) == "resets 14:20")
+            #expect(TokenText.reset(night, today: today, in: seoul) == "resets Jan 6")
+        }
+    }
+
     @Test func text() {
         L10n.withLanguage(.ko) {
             #expect([0, 9999, 10_000, 12_345, 1_753_000, 99_999_999, 123_000_000].map(TokenText.count) == ["0", "9999", "1만", "1.2만", "175만", "9999만", "1.2억"])

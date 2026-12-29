@@ -31,6 +31,10 @@ nonisolated struct TokenLimit: Equatable, Sendable {
     var used: Double
     var minutes: Int
     var resetsAt: Date
+
+    var percent: Int { Int((used * 100).rounded()) }
+    /// 화면에 보이는 숫자와 어긋나지 않게 반올림한 값으로 정한다.
+    var isHigh: Bool { percent >= 80 }
 }
 
 nonisolated struct TokenSummary: Equatable, Sendable {

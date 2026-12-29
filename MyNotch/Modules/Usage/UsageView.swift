@@ -156,6 +156,7 @@ struct UsageView: View {
                     }
                 }
                 .scrollIndicators(.never)
+                .fadesCutEdges()
             }
         }
     }
@@ -195,6 +196,8 @@ struct MeterRow: View {
     let title: String
     let value: String
     let share: Double
+    /// AI 토큰에만 쓴다. Codex 막대는 회색이고, VoiceOver는 도구 이름도 읽는다.
+    var tool: AITool? = nil
 
     var body: some View {
         VStack(spacing: 4) {
@@ -203,10 +206,10 @@ struct MeterRow: View {
                 Text(verbatim: value).font(.notchNumber).foregroundStyle(Theme.secondary).fixedSize()
             }
             .lineLimit(1)
-            Meter(progress: share)
+            if tool == .codex { Meter(progress: share).tint(AITool.codexColor) } else { Meter(progress: share) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel([tool?.name, title].compactMap(\.self).joined(separator: ", "))
         .accessibilityValue(value)
     }
 }
@@ -218,6 +221,10 @@ struct WeekChart: View {
     let title: String
     let values: [Double]
     let text: (Double) -> String
+    /// 오른쪽 위에 합계 대신 보여 줄 글자.
+    var header: String? = nil
+    /// `values` 가운데 Codex가 쓴 양. 막대 위쪽에 회색으로 쌓는다.
+    var codex: [Double] = []
     /// 포인터를 올린 날. 오른쪽 위에 그날 값을 보여 준다.
     @State private var hovered: CalendarDay?
 
@@ -225,27 +232,34 @@ struct WeekChart: View {
         let longest = max(values.max() ?? 0, 1)
         TitledCard(title: title, symbol: "calendar") {
             let shown = hovered.flatMap(days.firstIndex)
-            Text(verbatim: shown.map { "\(UsageText.weekday(days[$0])) \(text(values[$0]))" } ?? text(values.reduce(0, +)))
+            Text(verbatim: shown.map { "\(UsageText.weekday(days[$0])) \(text(values[$0]))" } ?? header ?? text(values.reduce(0, +)))
                 .font(.notchNumber)
                 .foregroundStyle(shown == nil ? Theme.secondary : .white)
         } content: {
             HStack(spacing: 4) {
-                ForEach(Array(zip(days, values)), id: \.0) { day, value in
-                    bar(day, value: value, share: value / longest)
+                ForEach(Array(days.enumerated()), id: \.element) { index, day in
+                    bar(day, value: values[index], codex: codex.isEmpty ? 0 : codex[index], share: values[index] / longest)
                 }
             }
         }
     }
 
-    private func bar(_ day: CalendarDay, value: Double, share: Double) -> some View {
+    private func bar(_ day: CalendarDay, value: Double, codex: Double, share: Double) -> some View {
         let isToday = day == module.today
+        let opacity = hovered == nil || hovered == day ? 1 : 0.45
+        // 색을 구분하지 못해도 도구별 양을 알 수 있게 글자로도 적는다.
+        let detail = text(value) + (codex > 0 ? " (Codex \(text(codex)))" : "")
         return Button { module.show(day) } label: {
             VStack(spacing: 5) {
                 GeometryReader { geometry in
-                    UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .continuous)
-                        .fill(.tint.opacity(hovered == nil || hovered == day ? 1 : 0.45))
-                        .frame(width: 18, height: value > 0 ? max(2, geometry.size.height * share) : 0)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    let height: CGFloat = value > 0 ? max(2, geometry.size.height * share) : 0
+                    VStack(spacing: 0) {
+                        if codex > 0 { Rectangle().fill(AITool.codexColor.opacity(opacity)).frame(height: height * (codex / value)) }
+                        Rectangle().fill(.tint.opacity(opacity))
+                    }
+                    .frame(width: 18, height: height)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .continuous))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
                 .overlay(alignment: .bottom) { Rectangle().fill(Theme.raised).frame(height: 1).offset(y: 1) }
                 Text(verbatim: UsageText.weekday(day))
@@ -258,9 +272,9 @@ struct WeekChart: View {
         .buttonStyle(.plain)
         .disabled(day > module.today)
         .onHover { if $0 { hovered = day } else if hovered == day { hovered = nil } }
-        .help("\(UsageText.date(day)) · \(text(value))")
+        .help("\(UsageText.date(day)) · \(detail)")
         .accessibilityLabel(UsageText.date(day) + (isToday ? L10n.tr(", 오늘") : ""))
-        .accessibilityValue(text(value))
+        .accessibilityValue(detail)
         .accessibilityHint(L10n.tr("그날 기록 보기"))
     }
 }

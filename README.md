@@ -30,7 +30,7 @@ The notch has a character: a pair of eyes that replaces the icon in alerts, the 
 | Workspace | App/folder/file/URL profiles, quick launcher (substring and Hangul `chosung` search) that also answers math, units, time zones, and currency, shortcut and bookmark sheets per app, and optional window layout restore. |
 | Developer | Read-only Git status, local port viewer with kill confirmation, terminal/SSH shortcuts, local Docker status, and alerts when long-running work ends. |
 | Research | Projects with time-zone and AoE deadlines, PDF bookmarks, arXiv lookup, BibTeX/Zotero CSL JSON import, local LaTeX builds, and log parsing. |
-| Usage | Active app time, idle detection, focus and completed-task totals, daily/weekly reports with per-day values on hover, and CSV export. The AI view shows Claude Code and Codex tokens by day and model, plus the Codex limits from your last use. |
+| Usage | Active app time, idle detection, focus and completed-task totals, daily/weekly reports with per-day values on hover, and CSV export. The AI view shows Claude Code and Codex tokens by day and model, plus the Codex limits from your last use with their reset times. |
 | Life | Habit check-ins and weekly completion rates, spending log, monthly budget, subscription reminders, and EMOM/AMRAP/interval timer. |
 | Automation | Schedule, app-switch, folder-change, and device-event rules with a kill switch, cooldowns, dry-run, confirmation gate, auto-pause, and redacted logs. |
 
