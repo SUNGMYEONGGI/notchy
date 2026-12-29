@@ -12,13 +12,22 @@ struct UsageView: View {
         VStack(spacing: 8) {
             if confirmsDelete, module.period == .day { deleteConfirmation } else { toolbar(summary) }
             if let problem = module.log.problem { warning(problem) }
-            HStack(spacing: 10) {
-                totals(summary).frame(width: 156)
-                if module.period == .week, !summary.apps.isEmpty { WeekChart(module: module, days: days).frame(minWidth: 180, maxWidth: 230) }
-                apps(summary)
+            if module.subject == .ai {
+                TokenView(module: module)
+            } else {
+                HStack(spacing: 10) {
+                    totals(summary).frame(width: 156)
+                    if module.period == .week, !summary.apps.isEmpty { week.frame(minWidth: 180, maxWidth: 230) }
+                    apps(summary)
+                }
             }
         }
         .onChange(of: days) { confirmsDelete = false }
+        .onChange(of: module.subject) { confirmsDelete = false }
+    }
+
+    private var week: some View {
+        WeekChart(module: module, days: days, title: L10n.tr("하루 사용"), values: days.map { module.log.summary([$0]).appTime }, text: UsageText.duration)
     }
 
     // MARK: 위쪽 막대
@@ -26,6 +35,7 @@ struct UsageView: View {
     private func toolbar(_ summary: ActivityLog.Summary) -> some View {
         let isEmpty = summary.focus == 0 && summary.tasks == 0 && summary.apps.isEmpty
         return HStack(spacing: 6) {
+            Segments(label: L10n.tr("볼 기록", en: "Show"), options: [(.apps, L10n.tr("앱", en: "Apps")), (.ai, "AI")], selection: $module.subject)
             Segments(label: L10n.tr("기간"), options: [(.day, L10n.tr("일간")), (.week, L10n.tr("주간"))], selection: $module.period)
             Spacer(minLength: 0)
             icon(L10n.tr("이전"), "chevron.left", quiet: true) { module.go(-1) }.disabled(!module.canGoBack)
@@ -36,13 +46,16 @@ struct UsageView: View {
                 .accessibilityAddTraits(.isHeader)
             icon(L10n.tr("다음"), "chevron.right", quiet: true) { module.go(1) }.disabled(!module.canGoForward)
             Spacer(minLength: 0)
-            if module.isRecording || module.log.hasApps {
-                icon(module.isRecording ? L10n.tr("앱 기록 일시 중지") : L10n.tr("앱 기록 다시 시작"), module.isRecording ? "pause.fill" : "play.fill",
-                     prominent: !module.isRecording) { module.isRecording.toggle() }
+            // 내보내기와 지우기는 MyNotch가 저장한 기록에만 쓴다.
+            if module.subject == .apps {
+                if module.isRecording || module.log.hasApps {
+                    icon(module.isRecording ? L10n.tr("앱 기록 일시 중지") : L10n.tr("앱 기록 다시 시작"), module.isRecording ? "pause.fill" : "play.fill",
+                         prominent: !module.isRecording) { module.isRecording.toggle() }
+                }
+                icon(L10n.tr("CSV로 내보내기"), "square.and.arrow.up") { export() }.disabled(isEmpty)
+                icon(module.period == .day ? L10n.tr("이날 기록 지우기") : L10n.tr("기록은 일간 화면에서 하루씩 지울 수 있습니다"), "trash") { confirmsDelete = true }
+                    .disabled(isEmpty || module.period == .week)
             }
-            icon(L10n.tr("CSV로 내보내기"), "square.and.arrow.up") { export() }.disabled(isEmpty)
-            icon(module.period == .day ? L10n.tr("이날 기록 지우기") : L10n.tr("기록은 일간 화면에서 하루씩 지울 수 있습니다"), "trash") { confirmsDelete = true }
-                .disabled(isEmpty || module.period == .week)
         }
         .frame(height: 28)
     }
@@ -174,54 +187,64 @@ struct AppRow: View {
     let seconds: TimeInterval
     let share: Double
 
+    var body: some View { MeterRow(title: AppName.of(app), value: UsageText.duration(seconds), share: share).help(app) }
+}
+
+/// 이름, 값, 가장 큰 것과 견준 막대.
+struct MeterRow: View {
+    let title: String
+    let value: String
+    let share: Double
+
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
-                Text(verbatim: AppName.of(app)).font(.notchBody).frame(maxWidth: .infinity, alignment: .leading)
-                Text(verbatim: UsageText.duration(seconds)).font(.notchNumber).foregroundStyle(Theme.secondary).fixedSize()
+                Text(verbatim: title).font(.notchBody).frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: value).font(.notchNumber).foregroundStyle(Theme.secondary).fixedSize()
             }
             .lineLimit(1)
             Meter(progress: share)
         }
-        .help(app)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AppName.of(app))
-        .accessibilityValue(UsageText.duration(seconds))
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
 
-/// 하루 앱 사용 시간을 한 주 동안 견준다. 막대를 누르면 그날로 간다.
-private struct WeekChart: View {
+/// 하루 합계를 한 주 동안 견준다. 막대를 누르면 그날로 간다.
+struct WeekChart: View {
     let module: UsageModule
     let days: [CalendarDay]
-    /// 포인터를 올린 날. 오른쪽 위에 그날 시간을 보여 준다.
+    let title: String
+    let values: [Double]
+    let text: (Double) -> String
+    /// 포인터를 올린 날. 오른쪽 위에 그날 값을 보여 준다.
     @State private var hovered: CalendarDay?
 
     var body: some View {
-        let times = days.map { module.log.summary([$0]).appTime }
-        let longest = max(times.max() ?? 0, 1)
-        TitledCard(title: L10n.tr("하루 사용"), symbol: "calendar") {
+        let longest = max(values.max() ?? 0, 1)
+        TitledCard(title: title, symbol: "calendar") {
             let shown = hovered.flatMap(days.firstIndex)
-            Text(verbatim: shown.map { "\(UsageText.weekday(days[$0])) \(UsageText.duration(times[$0]))" } ?? UsageText.duration(times.reduce(0, +)))
+            Text(verbatim: shown.map { "\(UsageText.weekday(days[$0])) \(text(values[$0]))" } ?? text(values.reduce(0, +)))
                 .font(.notchNumber)
                 .foregroundStyle(shown == nil ? Theme.secondary : .white)
         } content: {
             HStack(spacing: 4) {
-                ForEach(Array(zip(days, times)), id: \.0) { day, time in
-                    bar(day, time: time, share: time / longest)
+                ForEach(Array(zip(days, values)), id: \.0) { day, value in
+                    bar(day, value: value, share: value / longest)
                 }
             }
         }
     }
 
-    private func bar(_ day: CalendarDay, time: TimeInterval, share: Double) -> some View {
+    private func bar(_ day: CalendarDay, value: Double, share: Double) -> some View {
         let isToday = day == module.today
         return Button { module.show(day) } label: {
             VStack(spacing: 5) {
                 GeometryReader { geometry in
                     UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .continuous)
                         .fill(.tint.opacity(hovered == nil || hovered == day ? 1 : 0.45))
-                        .frame(width: 18, height: time > 0 ? max(2, geometry.size.height * share) : 0)
+                        .frame(width: 18, height: value > 0 ? max(2, geometry.size.height * share) : 0)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
                 .overlay(alignment: .bottom) { Rectangle().fill(Theme.raised).frame(height: 1).offset(y: 1) }
@@ -235,15 +258,15 @@ private struct WeekChart: View {
         .buttonStyle(.plain)
         .disabled(day > module.today)
         .onHover { if $0 { hovered = day } else if hovered == day { hovered = nil } }
-        .help("\(UsageText.date(day)) · \(UsageText.duration(time))")
+        .help("\(UsageText.date(day)) · \(text(value))")
         .accessibilityLabel(UsageText.date(day) + (isToday ? L10n.tr(", 오늘") : ""))
-        .accessibilityValue(UsageText.duration(time))
+        .accessibilityValue(text(value))
         .accessibilityHint(L10n.tr("그날 기록 보기"))
     }
 }
 
 /// 큰 숫자와 작은 단위.
-private struct UsageNumber: View {
+struct UsageNumber: View {
     let parts: [(number: String, unit: String)]
     let size: CGFloat
 

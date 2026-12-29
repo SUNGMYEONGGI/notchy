@@ -47,6 +47,34 @@ struct UsageGallery {
         try await snapshot("usage-problem-small", [f.module], size: .small)
     }
 
+    @Test func tokens() async throws {
+        let f = UsageFixture()
+        defer { f.close() }
+        f.module.subject = .ai
+        try await snapshot("usage-ai-first-small", [f.module], size: .small)
+        f.module.readsTokens = true
+        await f.module.loadTokens()
+        try await snapshot("usage-ai-empty-small", [f.module], size: .small)
+        for (day, scale) in [(3, 2), (4, 9), (5, 5)] {
+            for (model, share) in [("claude-opus-5-6", 60), ("claude-haiku-5-5", 14), ("claude-sonnet-5-6", 3)] {
+                try f.claude("a", id: "\(day)\(model)", model: model, at: "2027-01-0\(day)T02:00:00.000Z",
+                             input: 5000 * scale * share, output: 700 * scale * share, cached: 90_000 * scale * share)
+            }
+        }
+        try f.codex("b", total: 300_000, input: 260_000, cached: 120_000, output: 40_000, at: "2027-01-05T02:00:00.000Z")
+        await f.module.loadTokens()
+        try await snapshot("usage-ai-day", [f.module])
+        try await snapshot("usage-ai-day-small", [f.module], size: .small)
+        f.module.period = .week
+        await f.module.loadTokens()
+        try await snapshot("usage-ai-week", [f.module])
+        try await snapshot("usage-ai-week-small", [f.module], size: .small)
+        defer { L10n.language = .system }
+        try await snapshot("usage-ai-week-small-en", [f.module], size: .small, language: .en)
+        f.module.period = .day
+        try await snapshot("usage-ai-day-small-en", [f.module], size: .small, language: .en)
+    }
+
     @Test func home() async throws {
         let f = UsageFixture()
         defer { f.close() }
