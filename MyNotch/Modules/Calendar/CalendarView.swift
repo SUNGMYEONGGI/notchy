@@ -157,6 +157,7 @@ struct CalendarView: View {
             }
             .padding(12)
         }
+        .fadesCutEdges()
     }
 
     private func row(_ event: CalendarEvent, now: Date, isNext: Bool, isJoinable: Bool) -> some View {

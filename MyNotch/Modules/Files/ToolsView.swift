@@ -61,6 +61,7 @@ struct ToolsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.never)
+                .fadesCutEdges()
             }
         }
         .padding(10)
@@ -312,6 +313,7 @@ struct ToolsView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .fadesCutEdges()
             HStack(spacing: 8) {
                 Button(L10n.tr("모두 복사")) { tools.copy(text) }.buttonStyle(PillButtonStyle(prominent: true))
                 Button(L10n.tr("다른 작업")) { tools.reset() }

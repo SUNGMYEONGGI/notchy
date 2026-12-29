@@ -119,6 +119,7 @@ struct FolderTidyView: View {
                     LazyVStack(spacing: 5) { ForEach(tidy.files) { row($0) } }
                 }
                 .scrollIndicators(.never)
+                .fadesCutEdges()
             }
             footer
         }

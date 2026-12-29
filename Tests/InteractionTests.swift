@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import MyNotch
 
@@ -57,5 +58,16 @@ struct QuitShortcutTests {
         try await waitUntil { NSApp.mainMenu.map { items($0).contains { $0.title == "MyNotch 종료" } } ?? false }
         let all = items(try #require(NSApp.mainMenu))
         #expect(!all.contains { $0.keyEquivalent.lowercased() == "q" && $0.keyEquivalentModifierMask == .command })
+    }
+}
+
+struct EdgeFadeTests {
+    @Test(arguments: [
+        (0.0, 100.0, 100.0, Edge.Set()), (0, 100, 100.6, Edge.Set()), (0, 100, 180, .bottom), (80, 100, 180, .top), (40, 100, 180, .vertical),
+        // 끝을 지나 당긴 동안.
+        (-20, 100, 180, .bottom), (100, 100, 180, .top),
+    ] as [(Double, Double, Double, Edge.Set)])
+    func fadesOnlyTheSideThatIsCut(offset: Double, height: Double, content: Double, expected: Edge.Set) {
+        #expect(Edge.Set.cut(visible: CGRect(x: 0, y: offset, width: 10, height: height), content: content) == expected)
     }
 }

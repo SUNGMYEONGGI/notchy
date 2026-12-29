@@ -149,6 +149,7 @@ private struct HabitsView: View {
                     ScrollView {
                         LazyVStack(spacing: 2) { ForEach(module.data.habits, content: row) }
                     }
+                    .fadesCutEdges()
                 }
             }
             .padding(10)
@@ -371,6 +372,7 @@ struct LifeHomeCard: View {
                     }
                 }
             }
+            .fadesCutEdges()
         }
         .lineLimit(1)
     }
