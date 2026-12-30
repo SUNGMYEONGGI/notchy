@@ -8,11 +8,16 @@ import SwiftUI
 @Observable
 final class UsageModule: NSObject, NotchModule {
     enum Period { case day, week }
+    enum Subject: String { case apps, ai }
 
     static let idleChoices = [2, 5, 10, 15, 30]
     static let retentionChoices = [30, 90, 180, 365]
     /// 앱이 갑자기 끝나면 잃을 수 있는 가장 긴 시간.
     static let saveInterval: TimeInterval = 300
+    /// AI 기록은 파일을 열어 봐야 첫날을 알 수 있어 이만큼만 거슬러 올라간다.
+    static let tokenDays = 90
+    /// AI 탭을 보고 있는 동안 새 기록을 다시 읽는 간격.
+    static let tokenInterval: TimeInterval = 30
     /// 돌아왔는지는 알려 주는 알림이 없어 자리를 비운 동안에만 이 간격으로 확인한다.
     static let idleInterval: TimeInterval = 30
     /// 화면을 잠그면 맨 앞에 오는 시스템 앱.
@@ -50,6 +55,34 @@ final class UsageModule: NSObject, NotchModule {
             resume()
         }
     }
+
+    // MARK: AI 토큰
+
+    /// 마지막으로 본 화면을 기억한다.
+    var subject: Subject { didSet { defaults.set(subject.rawValue, forKey: "usage.subject") } }
+    /// Claude Code와 Codex의 기록 파일을 읽어도 되는지. 켜기 전에는 폴더를 열지 않는다.
+    var readsTokens: Bool {
+        didSet {
+            defaults.set(readsTokens, forKey: "usage.readsTokens")
+            if !readsTokens { tokens = nil }
+        }
+    }
+    /// 읽기 전에는 `nil`.
+    private(set) var tokens: TokenSummary?
+    @ObservationIgnored private let tokenReader: TokenReader
+
+    /// AI 탭이 보이는 동안에만 불린다.
+    func loadTokens() async {
+        guard readsTokens else { return }
+        today = log.today
+        guard var summary = try? await tokenReader.read(since: shownDays[0], now: now(), in: log.timeZone()), readsTokens else { return }
+        // 화면을 띄워 둔 동안 다시 채워진 한도도 사라지게 한다.
+        summary.limits.removeAll { $0.resetsAt <= now() }
+        if summary != tokens { tokens = summary }
+    }
+
+    /// 아직 유효한 한도. 다시 채워진 뒤의 값은 Codex를 써야 알 수 있다.
+    var tokenLimits: [TokenLimit] { tokens?.limits.filter { $0.resetsAt > now() } ?? [] }
 
     // MARK: 보고 있는 기간
 
@@ -92,7 +125,7 @@ final class UsageModule: NSObject, NotchModule {
         },
         now: @escaping () -> Date = Date.init,
         uptime: @escaping () -> TimeInterval = { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 },
-        firstWeekday: Int = Calendar.current.firstWeekday
+        firstWeekday: Int = Calendar.current.firstWeekday, tokenReader: TokenReader = TokenReader()
     ) {
         self.notices = notices
         self.log = log
@@ -105,6 +138,9 @@ final class UsageModule: NSObject, NotchModule {
         self.now = now
         self.uptime = uptime
         self.firstWeekday = firstWeekday
+        self.tokenReader = tokenReader
+        subject = defaults.string(forKey: "usage.subject").flatMap(Subject.init) ?? .apps
+        readsTokens = defaults.bool(forKey: "usage.readsTokens")
         isRecording = defaults.bool(forKey: "usage.recording")
         idleMinutes = defaults.object(forKey: "usage.idleMinutes") as? Int ?? 5
         excludedApps = defaults.stringArray(forKey: "usage.excludedApps") ?? []
@@ -241,7 +277,10 @@ final class UsageModule: NSObject, NotchModule {
         return (0..<7).map(first.moved)
     }
 
-    var canGoBack: Bool { log.days.first.map { $0 < shownDays[0] } ?? false }
+    var canGoBack: Bool {
+        let first = subject == .ai ? (readsTokens ? today.moved(by: -Self.tokenDays) : nil) : log.days.first
+        return first.map { $0 < shownDays[0] } ?? false
+    }
     var canGoForward: Bool { shownDays.last! < today }
 
     func go(_ step: Int) {

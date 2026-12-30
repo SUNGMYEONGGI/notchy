@@ -63,6 +63,7 @@ struct SpendingView: View {
                     }
                 }
             }
+            .fadesCutEdges()
             .padding(.top, 2)
         }
         .lineLimit(1)
@@ -81,6 +82,7 @@ struct SpendingView: View {
                 ScrollView {
                     LazyVStack(spacing: 2) { ForEach(expenses, content: row) }
                 }
+                .fadesCutEdges()
             }
         }
         .padding(.horizontal, 10)
@@ -131,6 +133,7 @@ struct SpendingView: View {
                 ScrollView {
                     LazyVStack(spacing: 6) { ForEach(module.upcoming, id: \.subscription.id) { subscription($0.subscription, due: $0.due) } }
                 }
+                .fadesCutEdges()
             }
         }
     }

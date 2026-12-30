@@ -112,6 +112,8 @@ final class NotchController: NSResponder {
         isScreenAwake = false
         guard state.isExpanded else { return }
         openMenu?.cancelTracking()
+        // 그 밖의 창에는 쓰던 내용이 있을 수 있어 닫지 않는다. 카메라는 `CameraPreview`가 따로 끈다.
+        SharePicker.shared.close()
         dismissWhenFree()
     }
 

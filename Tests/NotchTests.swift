@@ -283,6 +283,16 @@ final class PanelTests {
         try await waitUntil { !controller.state.isExpanded }
     }
 
+    /// 공유 메뉴를 띄워 둔 채 화면이 꺼지면 메뉴와 함께 노치도 닫는다.
+    @Test func displaySleepClosesTheShareMenu() async throws {
+        controller.click()
+        SharePicker.shared.show([URL(filePath: "/System/Library/CoreServices/SystemVersion.plist")], from: try #require(panel.contentView))
+        #expect(SharePicker.shared.isOpen)
+        controller.screenSlept()
+        #expect(!SharePicker.shared.isOpen)
+        try await waitUntil { controller.state == .idle }
+    }
+
     // MARK: 앱별 탭과 단축키
 
     @Test func openingFollowsTheActiveAppAndTheHotKeyOnlyBorrowsATab() {

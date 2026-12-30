@@ -20,6 +20,11 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
         picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
     }
 
+    func close() {
+        picker?.close()
+        picker = nil
+    }
+
     func sharingServicePicker(_ sharingServicePicker: NSSharingServicePicker, didChoose service: NSSharingService?) {
         // 새로 연 뒤에 늦게 온 이전 메뉴의 취소는 무시한다.
         if sharingServicePicker === picker { picker = nil }

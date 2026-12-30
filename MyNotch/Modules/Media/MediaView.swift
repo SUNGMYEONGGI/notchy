@@ -750,6 +750,8 @@ private struct PlayerVolume: View {
             DragBar(progress: Double(volume) / 100) { player.setVolume(Int(($0 * 100).rounded())) }
                 .frame(maxWidth: 64)
         }
+        .contentShape(.rect)
+        .scrollAdjusts { player.volume.map { Double($0) / 100 } } set: { player.setVolume(Int(($0 * 100).rounded())) }
         .help(label)
         .accessibilityElement()
         .accessibilityLabel(label)

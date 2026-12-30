@@ -97,6 +97,7 @@ private struct TaskCard: View {
                     }
                 }
             }
+            .fadesCutEdges()
         }
     }
 

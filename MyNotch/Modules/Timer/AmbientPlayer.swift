@@ -75,9 +75,9 @@ nonisolated final class AmbientEngine: @unchecked Sendable {
         if waits { _ = done.wait(timeout: .now() + 0.5) }
     }
 
-    /// 앞서 부른 일이 모두 끝난 뒤의 상태를 본다.
-    func inspect<T>(_ body: (_ engine: AVAudioEngine?, _ queuedSeconds: Double) throws -> T) rethrows -> T {
-        try queue.sync { try body(engine, loop?.queuedSeconds ?? 0) }
+    /// 앞서 부른 일이 모두 끝난 뒤의 상태를 본다. `scheduledSeconds`는 재생을 시작한 뒤 플레이어에 넘긴 파일 분량이고, 파일이 아니면 0이다.
+    func inspect<T>(_ body: (_ engine: AVAudioEngine?, _ scheduledSeconds: Double) throws -> T) rethrows -> T {
+        try queue.sync { try body(engine, loop?.scheduledSeconds ?? 0) }
     }
 
     // MARK: queue에서만 부른다
@@ -199,9 +199,11 @@ private nonisolated final class AmbientFileLoop: @unchecked Sendable {
     private let queue: DispatchQueue
     private let onFailure: (AmbientFailure) -> Void
     private var queued: AVAudioFramePosition = 0
+    private var scheduled: AVAudioFramePosition = 0
     private var isStopped = false
 
-    var queuedSeconds: Double { Double(queued) / file.processingFormat.sampleRate }
+    private var queuedSeconds: Double { Double(queued) / file.processingFormat.sampleRate }
+    var scheduledSeconds: Double { Double(scheduled) / file.processingFormat.sampleRate }
 
     init(
         _ source: AmbientFile, from position: AVAudioFramePosition, engine: AVAudioEngine, queue: DispatchQueue,
@@ -247,6 +249,7 @@ private nonisolated final class AmbientFileLoop: @unchecked Sendable {
             let buffer = try read()
             let frames = AVAudioFramePosition(buffer.frameLength)
             queued += frames
+            scheduled += frames
             player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { [weak self, queue] _ in
                 queue.async { [weak self] in self?.consumed(frames) }
             }

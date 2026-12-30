@@ -9,7 +9,7 @@ final class UsageFixture {
     let defaults: UserDefaults = MemoryDefaults()
     let workspace = NotificationCenter(), session = NotificationCenter(), center = NotificationCenter()
     let notices = NoticeCenter()
-    let zone = TimeZone(identifier: "Asia/Seoul")!
+    var zone = TimeZone(identifier: "Asia/Seoul")!
     var now = try! Date("2027-01-05T03:00:00Z", strategy: .iso8601) // 화요일 정오
     var uptime: TimeInterval = 1000
     var lastInput: TimeInterval = 1000
@@ -25,11 +25,12 @@ final class UsageFixture {
     /// 앱을 새로 실행한 것과 같다. `crash`면 정리할 기회 없이 끝난 것으로 본다.
     func launch(crash: Bool = false) {
         if !crash { module?.stop() }
-        log = ActivityLog(directory: directory, defaults: defaults, now: { [unowned self] in now }, timeZone: { [zone] in zone })
+        log = ActivityLog(directory: directory, defaults: defaults, now: { [unowned self] in now }, timeZone: { [unowned self] in zone })
         module = UsageModule(
             notices: notices, log: log, defaults: defaults, workspace: workspace, session: session, center: center,
             frontmostApp: { [unowned self] in front }, idleSeconds: { [unowned self] in uptime - lastInput },
-            now: { [unowned self] in now }, uptime: { [unowned self] in uptime }, firstWeekday: 1)
+            now: { [unowned self] in now }, uptime: { [unowned self] in uptime }, firstWeekday: 1,
+            tokenReader: TokenReader(home: directory))
         module.start()
     }
 

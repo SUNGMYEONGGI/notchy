@@ -157,12 +157,16 @@ struct CalendarModuleTests {
 
     init() { clock.now = morning }
 
-    func makeModule(open: @escaping (URL) -> Bool = { _ in true }) -> CalendarModule {
+    var gregorian: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        return CalendarModule(
+        return calendar
+    }
+
+    func makeModule(open: @escaping (URL) -> Bool = { _ in true }) -> CalendarModule {
+        CalendarModule(
             notices: notices, notifications: notifications.client, source: fake.source, defaults: defaults, notificationCenters: [system],
-            now: { [clock] in clock.now }, calendar: { calendar }, open: open)
+            now: { [clock] in clock.now }, calendar: { [gregorian] in gregorian }, open: open)
     }
 
     func event(_ id: String, at minutes: Double, length: Double = 30, calendar: String = "work", allDay: Bool = false) -> CalendarEvent {
@@ -455,11 +459,100 @@ struct CalendarModuleTests {
         defer { module.stop() }
         module.start()
         try await waitUntil { fake.fetches.count == 1 }
-        // 1월 4일부터 4일 동안, 8일 0시까지.
-        let end = morning.addingTimeInterval(-9 * 3600 + 4 * 86_400)
-        #expect(fake.fetches[0] == DateInterval(start: morning, end: end))
+        // 1월 4일 0시부터 4일 동안, 8일 0시까지. 오늘 끝난 일정도 읽는다.
+        let start = morning.addingTimeInterval(-9 * 3600)
+        #expect(fake.fetches[0] == DateInterval(start: start, duration: 4 * 86_400))
         try await advance(minutes: 15 * 60, .NSCalendarDayChanged)
-        #expect(fake.fetches.last?.end == end.addingTimeInterval(86_400))
+        #expect(fake.fetches.last == DateInterval(start: start.addingTimeInterval(86_400), duration: 4 * 86_400))
+    }
+
+    // MARK: 오늘 타임라인
+
+    @Test func todayKeepsFinishedEventsWithoutAnnouncingThem() async throws {
+        setEvents(
+            event("끝남", at: -60), event("방금 끝남", at: -30), event("회의", at: 60), event("개인", at: 90, calendar: "home"),
+            event("휴가", at: -9 * 60, length: 24 * 60, allDay: true),
+            event("어제 자정까지", at: -10 * 60, length: 60), event("자정을 넘김", at: -10 * 60, length: 120),
+            event("오늘 0시", at: -9 * 60, length: 0), event("내일 0시", at: 15 * 60, length: 0))
+        let module = makeModule()
+        defer { module.stop() }
+        module.start()
+        try await waitUntil { module.access == .granted }
+        module.setCalendar("home", visible: false)
+        #expect(module.today.map(\.title) == ["자정을 넘김", "오늘 0시", "끝남", "방금 끝남", "회의"])
+        #expect(module.upcoming.map(\.title) == ["휴가", "회의", "내일 0시"])
+        #expect(module.days.map { $0.events.map(\.title) } == [["휴가", "회의"], ["내일 0시"]])
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(module.compact == nil)
+        #expect(notices.current == nil)
+        #expect(notifications.sent.isEmpty)
+    }
+
+    /// `minutes`는 09:00부터 센 지금 시각.
+    func timeline(_ events: CalendarEvent..., now minutes: Double = 0) -> DayTimeline {
+        DayTimeline(events, now: morning.addingTimeInterval(minutes * 60), calendar: gregorian)
+    }
+
+    /// 막대의 처음과 끝. 오늘 0시부터 센 시간.
+    func hours(_ timeline: DayTimeline) -> [Double] {
+        [timeline.range.start, timeline.range.end].map { $0.timeIntervalSince(morning) / 3600 + 9 }
+    }
+
+    @Test func timelineRangeWidensToWholeHours() {
+        #expect(hours(timeline(event("회의", at: 60))) == [8, 20])
+        #expect(hours(timeline(event("06:30", at: -150))) == [6, 20])
+        #expect(hours(timeline(event("20:30", at: 11.5 * 60))) == [8, 21])
+        #expect(hours(timeline(event("어제부터 00:30까지", at: -10 * 60, length: 90))) == [0, 20])
+        #expect(hours(timeline(event("회의", at: 60), now: -220)) == [5, 20], "05:20")
+        #expect(hours(timeline(event("회의", at: 60), now: 11 * 60)) == [8, 20], "20:00")
+        #expect(hours(timeline(event("회의", at: 60), now: 11 * 60 + 1)) == [8, 21], "20:01")
+
+        let late = event("23:00부터 01:00까지", at: 14 * 60, length: 120)
+        #expect(hours(timeline(late)) == [8, 24])
+        #expect(timeline(late).fraction(late.end) == 1)
+    }
+
+    @Test func timelineLanes() {
+        func lanes(_ timeline: DayTimeline) -> [Int] { timeline.blocks.map(\.lane) }
+        let touching = timeline(event("가", at: 0), event("나", at: 30), event("다", at: 60))
+        #expect(lanes(touching) == [0, 0, 0])
+        #expect(touching.laneCount == 1)
+
+        let overlapping = timeline(event("가", at: 0), event("나", at: 10), event("다", at: 30))
+        #expect(lanes(overlapping) == [0, 1, 0])
+        #expect(overlapping.laneCount == 2)
+
+        let crowded = timeline(
+            event("가", at: 0), event("나", at: 5), event("다", at: 10), event("라", at: 15), event("마", at: 20), event("바", at: 30))
+        #expect(lanes(crowded) == [0, 1, 2, 2, 2, 0])
+        #expect(crowded.laneCount == 3)
+
+        #expect(lanes(timeline(event("마감", at: 0, length: 0), event("회의", at: 0))) == [0, 1], "길이가 0인 일정을 덮지 않음")
+    }
+
+    @Test func timelineKeepsShortEventsInsideTheTrack() {
+        let deadline = event("20:00 마감", at: 11 * 60, length: 0)
+        let frame = timeline(deadline).frame(deadline, in: 400)
+        #expect(frame.x == 397)
+        #expect(frame.width == 3)
+    }
+
+    /// 2027-03-14 뉴욕은 2시가 없어 23시간이다.
+    @Test func timelineOnADaylightSavingDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        func date(_ hour: Int, day: Int = 14) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour)))
+        }
+        let noon = try date(12), daytime = DateInterval(start: try date(8), end: try date(20))
+        #expect(DayTimeline([], now: noon, calendar: calendar).range == daytime)
+
+        let long = CalendarEvent(id: "a", calendarID: "work", title: "종일 근무", start: try date(0), end: try date(0, day: 15))
+        let full = DayTimeline([long], now: noon, calendar: calendar)
+        #expect(full.range.duration == 23 * 3600)
+        #expect(full.fraction(noon) == 11.0 / 23)
+        // 0시와 3시는 두 시간 차이라 3시를 적지 않는다.
+        #expect(full.marks.map { calendar.component(.hour, from: $0) } == [0, 6, 9, 12, 15, 18, 21, 0])
     }
 
     @Test func stopIgnoresNotificationsAndClears() async throws {

@@ -127,64 +127,73 @@ struct ClipboardSnippetTests {
         try await f.restart()
         #expect(store.draft == nil)
     }
+}
 
-    private func show() async throws -> NotchPanel {
-        let panel = NotchPanel()
-        panel.acceptsKey = true
-        panel.setFrame(CGRect(x: -9000, y: -9000, width: 568, height: 212), display: false)
-        panel.contentView = NSHostingView(rootView: f.module.expandedView)
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        // 다른 테스트와 함께 돌면 화면이 늦게 그려질 수 있다.
-        try await waitUntil { panel.contentView!.textInputs.count == 3 }
-        try await Task.sleep(for: .milliseconds(100))
-        return panel
-    }
+/// 저장 버튼은 `NSApp.keyWindow`에서 조합을 확정하므로 패널이 키 창이어야 한다.
+/// 키 창은 하나뿐이라, 이를 다투는 테스트는 모두 `PanelTests` 안에 두어 하나씩 실행한다.
+extension PanelTests {
+    struct SnippetKeyTests {
+        let f = ClipboardFixture()
+        var store: SnippetStore { f.module.snippets }
 
-    /// 이름, 그룹, 내용 어디서든 한글을 조합하는 중에 저장 버튼을 눌러도 마지막 글자가 빠지지 않는다.
-    @Test(arguments: 0..<3)
-    func saveButtonKeepsTheComposingSyllable(index: Int) async throws {
-        defer { f.cleanUp() }
-        try await f.start()
-        var draft = Snippet(name: "이름", group: "그룹", text: "내용")
-        store.draft = draft
-        let panel = try await show()
-        defer { panel.close() }
-        #expect(panel.makeFirstResponder(panel.contentView!.textInputs[index]))
-        let editor = try #require(panel.firstResponder as? NSTextView)
-        let none = NSRange(location: NSNotFound, length: 0)
-        editor.setSelectedRange(NSRange(location: 2, length: 0))
-        editor.insertText("안", replacementRange: none)
-        editor.setMarkedText("녕", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(editor.hasMarkedText())
-
-        // 저장 버튼은 맨 윗줄 오른쪽 끝에 있다.
-        let name = panel.contentView!.textInputs[0]
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            panel.sendEvent(try #require(NSEvent.mouseEvent(
-                with: type, location: CGPoint(x: 568 - 20, y: name.convert(name.bounds, to: nil).midY), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: 1)))
+        private func show() async throws -> NotchPanel {
+            let panel = NotchPanel()
+            panel.acceptsKey = true
+            panel.setFrame(CGRect(x: -9000, y: -9000, width: 568, height: 212), display: false)
+            panel.contentView = NSHostingView(rootView: f.module.expandedView)
+            panel.orderFrontRegardless()
+            panel.makeKey()
+            // 다른 테스트와 함께 돌면 화면이 늦게 그려질 수 있다.
+            try await waitUntil { panel.contentView!.textInputs.count == 3 }
+            try await Task.sleep(for: .milliseconds(100))
+            return panel
         }
-        try await waitUntil { !store.snippets.isEmpty }
-        draft[keyPath: [\Snippet.name, \.group, \.text][index]] += "안녕"
-        #expect(store.snippets == [draft])
-        // 사라지는 입력 칸이 끝난 편집을 되살리지 않는다.
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(store.draft == nil)
-    }
 
-    /// 앱이 갑자기 끝나도 노치를 닫을 때까지 쓴 글은 남는다.
-    @Test func closingTheNotchKeepsTheDraftOnDisk() async throws {
-        defer { f.cleanUp() }
-        try await f.start()
-        store.draft = Snippet(text: "쓰던 문구")
-        let panel = try await show()
-        #expect(!f.disk.contains("쓰던 문구"))
-        panel.contentView = nil
-        panel.close()
-        try await waitUntil { f.disk.contains("쓰던 문구") }
+        /// 이름, 그룹, 내용 어디서든 한글을 조합하는 중에 저장 버튼을 눌러도 마지막 글자가 빠지지 않는다.
+        @Test(arguments: 0..<3)
+        func saveButtonKeepsTheComposingSyllable(index: Int) async throws {
+            defer { f.cleanUp() }
+            try await f.start()
+            var draft = Snippet(name: "이름", group: "그룹", text: "내용")
+            store.draft = draft
+            let panel = try await show()
+            defer { panel.close() }
+            #expect(panel.makeFirstResponder(panel.contentView!.textInputs[index]))
+            let editor = try #require(panel.firstResponder as? NSTextView)
+            let none = NSRange(location: NSNotFound, length: 0)
+            editor.setSelectedRange(NSRange(location: 2, length: 0))
+            editor.insertText("안", replacementRange: none)
+            editor.setMarkedText("녕", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(editor.hasMarkedText())
+
+            // 저장 버튼은 맨 윗줄 오른쪽 끝에 있다.
+            let name = panel.contentView!.textInputs[0]
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                panel.sendEvent(try #require(NSEvent.mouseEvent(
+                    with: type, location: CGPoint(x: 568 - 20, y: name.convert(name.bounds, to: nil).midY), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            try await waitUntil { !store.snippets.isEmpty }
+            draft[keyPath: [\Snippet.name, \.group, \.text][index]] += "안녕"
+            #expect(store.snippets == [draft])
+            // 사라지는 입력 칸이 끝난 편집을 되살리지 않는다.
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(store.draft == nil)
+        }
+
+        /// 앱이 갑자기 끝나도 노치를 닫을 때까지 쓴 글은 남는다.
+        @Test func closingTheNotchKeepsTheDraftOnDisk() async throws {
+            defer { f.cleanUp() }
+            try await f.start()
+            store.draft = Snippet(text: "쓰던 문구")
+            let panel = try await show()
+            #expect(!f.disk.contains("쓰던 문구"))
+            panel.contentView = nil
+            panel.close()
+            try await waitUntil { f.disk.contains("쓰던 문구") }
+        }
     }
 }
 

@@ -302,57 +302,6 @@ struct TasksModuleTests {
         #expect(module.undoLabel(in: .checklist) == "추가")
     }
 
-    /// 한글을 조합하는 중에 추가나 저장 버튼을 눌러도 마지막 글자가 빠지지 않는다.
-    @Test(arguments: [false, true])
-    func submitButtonKeepsTheComposingSyllable(edits: Bool) async throws {
-        defer { cleanUp() }
-        let module = makeModule()
-        module.start()
-        if edits {
-            let entry = TaskEntry(title: "우유")
-            module.commit(entry, in: .checklist)
-            module.editing = entry
-        }
-        let panel = NotchPanel()
-        panel.acceptsKey = true
-        panel.setFrame(CGRect(x: -9000, y: -9000, width: 668, height: 274), display: false)
-        panel.contentView = NSHostingView(rootView: module.expandedView)
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        defer { panel.close() }
-        // 왼쪽 체크리스트 카드의 입력 칸. 위가 추가, 아래가 수정이다.
-        var fields: [NSTextField] {
-            panel.contentView!.textFields.filter { $0.convert($0.bounds, to: nil).minX < 300 }
-                .sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
-        }
-        // 다른 테스트와 함께 돌면 화면이 늦게 그려질 수 있다.
-        try await waitUntil { fields.count == (edits ? 2 : 1) }
-        let field = try #require(edits ? fields.last : fields.first)
-        #expect(fields.count == (edits ? 2 : 1))
-        #expect(panel.makeFirstResponder(field))
-        let editor = try #require(panel.firstResponder as? NSTextView)
-        let none = NSRange(location: NSNotFound, length: 0)
-        editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
-        editor.insertText("안", replacementRange: none)
-        editor.setMarkedText("녕", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(editor.hasMarkedText())
-
-        // 버튼은 입력 칸 안쪽 여백과 간격 다음에 있다.
-        let frame = field.convert(field.bounds, to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            panel.sendEvent(try #require(NSEvent.mouseEvent(
-                with: type, location: CGPoint(x: frame.maxX + 10 + 6 + 14, y: frame.midY), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: 1)))
-        }
-        try await waitUntil { module.data.checklist.first?.title == (edits ? "우유안녕" : "안녕") }
-        #expect(module.data.checklist.count == 1)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(module.editing == nil)
-        #expect(module.drafts[.checklist]?.title ?? "" == "")
-    }
-
     @Test func corruptFileIsReportedAndKept() throws {
         defer { cleanUp() }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -480,6 +429,64 @@ struct TasksModuleTests {
         module.stop()
         #expect(module.reminders.isEmpty)
         #expect(module.reminderAccess == nil)
+    }
+}
+
+/// 추가와 저장 버튼은 `NSApp.keyWindow`에서 조합을 확정하므로 패널이 키 창이어야 한다. 그래서 `PanelTests`와 함께 하나씩 실행한다.
+extension PanelTests {
+    struct TaskKeyTests {
+        let tasks = TasksModuleTests()
+
+        /// 한글을 조합하는 중에 추가나 저장 버튼을 눌러도 마지막 글자가 빠지지 않는다.
+        @Test(arguments: [false, true])
+        func submitButtonKeepsTheComposingSyllable(edits: Bool) async throws {
+            defer { tasks.cleanUp() }
+            let module = tasks.makeModule()
+            module.start()
+            if edits {
+                let entry = TaskEntry(title: "우유")
+                module.commit(entry, in: .checklist)
+                module.editing = entry
+            }
+            let panel = NotchPanel()
+            panel.acceptsKey = true
+            panel.setFrame(CGRect(x: -9000, y: -9000, width: 668, height: 274), display: false)
+            panel.contentView = NSHostingView(rootView: module.expandedView)
+            panel.orderFrontRegardless()
+            panel.makeKey()
+            defer { panel.close() }
+            // 왼쪽 체크리스트 카드의 입력 칸. 위가 추가, 아래가 수정이다.
+            var fields: [NSTextField] {
+                panel.contentView!.textFields.filter { $0.convert($0.bounds, to: nil).minX < 300 }
+                    .sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
+            }
+            // 다른 테스트와 함께 돌면 화면이 늦게 그려질 수 있다.
+            try await waitUntil { fields.count == (edits ? 2 : 1) }
+            let field = try #require(edits ? fields.last : fields.first)
+            #expect(fields.count == (edits ? 2 : 1))
+            #expect(panel.makeFirstResponder(field))
+            let editor = try #require(panel.firstResponder as? NSTextView)
+            let none = NSRange(location: NSNotFound, length: 0)
+            editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+            editor.insertText("안", replacementRange: none)
+            editor.setMarkedText("녕", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(editor.hasMarkedText())
+
+            // 버튼은 입력 칸 안쪽 여백과 간격 다음에 있다.
+            let frame = field.convert(field.bounds, to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                panel.sendEvent(try #require(NSEvent.mouseEvent(
+                    with: type, location: CGPoint(x: frame.maxX + 10 + 6 + 14, y: frame.midY), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            try await waitUntil { module.data.checklist.first?.title == (edits ? "우유안녕" : "안녕") }
+            #expect(module.data.checklist.count == 1)
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(module.editing == nil)
+            #expect(module.drafts[.checklist]?.title ?? "" == "")
+        }
     }
 }
 

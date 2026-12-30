@@ -178,7 +178,7 @@ struct ClipboardView: View {
     }
 
     private func list(@ViewBuilder _ rows: () -> some View) -> some View {
-        ScrollView { LazyVStack(spacing: 2, content: rows).padding(6) }
+        ScrollView { LazyVStack(spacing: 2, content: rows).padding(6) }.fadesCutEdges()
     }
 
     private func header(_ title: String) -> some View {

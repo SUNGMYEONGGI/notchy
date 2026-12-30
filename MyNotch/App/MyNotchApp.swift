@@ -12,6 +12,11 @@ struct MyNotchApp: App {
         Settings {
             SettingsView(settings: delegate.settings, registry: delegate.registry, loginItem: loginItem, context: delegate.context, hotKeys: delegate.hotKeys)
         }
+        // 노치 패널이 키보드를 받는 동안 다른 앱을 끄려고 누른 ⌘Q가 이 앱을 끄지 않게, 종료 메뉴에서 단축키만 뺀다.
+        .commands {
+            let _ = delegate.settings.language
+            CommandGroup(replacing: .appTermination) { QuitButton(title: L10n.tr("MyNotch 종료")) }
+        }
     }
 }
 
@@ -43,10 +48,18 @@ private struct AppMenu: View {
             }
             .keyboardShortcut(",")
             Divider()
-            Button(L10n.tr("MyNotch 종료")) { NSApp.terminate(nil) }
-                .keyboardShortcut("q")
+            QuitButton(title: L10n.tr("MyNotch 종료"))
         }
         .environment(\.locale, delegate.settings.language.locale)
+    }
+}
+
+private struct QuitButton: View {
+    /// 언어를 바꾸면 다시 그려지도록 밖에서 받는다.
+    let title: String
+
+    var body: some View {
+        Button(title) { NSApp.terminate(nil) }
     }
 }
 

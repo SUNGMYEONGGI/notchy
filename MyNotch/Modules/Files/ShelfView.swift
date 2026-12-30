@@ -83,6 +83,7 @@ struct ShelfView: View {
                 }
             }
             .scrollIndicators(.never)
+            .fadesCutEdges()
             .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
             .onChange(of: shelf.items.last?.id) { _, last in
                 if let last, shelf.selection.contains(last) { proxy.scrollTo(last) }

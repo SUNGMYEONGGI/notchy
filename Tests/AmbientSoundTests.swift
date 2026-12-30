@@ -54,8 +54,11 @@ struct AmbientSoundTests {
     private nonisolated static func render(_ ambient: AmbientEngine, seconds: Double) async throws -> [Float] {
         var samples: [Float] = []
         while Double(samples.count) < seconds * 48_000 {
-            // 실제 재생보다 훨씬 빨리 돌므로 파일을 미리 읽어 둘 때까지 기다린다.
-            for _ in 0..<1000 where (0.01..<1).contains(ambient.inspect { $1 }) { try await Task.sleep(for: .milliseconds(1)) }
+            // 실제 재생보다 훨씬 빨리 돌므로, 렌더링한 것보다 1초 넘게 앞서 읽어 둘 때까지 기다린다. 파일이 아니면 0이다.
+            let needed = Double(samples.count) / 48_000 + 1
+            let isReady = { ambient.inspect { $1 == 0 || $1 >= needed } }
+            for _ in 0..<1000 where !isReady() { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(isReady(), "10초 안에 파일을 이어 읽지 않음")
             samples += try ambient.inspect { engine, _ in
                 let engine = try #require(engine)
                 let buffer = try #require(AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096))

@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import Testing
 @testable import MyNotch
 
@@ -34,6 +34,8 @@ final class TimerTests {
     let clock = Clock()
     let fake = FakeAlerts()
     let notices = NoticeCenter()
+    /// 진짜 센터로 보내면 같은 프로세스에서 도는 `PanelTests`의 패널이 화면이 꺼진 줄 알고 닫힌다.
+    let workspace = NotificationCenter()
     var modules: [TimerModule] = []
 
     isolated deinit {
@@ -46,7 +48,8 @@ final class TimerTests {
         modules.forEach { $0.stop() }
         let clock = clock
         let module = TimerModule(
-            notices: notices, directory: directory, alerts: fake.alerts, now: { clock.now }, uptime: { clock.uptime })
+            notices: notices, directory: directory, alerts: fake.alerts, now: { clock.now }, uptime: { clock.uptime },
+            workspace: workspace)
         module.start()
         modules.append(module)
         return module
@@ -80,7 +83,7 @@ final class TimerTests {
         module.startCountdown(minutes: 5)
         let end = clock.now + 300
         clock.advance(4 * 3600)
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
         #expect(module.session == nil)
         #expect(module.lastFinish == .init(phase: .countdown, at: end))
         #expect(notices.current?.priority == .alert)
@@ -225,12 +228,135 @@ final class TimerTests {
         #expect(fake.asked == 0)
     }
 
+    /// 100x100 눈금 위의 점을 분으로 바꾼다.
+    private func dial(_ x: Double, _ y: Double, turn: Int = 60, from previous: Int? = nil) -> Int {
+        TimerDial<EmptyView>.minutes(at: CGPoint(x: x, y: y), in: CGSize(width: 100, height: 100), turn: turn, from: previous)
+    }
+
+    @Test func dialTurnsClockwiseFromTheTop() {
+        #expect(dial(100, 50) == 15)
+        #expect(dial(50, 100) == 30)
+        #expect(dial(0, 50) == 45)
+        #expect(dial(50, 100, turn: 90) == 45)
+        #expect(dial(50, 0) == 1)
+        // 방향만 보므로 눈금에서 멀리 벗어나도 같다.
+        #expect(dial(5000, 50, from: 14) == 15)
+    }
+
+    @Test func dialDoesNotWrapOverTheTop() {
+        // (45, 0)은 꼭대기 바로 왼쪽, (55, 0)은 바로 오른쪽이다.
+        #expect(dial(45, 0) == 59)
+        #expect(dial(55, 0) == 1)
+        #expect(dial(55, 0, from: 59) == 60)
+        #expect(dial(99, 40, from: 60) == 60)
+        #expect(dial(45, 0, from: 60) == 59)
+        #expect(dial(45, 0, from: 2) == 1)
+        #expect(dial(1, 40, from: 1) == 1)
+        #expect(dial(100, 50, from: 1) == 15)
+    }
+
+    @Test func stepGoesToTheNextWholeMinute() {
+        func step(_ seconds: Int, up: Bool) -> Int? { TimerDial<EmptyView>.step(from: seconds, up: up) }
+        #expect([580, 600, 0, 86_399].map { step($0, up: true) } == [10, 11, 1, 1440])
+        #expect([580, 600, 61].map { step($0, up: false) } == [9, 9, 1])
+        #expect(step(86_400, up: true) == nil)
+        // 1분보다 적게 남았을 때 줄이려다 늘어나지 않는다.
+        #expect([60, 30, 0].map { step($0, up: false) } == [nil, nil, nil])
+    }
+
+    @Test func remainingTimeChangesWhileRunningAndPaused() {
+        let module = launch()
+        module.startCountdown(minutes: 10)
+        clock.advance(60.5)
+        module.setRemaining(minutes: 25)
+        #expect(module.isRunning)
+        #expect(module.remaining == 1500)
+        #expect(module.session?.duration == 1560.5)
+        #expect(launch().remaining == 1500)
+
+        let paused = modules.last!
+        paused.pause()
+        paused.setRemaining(minutes: 5)
+        #expect(paused.session?.progress == .paused(remaining: 300))
+        #expect(paused.session?.duration == 360.5)
+        #expect(paused.remaining == 300)
+        paused.resume()
+        clock.advance(299)
+        paused.check()
+        #expect(paused.remaining == 1)
+        clock.advance(1)
+        paused.check()
+        #expect(paused.session == nil)
+        #expect(fake.sounds == 1)
+    }
+
+    @Test func waitingPhaseStillWaitsAfterItsTimeChanges() {
+        let module = launch()
+        module.startPomodoro()
+        clock.advance(8 * 3600)
+        module.check()
+        module.setRemaining(minutes: 8)
+        #expect(module.session?.phase == .shortBreak)
+        #expect(module.session?.duration == 480)
+        #expect(module.session?.progress == .paused(remaining: 480))
+        module.resume()
+        #expect(module.isRunning)
+        #expect(module.remaining == 480)
+    }
+
+    @Test func remainingTimeIsNotSetWithoutAMatchingSession() {
+        let module = launch()
+        module.setRemaining(minutes: 5)
+        #expect(module.session == nil)
+
+        module.startCountdown(minutes: 10)
+        let session = module.session
+        for minutes in [0, -5, 1441, .max] { module.setRemaining(minutes: minutes) }
+        #expect(module.session == session)
+        clock.advance(600)
+        module.setRemaining(minutes: 5)
+        #expect(module.session == nil)
+        #expect(fake.sounds == 1)
+
+        // 집중이 막 끝났으면 이어진 휴식의 시간은 그대로다.
+        module.startPomodoro()
+        clock.advance(25 * 60)
+        module.setRemaining(minutes: 20)
+        #expect(module.session?.phase == .shortBreak)
+        #expect(module.session?.duration == 300)
+        #expect(module.remaining == 300)
+    }
+
+    @Test func changingTheRemainingTimeKeepsTheFocusRecord() {
+        let f = UsageFixture(recording: false)
+        defer { f.close() }
+        let module = TimerModule(
+            notices: f.notices, directory: f.directory.appending(path: "timer"), alerts: fake.alerts,
+            now: { [unowned f] in f.now }, uptime: { [unowned f] in f.uptime }, activity: f.log)
+        module.start()
+        defer { module.stop() }
+        func focus() -> TimeInterval { f.log.summary([f.day(5)]).focus }
+
+        module.startCountdown(minutes: 10)
+        f.pass(120)
+        module.setRemaining(minutes: 30)
+        f.pass(60)
+        module.pause()
+        #expect(focus() == 180)
+        module.setRemaining(minutes: 1)
+        module.resume()
+        f.pass(60)
+        module.check()
+        #expect(module.session == nil)
+        #expect(focus() == 240)
+    }
+
     @Test func stopRemovesObservers() {
         let module = launch()
         module.startCountdown(minutes: 1)
         module.stop()
         clock.advance(120)
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
         #expect(fake.sounds == 0)
         // 다시 켜면 그 사이 끝난 것을 알린다.
         module.start()
@@ -312,12 +438,12 @@ final class TimerTests {
         var shift: TimeInterval = -58.5
         let module = TimerModule(
             notices: notices, directory: directory, alerts: fake.alerts,
-            now: { Date() + shift }, uptime: { Date().timeIntervalSince1970 + shift })
+            now: { Date() + shift }, uptime: { Date().timeIntervalSince1970 + shift }, workspace: workspace)
         module.start()
         defer { module.stop() }
         module.startCountdown(minutes: 1)
         shift = 0
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
         #expect(module.remaining == 2)
         try await Task.sleep(for: .milliseconds(900))
         #expect(module.remaining == 2)

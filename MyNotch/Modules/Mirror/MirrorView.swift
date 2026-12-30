@@ -171,7 +171,7 @@ private struct MicCard: View {
     }
 }
 
-/// 카메라 레이어를 붙인다. 창이 숨겨지거나 화면이 잠기면 SwiftUI가 화면을 그대로 둘 수 있어 창의 상태를 직접 본다.
+/// 카메라 레이어를 붙인다. 열린 창 때문에 노치가 닫히지 못해도 화면이 꺼지면 카메라를 끈다. 창이 숨겨지거나 화면이 잠기면 SwiftUI가 화면을 그대로 둘 수 있어 창의 상태를 직접 본다.
 struct CameraPreview: NSViewRepresentable {
     let content: CALayer
     let onHidden: () -> Void
@@ -182,9 +182,11 @@ struct CameraPreview: NSViewRepresentable {
     final class PreviewView: NSView {
         private let content: CALayer
         private let onHidden: () -> Void
+        private let workspace: NotificationCenter
 
-        init(content: CALayer, onHidden: @escaping () -> Void) {
+        init(content: CALayer, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter, onHidden: @escaping () -> Void) {
             self.content = content
+            self.workspace = workspace
             self.onHidden = onHidden
             super.init(frame: .zero)
             wantsLayer = true
@@ -204,10 +206,14 @@ struct CameraPreview: NSViewRepresentable {
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             NotificationCenter.default.removeObserver(self)
+            workspace.removeObserver(self)
             guard let newWindow else { return }
             NotificationCenter.default.addObserver(
                 self, selector: #selector(visibilityChanged), name: NSWindow.didChangeOcclusionStateNotification, object: newWindow)
+            workspace.addObserver(self, selector: #selector(displaySlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
         }
+
+        @objc private func displaySlept() { onHidden() }
 
         @objc private func visibilityChanged() {
             if window?.occlusionState.contains(.visible) != true { onHidden() }

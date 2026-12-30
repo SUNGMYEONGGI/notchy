@@ -286,14 +286,21 @@ struct MirrorCameraTests {
             override var occlusionState: NSWindow.OcclusionState { isSeen ? .visible : [] }
         }
         var hidden = 0
+        let workspace = NotificationCenter()
         let window = Window(contentRect: CGRect(x: 0, y: 0, width: 8, height: 8), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentView = CameraPreview.PreviewView(content: FakeCamera.picture()) { hidden += 1 }
+        window.contentView = CameraPreview.PreviewView(content: FakeCamera.picture(), workspace: workspace) { hidden += 1 }
         defer { window.close() }
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
         #expect(hidden == 0)
         window.isSeen = false
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
         #expect(hidden == 1)
+        // 화면이 꺼지면 가림 상태가 바뀌지 않아도 끈다. 떼어 낸 뒤에는 듣지 않는다.
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        #expect(hidden == 2)
+        window.contentView = nil
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        #expect(hidden == 2)
     }
 }

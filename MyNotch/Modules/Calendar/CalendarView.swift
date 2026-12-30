@@ -61,17 +61,82 @@ struct CalendarView: View {
 
     @ViewBuilder
     private var agenda: some View {
-        let days = module.days
+        let days = module.days, today = module.today
         if module.calendars.isEmpty {
             ModuleMessage(symbol: "calendar", title: L10n.tr("캘린더가 없습니다"), detail: L10n.tr("캘린더 앱에 계정이나 캘린더를 추가하면 여기에 표시됩니다"))
         } else if module.calendars.allSatisfy({ module.hiddenCalendars.contains($0.id) }) {
             ModuleMessage(symbol: "eye.slash", title: L10n.tr("표시할 캘린더를 고르지 않았습니다"), detail: L10n.tr("MyNotch 설정의 일정에서 캘린더를 켜 주세요"))
-        } else if days.isEmpty {
-            ModuleMessage(symbol: "checkmark", title: L10n.tr("예정된 일정이 없습니다"), detail: L10n.tr("오늘부터 %lld일 동안의 일정을 표시합니다", CalendarModule.visibleDays))
         } else {
             // 펼쳐 둔 동안에만 1분마다 남은 시간과 진행 막대를 다시 그린다.
-            TimelineView(.everyMinute) { _ in timeline(days, now: module.clock()) }
+            TimelineView(.everyMinute) { _ in
+                let now = module.clock()
+                VStack(spacing: 0) {
+                    if !today.isEmpty { dayBar(today, now: now).padding([.horizontal, .top], 12).padding(.bottom, 4) }
+                    if days.isEmpty {
+                        ModuleMessage(symbol: "checkmark", title: L10n.tr("예정된 일정이 없습니다"), detail: L10n.tr("오늘부터 %lld일 동안의 일정을 표시합니다", CalendarModule.visibleDays))
+                    } else {
+                        timeline(days, now: now)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+            }
         }
+    }
+
+    /// 오늘 하루와 지금 시각. 목록에서 빠진 끝난 일정도 흐리게 남는다.
+    private func dayBar(_ events: [CalendarEvent], now: Date) -> some View {
+        let day = DayTimeline(events, now: now, calendar: module.calendar())
+        let top: CGFloat = 16, height: CGFloat = 24, gap: CGFloat = 2, labelWidth: CGFloat = 32
+        let lane = (height - gap * CGFloat(day.laneCount - 1)) / CGFloat(day.laneCount)
+        return GeometryReader { geometry in
+            let width = geometry.size.width
+            ForEach(day.marks, id: \.self) { mark in
+                Text(verbatim: module.timeText(mark))
+                    .font(.notchLabel.monospacedDigit())
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize()
+                    .frame(width: labelWidth)
+                    // 양 끝의 글자가 잘리지 않게 안쪽으로 민다.
+                    .offset(x: min(max(day.fraction(mark) * width - labelWidth / 2, 0), width - labelWidth))
+            }
+            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.surface).frame(height: height).offset(y: top)
+            ForEach(day.blocks, id: \.event.id) { event, index in
+                let frame = day.frame(event, in: width)
+                block(event, showsTitle: day.laneCount == 1 && frame.width >= 44)
+                    .frame(width: frame.width, height: lane)
+                    .clipShape(.rect(cornerRadius: 3, style: .continuous))
+                    .opacity(event.end <= now && event.start < now ? 0.55 : 1)
+                    .help("\(timeRange(event)) \(event.title)")
+                    .offset(x: frame.x, y: top + CGFloat(index) * (lane + gap))
+            }
+            nowLine.frame(width: 8, height: height + 3).offset(x: day.fraction(now) * width - 4, y: top - 3)
+        }
+        .frame(height: top + height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr("오늘 타임라인", en: "Today's timeline"))
+        .accessibilityValue(events.map { "\(timeRange($0)) \($0.title)" }.joined(separator: ", "))
+    }
+
+    private func block(_ event: CalendarEvent, showsTitle: Bool) -> some View {
+        event.color.opacity(0.4)
+            .overlay(alignment: .leading) {
+                if showsTitle { Text(verbatim: event.title).font(.notchLabel).lineLimit(1).padding(.leading, 6).padding(.trailing, 3) }
+            }
+            .overlay(alignment: .leading) { event.color.frame(width: 2) }
+    }
+
+    /// 비슷한 색의 일정 위에서도 보이도록 어두운 테두리를 두른다.
+    private var nowLine: some View {
+        ZStack(alignment: .top) {
+            Group {
+                Rectangle().frame(width: 4)
+                Circle().frame(width: 8, height: 8).offset(y: -1)
+            }
+            .foregroundStyle(.black.opacity(0.75))
+            Rectangle().fill(.tint).frame(width: 2)
+            Circle().fill(.tint).frame(width: 6, height: 6)
+        }
+        .allowsHitTesting(false)
     }
 
     private func timeline(_ days: [(day: Date, events: [CalendarEvent])], now: Date) -> some View {
@@ -92,7 +157,7 @@ struct CalendarView: View {
             }
             .padding(12)
         }
-        .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+        .fadesCutEdges()
     }
 
     private func row(_ event: CalendarEvent, now: Date, isNext: Bool, isJoinable: Bool) -> some View {

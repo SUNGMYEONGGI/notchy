@@ -46,6 +46,7 @@ struct ScreenshotsView: View {
             }
         }
         .scrollIndicators(.never)
+        .fadesCutEdges()
         .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }
