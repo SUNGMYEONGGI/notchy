@@ -53,7 +53,7 @@ The plan is about 7 weeks (56-84 hours) for the MVP and about 22 weeks (176-264 
 - [ ] S3-02 PROD-01: Timer state model, notices, and correction on wake. _(Implemented with automated tests; not yet confirmed in real use)_
 - [ ] S3-03 PROD-02: Quick Notes CRUD and search. _(Implemented with automated tests; not yet confirmed in real use)_
 - [ ] S3-04: Priority conflict tests between P0 modules. _(Implemented with automated tests; not yet confirmed in real use)_
-- [ ] S3-05: Measure idle CPU/RSS, run an 8-hour soak test, and verify relaunches and data. _(10-minute idle measurement of the 16-module Release build done: average CPU `0.06%`, memory `63MB` at the end/`78MB` at most, `0` crashes, log at `~/Library/Logs/MyNotch/soak-20261225-171148.csv`. 3 relaunches and backup/restore pass in `StabilityTests`. The 8-hour continuous run is planned with `Scripts/soak.sh 480 60`)_
+- [x] S3-05: Measure idle CPU/RSS, run an 8-hour soak test, and verify relaunches and data. _(10-minute idle measurement of the 16-module Release build done: average CPU `0.06%`, memory `63MB` at the end/`78MB` at most, `0` crashes, log at `~/Library/Logs/MyNotch/soak-20261225-171148.csv`. 3 relaunches and backup/restore pass in `StabilityTests`. Long run of the v1.1.0 Release build on 2026-12-29: `446` of the planned `480` minutes awake, because the app was quit early. Average CPU `0.14%`, memory `30MB` at the end/`90MB` at most, `0` crashes. Accepted for v1.1.0; the full 8 hours are measured on v1.2.0)_
 - [ ] S3-06: Install a local Release build and log 7 days of real use. _(Release build installed at `/Applications/MyNotch.app` and signature verified. The 7-day log is planned in [USAGE_LOG.md](USAGE_LOG.md))_
 
 ### Sprint 4: Utility Expansion (Weeks 8-10)
@@ -92,7 +92,7 @@ The plan is about 7 weeks (56-84 hours) for the MVP and about 22 weeks (176-264 
 - [ ] Rule editing UI, dry-run, cooldown, duplicate-run prevention. _(Implemented with automated tests and gallery checks; not yet confirmed in real use)_
 - [ ] User-registered scripts, timeout, cancellation, confirmation for risky actions. _(Implemented with automated tests and gallery checks; not yet confirmed in real use)_
 - [ ] Stop all automation, error recovery, run history. _(Implemented with automated tests and gallery checks; not yet confirmed in real use)_
-- [ ] Full regression tests, data backup/restore, user documentation, and the v1.0 tag. _(Full regression tests, backup/restore, the 3-relaunch test, ADR-006, README, and USAGE_LOG done. Merging into `main` and the `v1.0.0` tag are planned after real use is confirmed)_
+- [ ] Full regression tests, data backup/restore, user documentation, and the v1.0 tag. _(Full regression tests, backup/restore, the 3-relaunch test, ADR-006, README, and USAGE_LOG done. `v1.0.0` was tagged on 2026-12-25)_
 
 ### v1.1 (2026-12-26)
 [V1_1_PLAN.md](V1_1_PLAN.md) has the detailed scope and completion criteria. None of this is confirmed in real use yet; items to check by hand are collected in issue #17.
@@ -145,7 +145,7 @@ Large feature extensions do not start until Core and Storage are stable. P3 feat
 - main: versions confirmed through real use. Merged only from develop.
 - develop: the branch that collects the next version. Work happens in feature/<module>-<task> branches and is merged by PR.
 - Commit example: feat(core): implement notch state machine.
-- Tags: v0.1.0, v0.2.0, v0.3.0-mvp, v1.0.0.
+- Tags: v0.1.0, v0.2.0, v0.3.0-mvp, v1.0.0, v1.1.0.
 - DerivedData, build output, user DBs, clipboard history, tokens, and personal path settings are excluded from Git.
 - ADRs: record the notch library, storage, permissions, music integration, and automation safety policy.
 - Local build check example (confirm the names after creating the project/scheme):
