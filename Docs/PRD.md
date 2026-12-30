@@ -73,7 +73,7 @@ P0 = first MVP for real use, P1 = core extensions, P2 = personal specialization,
 | PROD-05 | P1 | Deadlines | Days remaining by date and project, and marking as complete |
 | PROD-06 | P2 | Time tracking | Total usage time from active apps and idle time; no collection of content or key input |
 | PROD-07 | P2 | Reports | Daily/weekly totals of focus time, completed work, and app usage time |
-| PROD-08 | P2 | AI usage | Daily/weekly Claude Code and Codex tokens by model, read from local session files after opt-in; no sign-in, API calls, or stored conversations |
+| PROD-08 | P2 | AI usage | Daily/weekly Claude Code and Codex tokens by model, read from local session files after opt-in, and the limits left on the account, asked from the installed CLIs; no sign-in in MyNotch, model calls, or stored conversations |
 | WORK-01 | P1 | Workspace | Save apps, folders, URLs, and optional window positions in a profile and launch it |
 | WORK-02 | P1 | Context-aware | Map widgets to the active app's Bundle ID; can be pinned manually |
 | WORK-03 | P1 | Launcher | Search and run apps, folders, URLs, and user-registered commands |

@@ -55,6 +55,16 @@ struct ProcessRunnerTests {
         #expect(kill(pid, 0) != 0 && !ProcessRunner.running.contains(pid))
     }
 
+    /// 답이 나오면 입력을 닫아 끝나게 하고, 먼저 끝난 프로그램에 써도 앱은 멀쩡하다.
+    @Test func closesTheInputAfterTheAnswer() async throws {
+        let input = ProcessRunner.Input(text: "hi\n", closesAfter: "got hi")
+        let answered = try await runner.run("/bin/sh", ["-c", "read x; echo got $x; cat; echo bye"], input: input)
+        #expect(answered.status == 0 && answered.text == "got hi\nbye\n")
+        let gone = try await runner.run("/bin/sh", ["-c", "exec <&-; exit 3"], input: input)
+        #expect(gone.status == 3)
+        await #expect(throws: ProcessRunner.Failure.timedOut) { try await runner.run("/bin/sh", ["-c", "cat"], input: input, timeout: .milliseconds(300)) }
+    }
+
     @Test func keepsReadingPastTheLimit() async throws {
         var small = runner
         small.outputLimit = 100

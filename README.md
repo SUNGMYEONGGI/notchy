@@ -30,7 +30,7 @@ The notch has a character: a pair of eyes that replaces the icon in alerts, the 
 | Workspace | App/folder/file/URL profiles, quick launcher (substring and Hangul `chosung` search) that also answers math, units, time zones, and currency, shortcut and bookmark sheets per app, and optional window layout restore. |
 | Developer | Read-only Git status, local port viewer with kill confirmation, terminal/SSH shortcuts, local Docker status, and alerts when long-running work ends. |
 | Research | Projects with time-zone and AoE deadlines, PDF bookmarks, arXiv lookup, BibTeX/Zotero CSL JSON import, local LaTeX builds, and log parsing. |
-| Usage | Active app time, idle detection, focus and completed-task totals, daily/weekly reports with per-day values on hover, and CSV export. The AI view shows Claude Code and Codex tokens by day and model, plus the Codex limits from your last use with their reset times. |
+| Usage | Active app time, idle detection, focus and completed-task totals, daily/weekly reports with per-day values on hover, and CSV export. The AI view shows Claude Code and Codex tokens by day and model, plus what is left of your account limits (5-hour and weekly) and when they reset. |
 | Life | Habit check-ins and weekly completion rates, spending log, monthly budget, subscription reminders, and EMOM/AMRAP/interval timer. |
 | Automation | Schedule, app-switch, folder-change, and device-event rules with a kill switch, cooldowns, dry-run, confirmation gate, auto-pause, and redacted logs. |
 
@@ -135,7 +135,8 @@ Data stays in `~/Library/Application Support/MyNotch`.
 - Clipboard skips excluded apps and items marked concealed by password managers.
 - Files shelf entries, research PDFs, and `.tex` files save bookmarks only. Originals stay untouched.
 - Usage stores each app's Bundle ID, daily totals, and idle time. It reads no window titles, screen pixels, or keystrokes.
-- The AI view in Usage is off until you turn it on. While it is open, it reads the session files in `~/.claude/projects`, `~/.codex/sessions`, and `~/.codex/archived_sessions`, and takes only dates, model names, token counts, and Codex limits. It stores and sends nothing, and never opens sign-in files.
+- The AI view in Usage is off until you turn it on. While it is open, it reads the session files in `~/.claude/projects`, `~/.codex/sessions`, and `~/.codex/archived_sessions`, and takes only dates, model names, and token counts. It stores and sends nothing, and never opens sign-in files.
+- Account limits are a separate switch. While today's AI view is open, MyNotch briefly runs the installed `claude` (`/usage`) and `codex` (`app-server`) every 5 minutes. Those programs sign in and connect by themselves, the request uses no tokens, and the answer covers all your devices.
 - Mirror never records or sends video, and the camera stops when you leave the tab. Microphone mute needs no permission and is undone when you quit.
 - MyNotch has no account, analytics, or telemetry. It connects to the internet only for the features below.
 
@@ -144,6 +145,7 @@ Data stays in `~/Library/Application Support/MyNotch`.
 | Spotify album artwork | Spotify image servers | On | The image address |
 | Synced lyrics | lrclib.net | On | Track title, artist, album, and length |
 | Add from arXiv | export.arxiv.org | Only when you press Add | The paper ID |
+| AI account limits | Anthropic and OpenAI, through their own CLIs | Off | What `claude` and `codex` normally send, plus a usage request; MyNotch sends nothing itself |
 | Currency answers | api.frankfurter.dev | Off | Nothing you type; the full rate table is downloaded at most once a day |
 
 ### Scripts and Automation Safeguards

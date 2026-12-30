@@ -14,6 +14,8 @@ final class UsageFixture {
     var uptime: TimeInterval = 1000
     var lastInput: TimeInterval = 1000
     var front: String? = "com.example.editor"
+    /// 테스트는 실제 `claude`와 `codex`를 실행하지 않는다.
+    var limitReader = LimitReader(paths: [:])
     private(set) var log: ActivityLog!
     private(set) var module: UsageModule!
 
@@ -30,7 +32,7 @@ final class UsageFixture {
             notices: notices, log: log, defaults: defaults, workspace: workspace, session: session, center: center,
             frontmostApp: { [unowned self] in front }, idleSeconds: { [unowned self] in uptime - lastInput },
             now: { [unowned self] in now }, uptime: { [unowned self] in uptime }, firstWeekday: 1,
-            tokenReader: TokenReader(home: directory))
+            tokenReader: TokenReader(home: directory), limitReader: limitReader)
         module.start()
     }
 

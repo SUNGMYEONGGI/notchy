@@ -25,21 +25,8 @@ nonisolated struct TokenUse: Equatable, Sendable {
     }
 }
 
-/// Codex가 마지막 응답과 함께 받은 요금제 한도. Claude Code는 이 값을 파일에 남기지 않는다.
-nonisolated struct TokenLimit: Equatable, Sendable {
-    /// 0에서 1 사이.
-    var used: Double
-    var minutes: Int
-    var resetsAt: Date
-
-    var percent: Int { Int((used * 100).rounded()) }
-    /// 화면에 보이는 숫자와 어긋나지 않게 반올림한 값으로 정한다.
-    var isHigh: Bool { percent >= 80 }
-}
-
 nonisolated struct TokenSummary: Equatable, Sendable {
     var days: [CalendarDay: [TokenModel: TokenUse]] = [:]
-    var limits: [TokenLimit] = []
     /// 이날부터는 빠짐없이 읽었다.
     var since: CalendarDay?
 
@@ -74,18 +61,14 @@ actor TokenReader {
     }
 
     private struct CodexLine: Decodable {
-        struct Payload: Decodable { var type: String?; var model: String?; var info: Info?; var rate_limits: Limits? }
+        struct Payload: Decodable { var type: String?; var model: String?; var info: Info? }
         struct Info: Decodable, Hashable { var total_token_usage: Usage; var last_token_usage: Usage }
         struct Usage: Decodable, Hashable { var input_tokens: Int; var cached_input_tokens: Int?; var output_tokens: Int; var total_tokens: Int }
-        struct Limits: Decodable { var primary: Limit?; var secondary: Limit? }
-        struct Limit: Decodable { var used_percent: Double; var window_minutes: Int?; var resets_at: Double? }
         var type: String
         var timestamp: String
         var payload: Payload
     }
 
-    /// 한도는 오늘 Codex를 쓰지 않았어도 주간 한도가 끝날 때까지 뜻이 있다.
-    private static let limitAge: TimeInterval = 7 * 86_400
     private static let chunk = 4 << 20
 
     private let folders: [(tool: AITool, url: URL)]
@@ -95,7 +78,6 @@ actor TokenReader {
     /// Codex는 응답 id가 없고 대화를 이어받으면 시각을 새로 찍으므로, 누적값과 이번 값이 모두 같으면 같은 응답으로 본다.
     private var counted: Set<Int> = []
     private var summary = TokenSummary()
-    private var limitsDate = Date.distantPast
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         folders = [
@@ -106,20 +88,19 @@ actor TokenReader {
     }
 
     /// `day`부터의 기록을 읽는다. 그 전에 마지막으로 바뀐 파일은 열지 않는다.
-    func read(since day: CalendarDay, now: Date, in zone: TimeZone) throws -> TokenSummary {
+    func read(since day: CalendarDay, in zone: TimeZone) throws -> TokenSummary {
         // 날짜별로 합친 뒤에는 옮길 수 없으므로 시간대가 바뀌면 처음부터 다시 읽는다.
-        if zone != timeZone { (timeZone, positions, counted, summary, limitsDate) = (zone, [:], [], TokenSummary(), .distantPast) }
+        if zone != timeZone { (timeZone, positions, counted, summary) = (zone, [:], [], TokenSummary()) }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let start = calendar.startOfDay(for: day.noon(in: timeZone))
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         for (tool, folder) in folders {
-            let oldest = tool == .codex ? min(start, now - Self.limitAge) : start
             let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys))
             while let file = files?.nextObject() as? URL {
                 try Task.checkCancellation()
                 guard file.pathExtension == "jsonl", let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true,
-                      let changed = values.contentModificationDate, changed >= oldest, let size = values.fileSize else { continue }
+                      let changed = values.contentModificationDate, changed >= start, let size = values.fileSize else { continue }
                 var position = positions[file.path] ?? Position()
                 // 파일을 새로 썼다. 이미 센 응답은 `counted`가 거른다.
                 if size < position.offset { position = Position() }
@@ -179,10 +160,6 @@ actor TokenReader {
                   let date = Self.date(line.timestamp) else { return }
             if line.type == "turn_context" { position.model = line.payload.model ?? position.model }
             guard line.payload.type == "token_count" else { return }
-            let limits = [line.payload.rate_limits?.primary, line.payload.rate_limits?.secondary].compactMap { $0 }.compactMap { limit in
-                limit.resets_at.map { TokenLimit(used: min(max(limit.used_percent / 100, 0), 1), minutes: limit.window_minutes ?? 0, resetsAt: Date(timeIntervalSince1970: $0)) }
-            }
-            if !limits.isEmpty, date > limitsDate { (summary.limits, limitsDate) = (limits, date) }
             // 한도만 바뀌어도 직전 토큰 수를 그대로 다시 적는다.
             guard let info = line.payload.info, info.total_token_usage.total_tokens != position.total else { return }
             position.total = info.total_token_usage.total_tokens

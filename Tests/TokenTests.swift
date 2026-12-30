@@ -23,13 +23,11 @@ extension UsageFixture {
 
     func codex(
         _ file: String, folder: String = "sessions/2027/01/05", total: Int, input: Int, cached: Int, output: Int,
-        at time: String = "2027-01-05T02:00:00.000Z", used: Double = 96, turn: Bool = true
+        at time: String = "2027-01-05T02:00:00.000Z", turn: Bool = true
     ) throws {
         let usage = #"{"input_tokens":\#(input),"cached_input_tokens":\#(cached),"output_tokens":\#(output),"total_tokens":\#(total)}"#
-        // 5시간 한도는 정오에서 한 시간 뒤, 주간 한도는 사흘 뒤에 다시 채워진다.
-        let reset = 1_799_118_000 + 3600
         try append((turn ? #"{"type":"turn_context","timestamp":"\#(time)","payload":{"model":"gpt-6.3-astra"}}"# + "\n" : "")
-            + #"{"type":"event_msg","timestamp":"\#(time)","payload":{"type":"token_count","info":{"total_token_usage":\#(usage),"last_token_usage":\#(usage)},"rate_limits":{"primary":{"used_percent":\#(used),"window_minutes":300,"resets_at":\#(reset)},"secondary":{"used_percent":47.0,"window_minutes":10080,"resets_at":\#(reset + 3 * 86_400)}}}}"# + "\n",
+            + #"{"type":"event_msg","timestamp":"\#(time)","payload":{"type":"token_count","info":{"total_token_usage":\#(usage),"last_token_usage":\#(usage)}}}"# + "\n",
             to: ".codex/\(folder)/\(file).jsonl")
     }
 
@@ -116,17 +114,11 @@ struct TokenTests {
         defer { f.close() }
         try f.codex("a", total: 1100, input: 1000, cached: 900, output: 100)
         // 한도만 바뀌어 같은 값을 다시 적은 줄과, 다른 파일이 시각을 새로 찍어 이어받은 같은 응답.
-        try f.codex("a", total: 1100, input: 1000, cached: 900, output: 100, at: "2027-01-05T02:10:00.000Z", used: 97)
+        try f.codex("a", total: 1100, input: 1000, cached: 900, output: 100, at: "2027-01-05T02:10:00.000Z")
         try f.codex("a", folder: "archived_sessions", total: 1100, input: 1000, cached: 900, output: 100, at: "2027-01-05T02:15:00.000Z")
-        try f.codex("a", total: 1600, input: 400, cached: 0, output: 100, at: "2027-01-05T02:20:00.000Z", used: 98)
+        try f.codex("a", total: 1600, input: 400, cached: 0, output: 100, at: "2027-01-05T02:20:00.000Z")
         await f.module.loadTokens()
         #expect(f.use() == ["gpt-6.3-astra": TokenUse(input: 500, output: 200, cached: 900)])
-        #expect(f.module.tokenLimits.map(\.used) == [0.98, 0.47])
-        // 다시 채워진 한도는 예전 값을 보여 주지 않는다. 화면을 띄워 두었어도 다음에 읽을 때 사라진다.
-        f.now += 2 * 3600
-        #expect(f.module.tokenLimits.map(\.minutes) == [10_080])
-        await f.module.loadTokens()
-        #expect(f.module.tokens?.limits.map(\.minutes) == [10_080])
     }
 
     /// 이어받은 대화는 원래 파일이 오래되어 열지 않아도 다시 세지 않는다.
@@ -137,7 +129,6 @@ struct TokenTests {
         try f.codex("a", total: 1600, input: 400, cached: 0, output: 100)
         await f.module.loadTokens()
         #expect(f.use()["gpt-6.3-astra"]?.total == 500)
-        #expect(f.module.tokenLimits.count == 2)
     }
 
     @Test func changingTheTimeZoneMovesTheDays() async throws {
@@ -185,11 +176,6 @@ struct TokenTests {
         #expect(TokenText.average(7_000_000, week, today: week[2]) == 2_333_333)
         #expect(TokenText.average(7_000_000, week, today: week[6]) == 1_000_000)
         #expect(TokenText.average(7_000_000, week, today: CalendarDay(year: 2027, month: 1, day: 20)) == 1_000_000)
-    }
-
-    @Test func limitsWarnFromEightyPercent() {
-        let high = [0, 0.79, 0.8, 1].map { TokenLimit(used: $0, minutes: 300, resetsAt: .distantFuture).isHigh }
-        #expect(high == [false, false, true, true])
     }
 
     @Test func resetShowsTheTimeTodayAndTheDateOtherwise() throws {
