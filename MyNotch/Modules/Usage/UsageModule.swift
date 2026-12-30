@@ -18,6 +18,8 @@ final class UsageModule: NSObject, NotchModule {
     static let tokenDays = 90
     /// AI 탭을 보고 있는 동안 새 기록을 다시 읽는 간격.
     static let tokenInterval: TimeInterval = 30
+    /// 계정 한도를 다시 물어보는 간격.
+    static let limitInterval: TimeInterval = 300
     /// 돌아왔는지는 알려 주는 알림이 없어 자리를 비운 동안에만 이 간격으로 확인한다.
     static let idleInterval: TimeInterval = 30
     /// 화면을 잠그면 맨 앞에 오는 시스템 앱.
@@ -75,14 +77,64 @@ final class UsageModule: NSObject, NotchModule {
     func loadTokens() async {
         guard readsTokens else { return }
         today = log.today
-        guard var summary = try? await tokenReader.read(since: shownDays[0], now: now(), in: log.timeZone()), readsTokens else { return }
-        // 화면을 띄워 둔 동안 다시 채워진 한도도 사라지게 한다.
-        summary.limits.removeAll { $0.resetsAt <= now() }
+        guard let summary = try? await tokenReader.read(since: shownDays[0], in: log.timeZone()), readsTokens else { return }
         if summary != tokens { tokens = summary }
     }
 
-    /// 아직 유효한 한도. 다시 채워진 뒤의 값은 Codex를 써야 알 수 있다.
-    var tokenLimits: [TokenLimit] { tokens?.limits.filter { $0.resetsAt > now() } ?? [] }
+    // MARK: AI 계정 한도
+
+    struct Account: Equatable {
+        var limits: [AccountLimit] = []
+        /// `limits`를 받은 때. 한 번도 받지 못했으면 `nil`.
+        var readAt: Date?
+        /// 마지막에 받지 못했는지. 먼저 받은 값은 남겨 둔다.
+        var isFailed = false
+    }
+
+    /// 설치된 `claude`와 `codex`에 계정 한도를 물어봐도 되는지. 두 프로그램이 인터넷에 연결하므로 따로 허락받는다.
+    var readsLimits: Bool {
+        didSet {
+            defaults.set(readsLimits, forKey: "usage.readsLimits")
+            if !readsLimits { (accounts, limitsTriedAt) = ([:], nil) }
+        }
+    }
+    /// 설치된 도구만 들어 있다. 물어보기 전에는 비어 있다.
+    private(set) var accounts: [AITool: Account] = [:]
+    /// 한 번이라도 물어봤는지. 설치된 도구가 없는 것과 아직 읽는 중인 것을 가른다.
+    var hasTriedLimits: Bool { limitsTriedAt != nil }
+    private var limitsTriedAt: Date?
+    @ObservationIgnored private let limitReader: LimitReader
+
+    /// 오늘의 AI 화면이 보이는 동안에만 불린다. 프로그램을 실행하는 일이라 `limitInterval`마다 한 번만 묻는다.
+    func loadLimits() async {
+        guard readsLimits else { return }
+        let started = now()
+        if let last = limitsTriedAt, abs(started.timeIntervalSince(last)) < Self.limitInterval,
+           // 그 사이에 다시 채워진 한도가 있으면 새 값을 바로 받는다.
+           !accounts.values.contains(where: { $0.limits.contains { $0.resetsAt.map { $0 > last && $0 <= started } ?? false } }) { return }
+        await withTaskGroup { group in
+            for tool in AITool.allCases {
+                group.addTask { [limitReader] in
+                    do { return (tool, Result<[AccountLimit]?, any Error>.success(try await limitReader.read(tool))) } catch { return (tool, .failure(error)) }
+                }
+            }
+            for await (tool, result) in group {
+                // 화면을 닫아 멈춘 것은 실패가 아니다.
+                guard !Task.isCancelled, readsLimits else { return }
+                switch result {
+                case .success(let limits?): accounts[tool] = Account(limits: limits, readAt: now())
+                case .success(nil): accounts[tool] = nil
+                case .failure: accounts[tool, default: Account()].isFailed = true
+                }
+            }
+            if !Task.isCancelled, readsLimits { limitsTriedAt = started }
+        }
+    }
+
+    /// 다시 채워진 한도의 예전 값은 보여 주지 않는다.
+    func limits(_ tool: AITool) -> [AccountLimit] {
+        (accounts[tool]?.limits ?? []).filter { $0.resetsAt.map { $0 > now() } ?? true }
+    }
 
     // MARK: 보고 있는 기간
 
@@ -125,7 +177,8 @@ final class UsageModule: NSObject, NotchModule {
         },
         now: @escaping () -> Date = Date.init,
         uptime: @escaping () -> TimeInterval = { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 },
-        firstWeekday: Int = Calendar.current.firstWeekday, tokenReader: TokenReader = TokenReader()
+        firstWeekday: Int = Calendar.current.firstWeekday, tokenReader: TokenReader = TokenReader(),
+        limitReader: LimitReader = LimitReader()
     ) {
         self.notices = notices
         self.log = log
@@ -139,8 +192,10 @@ final class UsageModule: NSObject, NotchModule {
         self.uptime = uptime
         self.firstWeekday = firstWeekday
         self.tokenReader = tokenReader
+        self.limitReader = limitReader
         subject = defaults.string(forKey: "usage.subject").flatMap(Subject.init) ?? .apps
         readsTokens = defaults.bool(forKey: "usage.readsTokens")
+        readsLimits = defaults.bool(forKey: "usage.readsLimits")
         isRecording = defaults.bool(forKey: "usage.recording")
         idleMinutes = defaults.object(forKey: "usage.idleMinutes") as? Int ?? 5
         excludedApps = defaults.stringArray(forKey: "usage.excludedApps") ?? []

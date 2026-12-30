@@ -47,10 +47,11 @@ struct UsageSettingsView: View {
 
             Section {
                 Toggle(L10n.tr("AI 토큰 사용량 보기", en: "Show AI token usage"), isOn: $module.readsTokens)
+                Toggle(L10n.tr("계정의 남은 한도 보기", en: "Show what is left on your accounts"), isOn: $module.readsLimits).disabled(!module.readsTokens)
             } header: {
                 Text(verbatim: "AI")
             } footer: {
-                note(L10n.tr("AI 화면을 보는 동안 Claude Code와 Codex가 이 Mac에 남긴 기록 파일에서 날짜, 모델 이름, 토큰 수, Codex 한도만 꺼냅니다. 대화 내용은 저장하거나 보내지 않습니다. 다른 기기에서 쓴 양은 나오지 않습니다.", en: "While the AI view is open, MyNotch takes only dates, model names, token counts, and Codex limits from the files Claude Code and Codex keep on this Mac. It never stores or sends your conversations. Usage from other devices is not included."))
+                note(L10n.tr("AI 화면을 보는 동안 Claude Code와 Codex가 이 Mac에 남긴 기록 파일에서 날짜, 모델 이름, 토큰 수만 꺼냅니다. 대화 내용은 저장하거나 보내지 않습니다. 남은 한도는 설치된 claude와 codex를 5분마다 잠깐 실행해 물어보며, 다른 기기에서 쓴 양까지 더한 값입니다. 두 프로그램이 스스로 로그인해 인터넷에 연결하고, MyNotch는 로그인 정보를 읽지 않습니다.", en: "While the AI view is open, MyNotch takes only dates, model names, and token counts from the files Claude Code and Codex keep on this Mac. It never stores or sends your conversations. For the limits it briefly runs the installed claude and codex every 5 minutes, and the answer includes your other devices. Those programs sign in and connect to the internet themselves; MyNotch never reads your sign-in."))
             }
 
             Section {

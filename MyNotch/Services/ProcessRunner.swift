@@ -26,6 +26,12 @@ nonisolated struct ProcessRunner: Sendable {
         }
     }
 
+    /// 프로그램에 보낼 글. 답에서 `closesAfter`가 든 줄이 끝날 때까지 입력을 열어 둔다.
+    struct Input: Sendable {
+        var text: String
+        var closesAfter: String
+    }
+
     /// 실행해도 되는 파일의 절대 경로.
     let allowed: Set<String>
     var outputLimit = 1_000_000
@@ -39,7 +45,7 @@ nonisolated struct ProcessRunner: Sendable {
     /// 종료 코드가 0이 아니어도 정상 반환한다. 시작하지 못했거나 중간에 멈춘 경우에만 `Failure`를 던진다.
     func run(
         _ executable: String, _ arguments: [String] = [], in directory: URL? = nil,
-        environment: [String: String] = [:], timeout: Duration = .seconds(10)
+        environment: [String: String] = [:], input: Input? = nil, timeout: Duration = .seconds(10)
     ) async throws -> Output {
         guard allowed.contains(executable) else { throw Failure.notAllowed }
         guard executable.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: executable) else { throw Failure.notFound }
@@ -49,8 +55,13 @@ nonisolated struct ProcessRunner: Sendable {
         process.arguments = arguments
         process.currentDirectoryURL = directory
         process.environment = Self.baseEnvironment.merging(environment) { $1 }
-        process.standardInput = FileHandle.nullDevice
-        let output = Collector(limit: outputLimit), errors = Collector(limit: outputLimit)
+        let stdin = input.map { _ in Pipe() }
+        // 닫은 뒤에 또 닫거나, 먼저 끝난 프로그램에 써도 앱이 죽지 않게 한다.
+        let closeInput: @Sendable () -> Void = { try? stdin?.fileHandleForWriting.close() }
+        defer { closeInput() }
+        if let stdin { _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) }
+        process.standardInput = stdin ?? FileHandle.nullDevice
+        let output = Collector(limit: outputLimit, marker: input?.closesAfter, onMarker: closeInput), errors = Collector(limit: outputLimit)
         process.standardOutput = output.pipe
         process.standardError = errors.pipe
 
@@ -67,6 +78,7 @@ nonisolated struct ProcessRunner: Sendable {
                 do {
                     try process.run()
                     control.started(process.processIdentifier)
+                    if let input { try? stdin?.fileHandleForWriting.write(contentsOf: Data(input.text.utf8)) }
                 } catch {
                     process.terminationHandler = nil
                     continuation.resume(returning: error)
@@ -163,16 +175,21 @@ nonisolated struct ProcessRunner: Sendable {
         let pipe = Pipe()
         private let state = Mutex(State())
 
-        init(limit: Int) {
+        /// `marker`가 든 줄이 끝나면 `onMarker`를 부른다.
+        init(limit: Int, marker: String? = nil, onMarker: @escaping @Sendable () -> Void = {}) {
+            let marker = marker.map { Data($0.utf8) }
             pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
                 let chunk = handle.availableData
                 if chunk.isEmpty { handle.readabilityHandler = nil }
-                self?.state.withLock {
+                let isMarked = self?.state.withLock {
                     if chunk.isEmpty { $0.isDone = true }
                     let room = limit - $0.data.count
                     if chunk.count > room { $0.isTruncated = true }
                     $0.data.append(chunk.prefix(max(room, 0)))
+                    guard let marker, let found = $0.data.firstRange(of: marker) else { return false }
+                    return $0.data[found.upperBound...].contains(0x0A)
                 }
+                if isMarked == true { onMarker() }
             }
         }
 
