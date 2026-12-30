@@ -200,7 +200,7 @@ Export module UI snapshots to PNGs:
 TEST_RUNNER_MYNOTCH_GALLERY=/tmp/mynotch-gallery xcodebuild -scheme MyNotch -destination 'platform=macOS' -derivedDataPath build/xcode.noindex test
 ```
 
-Run the soak monitor against the installed app (defaults to 10 minutes; pass `480 60` for 8 hours):
+Run the soak monitor against the installed app (defaults to 10 minutes; pass `480 60` for 8 hours). Only time awake counts, so a run that sleeps takes longer:
 
 ```bash
 Scripts/soak.sh 10 30
